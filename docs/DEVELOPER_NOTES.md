@@ -864,6 +864,8 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   5b3c0a03…, byte for byte the camera-tested package. `build_sd.py --release-main` takes any release build; v41.s reads
   the release name from CADUCEUS.BIN and the patch list after its section 6. A `vX-sd` folder is its own GitHub
   release (releases.yml, never Latest) and patch.py makes only the SD card build from it.
+- SD card release on hold (2026-12-12): its GitHub release is back to draft and the pages no longer offer it, while
+  restarts seen with it on the camera are looked into. The folder stays, so the release workflow leaves the draft be.
 
 ## v0.41 release (release/v0.41: try/v0.41-beta9 a97f4ab + feature/films-file + feature/channel-swap-row; 2026-12-11)
 

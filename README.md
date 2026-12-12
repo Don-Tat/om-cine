@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest: <b>v0.41.1</b> (2026-12-12), also as an <b>SD card release</b>
+  Latest: <b>v0.41.1</b> (2026-12-12)
 </p>
 
 ## What it does
@@ -60,43 +60,17 @@ Open-source firmware patches for the OM-3 on firmware 1.1, part of the
 
 ## Install
 
-About 15 minutes. **[Step-by-step install guide](https://androidfanman.github.io/caduceus-om3/pages/install/)**.
-Each release comes in **two builds** with the same films and features: pick one.
+About 15 minutes. **[Step-by-step install guide](https://androidfanman.github.io/caduceus-om3/pages/install/)**. In short:
 
-| | Firmware build | SD card build |
-|---|---|---|
-| What is flashed | Caduceus itself | Only a small loader; Caduceus stays on the card |
-| At switch-on | Ready straight away | Ready about 2 seconds later |
-| Without the card | Works in full | The camera runs as stock |
-| Where | The [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) | Its own release page, "vX, SD card release" |
-
-Not sure? Take the firmware build. Both need an OM-3 on firmware **1.1** (*Setup › Firmware*) and a fully charged
-battery.
-
-### Install the firmware build
-
-1. **Download** `caduceus-om3-v0.41.1-install.zip` from the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under **Assets**, a few hundred KB) and unzip it.
-2. **Make the update file:** double-click `Make SD card files (Mac).command`, `Make SD card files (Windows).bat` or `Make SD card files (Linux).sh`.
+1. **Check** the camera is an OM-3 on firmware **1.1** (*Setup › Firmware*), with a fully charged battery.
+2. **Download** `caduceus-om3-v0.41.1-install.zip` from the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under **Assets**, a few hundred KB) and unzip it.
+3. **Make the update file:** double-click `Make SD card files (Mac).command`, `Make SD card files (Windows).bat` or `Make SD card files (Linux).sh`.
    It gets OM's official firmware from OM's server and adds Caduceus to it.
-3. **Copy** the two folders `DCOLYMP` and `OM3MOD` from the new `SD card files` folder to the top of the SD card.
+4. **Copy** the two folders `DCOLYMP` and `OM3MOD` from the new `SD card files` folder to the top of the SD card.
    Nothing else to download: the film sims are in `OM3MOD`.
-4. **Update the camera:** camera off, **hold OK** and switch on. Steady light = writing (up to about five minutes, don't
+5. **Update the camera:** camera off, **hold OK** and switch on. Steady light = writing (up to about five minutes, don't
    touch anything); blinking = done.
-5. **Tidy:** delete `DCOLYMP/E1479999.BIN` from the card, switch on and half-press once.
-
-### Install the SD card build
-
-1. **Download** `caduceus-om3-v0.41.1-sd-install.zip` from the newest **SD card release** on the
-   [releases page](https://github.com/androidfanman/caduceus-om3/releases) (under **Assets**) and unzip it.
-2. **Make the files:** double-click the same `Make SD card files` launcher for your computer. It gets OM's official
-   firmware, adds the small loader and makes Caduceus's card files.
-3. **Copy** the two folders `DCOLYMP` and `OM3MOD` from `SD card files` to the top of the SD card.
-4. **Flash the loader once:** camera off, **hold OK** and switch on; wait until the light blinks.
-5. **Tidy:** delete `DCOLYMP/E1479999.BIN` from the card, but **leave everything in `OM3MOD`**: the camera reads it at
-   every switch-on. Switch on, wait a moment and half-press once.
-
-Without the card, or with OK held at switch-on, the SD card build's camera runs as stock. Updating it is mostly copying
-the new card files. [More](https://androidfanman.github.io/caduceus-om3/pages/install/#install-the-sd-card-build).
+6. **Tidy:** delete `DCOLYMP/E1479999.BIN` from the card, switch on and half-press once.
 
 To undo, [go back to the camera's own firmware](https://androidfanman.github.io/caduceus-om3/pages/install/#going-back-to-the-cameras-own-firmware). For
 problems, see [if something goes wrong](https://androidfanman.github.io/caduceus-om3/pages/install/#if-something-goes-wrong).

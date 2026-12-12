@@ -15,11 +15,6 @@
 - A Drive or Subject Detection set on a lever position in one mode no longer shows in the other modes.
 - After the update every mode starts with the one shared set v0.41 had, so nothing changes until you set something new.
 
-**Also new: the SD card release.** The same v0.41.1 comes as a second release, "v0.41.1, SD card release": only a
-small loader is flashed into the official firmware, and Caduceus itself is read from the card at each switch-on (about
-2 seconds later; without the card, or with OK held at switch-on, the camera runs as stock). Pick whichever you prefer:
-see its release page and the [install guide](../../docs/INSTALL.md#install-the-sd-card-build).
-
 **Firmware Version screen:** shows "Caduceus : 0.41.1".
 
 **Make it and copy it:** download this version's install zip, run the launcher and press Return (or

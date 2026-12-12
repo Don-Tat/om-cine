@@ -97,7 +97,7 @@ working as it does now, and a change of ours that breaks video is still a bug an
 
 | Feature | Released |
 |---|---|
-| The **Fn lever per custom mode** ([#144](https://github.com/androidfanman/caduceus-om3/issues/144)); the **SD card release** (Caduceus from the card, only a small loader flashed) | v0.41.1 (2026-12-12) |
+| The **Fn lever per custom mode** ([#144](https://github.com/androidfanman/caduceus-om3/issues/144)) | v0.41.1 (2026-12-12) |
 | Everything from the **v0.41 test versions** (new Picture Mode pages, Film ISO, peaking from the menu, Fn lever #31, Dial Swap, ISO-A on a dial), the **whole Border band in live view** ([#127](https://github.com/androidfanman/caduceus-om3/issues/127)), **Channel Swap** and **one films file** (`FILMS.BIN`) | v0.41 (2026-12-11) |
 | **Halation Radius** (Bloom / Tight / Medium / Wide, [#92](https://github.com/androidfanman/caduceus-om3/discussions/92), by fernandezk26) and faster Halation; **WB compensation kept apart** for films and the camera's own picture modes ([#99](https://github.com/androidfanman/caduceus-om3/issues/99)); playback shows each photo's own film ([#93](https://github.com/androidfanman/caduceus-om3/issues/93)); fixes for [#91](https://github.com/androidfanman/caduceus-om3/issues/91), [#97](https://github.com/androidfanman/caduceus-om3/issues/97) and [#101](https://github.com/androidfanman/caduceus-om3/issues/101) | v0.40.3 (2026-11-23) |
 | **Smoother colour grain** with less red-green speckle, made faster (long bursts with grain keep up) | v0.40.2 (2026-11-19) |
