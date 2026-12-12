@@ -864,8 +864,13 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   5b3c0a03…, byte for byte the camera-tested package. `build_sd.py --release-main` takes any release build; v41.s reads
   the release name from CADUCEUS.BIN and the patch list after its section 6. A `vX-sd` folder is its own GitHub
   release (releases.yml, never Latest) and patch.py makes only the SD card build from it.
-- SD card release on hold (2026-12-12): its GitHub release is back to draft and the pages no longer offer it, while
-  restarts seen with it on the camera are looked into. The folder stays, so the release workflow leaves the draft be.
+- SD card release re-issued (2026-12-12, release candidate 1, camera-tested): loader 822767b8… (no OK-held skip),
+  CORE.BIN 81920a76…, CADUCEUS.BIN e613c7f6… (format 2: a word table after the records). The first files restarted
+  the camera when the hooks went in late or with the shutter half-pressed; now the switch-over comes ~1.2 s after
+  power-on, the lock is held 0.5..3 ms (the table stored by a routine run from cached RAM), the shutter button is
+  watched through the load, and SDLOAD.TXT is written only with DEBUG.TXT. v0.41's own sd.json is gone (its SD build
+  switched over the slow way): the SD card build starts with v0.41.1. Trail:
+  `research/notes/2026-12-12-sd-card-v0-41-from-the-card-sl2.md`.
 
 ## v0.41 release (release/v0.41: try/v0.41-beta9 a97f4ab + feature/films-file + feature/channel-swap-row; 2026-12-11)
 

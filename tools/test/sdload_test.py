@@ -115,7 +115,18 @@ def main():
     refused('other-firmware-refused', bad(20, 0x01481100), ST['badabi'])
     refused('too-long-refused', bad(8, 16388), ST['badlen'])
     refused('short-file-refused', core[:-4], ST['short'])
-    refused('ok-held-skips-the-card', core, ST['okheld'], f'ok:down s1 wait {st(ST["okheld"])} ok:up wait')
+    if bj.get('loader_ok_skip', True):         # (build.json before 2026-12-12: the OK-skip loader)
+        refused('ok-held-skips-the-card', core, ST['okheld'], f'ok:down s1 wait {st(ST["okheld"])} ok:up wait')
+    else:
+        @test('ok-held-still-reads-the-card')  # owner, 2026-12-12: no OK way out (the card out is)
+        def _(d):
+            card(emu, d / 'c0.omsd', core)
+            rc, _, hits, lines = boot(emu, b / 'main-emu.bin', d, 1, d / 'c0.omsd',
+                                      f"ok:down s1 wait ok:up wait {st(ST['back'])}", W, task)
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if not lines or len(lines) != 1:
+                e.append(f'the body did not run with OK held: {lines}')
+            return e
 
     @test('one-task-per-power-on')
     def _(d):

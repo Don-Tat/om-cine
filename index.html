@@ -305,7 +305,7 @@ footer a { color: var(--muted); }
         <a class="btn" href="looklab/">Open LookLab</a>
         <a class="btn" href="pages/install/">How to install</a>
       </div>
-      <div class="facts"><span><b>20</b> film looks, 18 colour matched</span><span><b>18</b> settings per film</span><span><b>3</b> crop modes (v0.40)</span><span><b>Free</b> and open source</span></div>
+      <div class="facts"><span><b>20</b> film looks, 18 colour matched</span><span><b>18</b> settings per film</span><span><b>3</b> crop modes (v0.40)</span><span><b>2</b> builds: firmware or SD card</span><span><b>Free</b> and open source</span></div>
     </div>
     <div class="hero-visual" aria-label="The camera's Picture Mode list stepping through the films, with a photo in each film's look">
       <div class="hero-photo fade" id="heroPhoto">
@@ -783,15 +783,40 @@ footer a { color: var(--muted); }
       <h2>Try it on your OM-3.</h2>
       <p>About 15 minutes, on an OM-3 with firmware 1.1 and a full battery.</p>
     </div>
-    <ol class="get-steps">
-      <li><b>Download</b> <code>caduceus-om3-v0.41.1-install.zip</code> from the latest release (under Assets) and unzip it.</li>
-      <li><b>Double-click</b> the <code>Make SD card files</code> launcher for your computer (Mac, Windows or Linux). It gets OM’s official firmware and adds Caduceus to it.</li>
-      <li><b>Copy</b> the two folders <code>DCOLYMP</code> and <code>OM3MOD</code> to the top of the SD card. The 20 films are in <code>OM3MOD</code>: nothing else to download.</li>
-      <li><b>Hold OK</b> and switch the camera on. Wait for the light to blink (up to about five minutes).</li>
-    </ol>
+    <p class="get-pick">Every release comes in <b>two builds</b> with the same films and features. Pick one.</p>
+    <div class="builds">
+      <div class="card build">
+        <div class="eyebrow">The usual</div>
+        <h3>Firmware build</h3>
+        <p>Caduceus is written into the camera’s firmware: ready the moment you switch on, with any card or none.</p>
+        <ol class="get-steps">
+          <li><b>Download</b> <code>caduceus-om3-v0.41.1-install.zip</code> from the latest release and unzip it.</li>
+          <li><b>Double-click</b> the <code>Make SD card files</code> launcher for your computer (Mac, Windows or Linux). It gets OM’s official firmware and adds Caduceus to it.</li>
+          <li><b>Copy</b> <code>DCOLYMP</code> and <code>OM3MOD</code> to the top of the SD card. The 20 films are in <code>OM3MOD</code>.</li>
+          <li><b>Hold OK</b> and switch the camera on. Wait for the light to blink (up to about five minutes).</li>
+        </ol>
+        <a class="btn primary" href="https://github.com/androidfanman/caduceus-om3/releases/latest">Download v0.41.1</a>
+      </div>
+      <div class="card build">
+        <div class="eyebrow">New in v0.41.1</div>
+        <h3>SD card build</h3>
+        <p>Only a small loader is flashed, and Caduceus lives on the card. Gentler on the camera, with an easy way back to stock.</p>
+        <ol class="get-steps">
+          <li><b>Download</b> <code>caduceus-om3-v0.41.1-sd-install.zip</code> from the SD card release and unzip it.</li>
+          <li><b>Double-click</b> the same launcher. It adds the small loader and makes Caduceus’s card files.</li>
+          <li><b>Copy</b> <code>DCOLYMP</code> and <code>OM3MOD</code> to the card, <b>hold OK</b> and switch on once to flash the loader.</li>
+          <li><b>Delete</b> <code>DCOLYMP/E1479999.BIN</code> from the card, but leave everything in <code>OM3MOD</code>.</li>
+        </ol>
+        <ul class="trade">
+          <li>Effects start at your first half-press, about a second and a half after switch-on.</li>
+          <li>A card without the files (a newly formatted or different card): the camera runs as stock.</li>
+          <li>Updating is mostly copying new card files.</li>
+        </ul>
+        <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/tag/v0.41.1-sd">Download the SD card release</a>
+      </div>
+    </div>
     <div class="ctas">
       <a class="btn primary" href="pages/install/">Step-by-step install guide</a>
-      <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/latest">Download v0.41.1</a>
       <a class="btn" href="pages/faq/">FAQ</a>
     </div>
     <div class="caution"><b>Experimental firmware: use at your own risk.</b> This is an unofficial change to your camera's firmware. It can crash or freeze the camera, and no responsibility is accepted for any damage or data loss. It may affect your warranty with OM Digital Solutions. You can always go back to the camera's own firmware.</div>

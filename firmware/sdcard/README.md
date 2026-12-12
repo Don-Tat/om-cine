@@ -14,8 +14,9 @@ code is our own, written for the OM-3. Thanks to OMKit.
 Build: `python3 firmware/sdcard/build_sd.py --stock $OM3_STOCK --toolchain $OM3_TOOLCHAIN --out DIR`.
 Tests: `OM3_EMU=... python3 tools/test/sdload_test.py DIR`.
 
-Status and plan: `research/notes/2026-12-11-sd-card-loader-probe-1-and-plan.md`. Without a card, or with OK held at
-switch-on, the camera is a stock camera.
+Status and plan: `research/notes/2026-12-11-sd-card-loader-probe-1-and-plan.md`. Without a card the camera is a stock
+camera. (The loader built with `--ok-skip`, as in the v0.41 SD tests, also skips the card while OK is held at
+switch-on; the default loader does not: owner, 2026-12-12.)
 
 ## sl2: v0.41 from the card (v41.s)
 

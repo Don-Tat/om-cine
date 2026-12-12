@@ -19,12 +19,11 @@ and next to it, in "Keep on your computer", never for the card:
   README.txt             what these are and how to go back to stock
 Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 
---sd (from v0.41, when the release has sd.json; the wizard asks; a release folder named vX-sd is an SD card
-release and makes only this): the SD card build instead. The firmware is the
+--sd (when the release folder has sd.json; a release folder named vX-sd, from v0.41.1-sd, is an SD card release
+and makes only this): the SD card build instead. The firmware is the
 official one plus a small loader only (firmware/sdcard/loader.s); Caduceus itself comes from the card at each
 switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch, and
-OM3MOD/SDFULL.BIN). It starts about 2 seconds after switch-on. Without the card, or with OK held at switch-on, the
-camera runs as stock.
+OM3MOD/SDFULL.BIN). It starts about a second and a half after switch-on. Without the card the camera runs as stock.
 
 With no --stock, it looks for the official file next to this script, in the project folder and in Downloads, and
 otherwise asks OM's update server for it (the download is checked byte for byte like a local file).
@@ -59,11 +58,12 @@ CARD_README_SD = '''Caduceus for OM-3, SD card build: put it on the camera
 3. Hold the OK button and switch the camera on. This puts the small SD loader in the camera. A steady light means
    it is installing: wait. A blinking light means it is finished.
 4. Switch the camera off, put the card back in your computer and delete DCOLYMP/E1479999.BIN from it.
-5. Switch the camera on. Caduceus starts from the card about 2 seconds after switch-on: half-press the shutter once
-   and your films load.
+5. Switch the camera on. Caduceus starts from the card about a second and a half after switch-on: half-press the
+   shutter once and your films load. (If you hold the shutter button while switching on, it starts when you let go.)
 
 Speed for safety: only a small loader is flashed. Caduceus itself is in OM3MOD (CORE.BIN, CADUCEUS.BIN, SDFULL.BIN)
-and is read at every switch-on. Without the card, or holding OK while you switch on, the camera runs as stock.
+and is read at every switch-on. Without the card the camera runs as stock (or take OM3MOD/SDFULL.BIN off the card:
+Caduceus is then only loaded and checked, not switched on).
 Leave these files on the card. OM3MOD/SDLOAD.TXT is the loader's own log.
 
 The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
@@ -280,7 +280,7 @@ def apply_sd(raw, patch, sd):
     if sha(core) != sd['core_sha256']:
         raise Refuse('internal: CORE.BIN does not match the expected SHA-256')
     print('Making CADUCEUS.BIN (Caduceus for the card) ...')
-    cad, _ = sdc.caduceus(stock, rel, cam, sd['caduceus_label'].encode('ascii'))
+    cad, _ = sdc.caduceus(stock, rel, cam, sd['caduceus_label'].encode('ascii'), fmt=sd.get('caduceus_format', 1))
     if sha(cad) != sd['caduceus_sha256']:
         raise Refuse('internal: CADUCEUS.BIN does not match the expected SHA-256')
     return pkg, core, cad
@@ -466,7 +466,7 @@ def main():
     ap.add_argument('--release', choices=rels, help='version to make (default: the newest, ' + rels[-1] + ')')
     ap.add_argument('--out', default=str(ROOT / 'SD card files'))
     ap.add_argument('--card', help='an SD card (its top folder): copy DCOLYMP and OM3MOD onto it after building')
-    ap.add_argument('--sd', action='store_true', help='the SD card build (from v0.41): only a small loader is flashed')
+    ap.add_argument('--sd', action='store_true', help='the SD card build (an SD card release, vX-sd): only a small loader is flashed')
     a = ap.parse_args()
     rel = a.release
     if not rel:
@@ -491,13 +491,13 @@ def main():
     if rel.endswith('-sd'):                        # an SD card release (releases/vX-sd: sd.json + the release's
         a.sd = True                                # patch.json): the SD card build only, no question
     if a.sd and not sd:
-        print(f'Stopped: {rel} has no SD card build (from v0.41).')
+        print(f'Stopped: {rel} has no SD card build (choose an SD card release, for example v0.41.1-sd).')
         return 1
     if sd and not a.sd and sys.stdin.isatty():
         print('Which build?')
         print('  1) Firmware build: everything in the camera, starts at once  (the usual one)')
-        print('  2) SD card build: only a small loader in the camera, Caduceus from the card; starts about 2 s after')
-        print('     switch-on, and without the card (or holding OK at switch-on) the camera runs as stock')
+        print('  2) SD card build: only a small loader in the camera, Caduceus from the card; starts about 1.5 s after')
+        print('     switch-on, and without the card the camera runs as stock')
         a.sd = ask('Press Enter for 1, or type 2: ') == '2'
     sd = sd if a.sd else None
     print(f'{patch["name"]} ({patch["version"]})' + (', SD card build' if sd else ''))

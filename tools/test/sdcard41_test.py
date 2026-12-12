@@ -75,6 +75,7 @@ def main():
     debug = (REPO / 'debug-log/DEBUG.TXT').read_bytes() if (REPO / 'debug-log/DEBUG.TXT').is_file() else (REPO / 'releases/v0.41/DEBUG.TXT').read_bytes()
     lg_wk = syms(tc, v / 'p.elf')['lg_wk']
     blocks, recs, spo, spl = parse41(f41)
+    left_out = {int(a, 16): n for a, n in bj.get('caduceus_bin', {}).get('skipped', [])}   # (diagnostic builds)
     ranges = [(x, n) for x, n, _ in blocks] + [(r[0], len(r[2])) for r in recs]
     workers = f"{se['sl_task']:x},{lg_wk:x}"
 
@@ -112,6 +113,12 @@ def main():
             p += n
             is_v41 = want_blocks if k < len(blocks) else want_recs
             exp = (v41 if is_v41 else img)[x - BASE:x - BASE + n]
+            if is_v41 and k >= len(blocks):        # a left-out record's bytes: as booted (diagnostic builds)
+                exp = bytearray(exp)
+                for la, ln in left_out.items():
+                    for i in range(max(la, x), min(la + ln, x + n)):
+                        exp[i - x] = img[i - BASE]
+                exp = bytes(exp)
             if got == exp:
                 continue
             bad = [j for j in range(n) if j >= len(got) or got[j] != exp[j]]
@@ -145,13 +152,13 @@ def main():
         card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'SDFULL.BIN': full, 'DEBUG.TXT': debug})
         rc, c1, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')      # (no shutter event after the load)
         e = [] if rc == 0 else [f'boot 1: exit {rc} (boot1.log)']
-        if not lines or not one(lines[0], '(full), start 1:', 'hooks in'):
+        if not lines or len(lines) != 1 or not one(lines[0], '(full), start 1:', 'hooks in (locked '):
             e.append(f'SDLOAD.TXT: {lines}')
         e += compare(mem, True, True, vars_ok=True)
         # start 2: in again, then v0.41 at work (its debug log at the shutter events); its own variables change
         # from here, so only the patch records (code and tables) are compared
         rc, c2, lines, mem = boot(d, 2, c1, f's1 {WAITS} s1 wait wait s1 wait wait')
-        if rc or not lines or len(lines) != 2 or not one(lines[1], '(full), start 2:', 'hooks in'):
+        if rc or not lines or len(lines) != 2 or not one(lines[1], '(full), start 2:', 'hooks in (locked '):
             e.append(f'second start: exit {rc}, {lines}')
         e += ['start 2: ' + x for x in compare(mem, True, True) if x.startswith('record') and
               not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]       # (.ext1 / .ext4 hold variables)
@@ -162,7 +169,7 @@ def main():
 
     @test('load-only-leaves-the-camera-stock')
     def _(d):
-        card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41})
+        card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'DEBUG.TXT': debug})
         rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
         e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
         if not lines or not one(lines[0], '(load only), start 1:', 'blocks in and checked, hooks not put in'):
@@ -195,12 +202,44 @@ def main():
     flipped[64 + 16 * len(blocks) + 1000] ^= 0x01         # a byte of the first block
     other = bytearray(f41)
     struct.pack_into('<I', other, 8, 0x01481100)
-    full_files = lambda f: {'CORE.BIN': core, 'CADUCEUS.BIN': bytes(f), 'SDFULL.BIN': full}
+    full_files = lambda f: {'CORE.BIN': core, 'CADUCEUS.BIN': bytes(f), 'SDFULL.BIN': full, 'DEBUG.TXT': debug}
     refused('a-different-camera-byte-writes-nothing', full_files(fixsum(changed)), ['(full)', 'not stock 1.1'], True)
     refused('a-bad-block-writes-nothing', full_files(flipped), ['(full)', "sum wrong after loading"], None)
     refused('other-firmware-file-refused', full_files(other), ['(full)', 'not a Caduceus file'], False)
-    refused('no-caduceus-bin', {'CORE.BIN': core, 'SDFULL.BIN': full}, ['(full)', 'no CADUCEUS.BIN'], False)
-    refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
+    refused('no-caduceus-bin', {'CORE.BIN': core, 'SDFULL.BIN': full, 'DEBUG.TXT': debug}, ['(full)', 'no CADUCEUS.BIN'], False)
+
+    @test('hooks-wait-for-the-shutter-button')
+    def _(d):                                   # owner, 2026-12-12: a quick half-press at switch-on looped (camera)
+        card(d / 'c0.omsd', full_files(f41))
+        hk = next(r for r in recs if r[1] == 3 and r[0] != 0x60415216)   # a hook site the load leaves as booted
+        held = img[hk[0] - BASE:hk[0] - BASE + len(hk[2])].hex()
+        rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
+                                 f's1:down {WAITS} expect:mem:{hk[0]:x}={held} s1:up {WAITS}')
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log: a hook went in while the half-press was held?)']
+        if not lines or len(lines) != 1 or not one(lines[0], '(full), start 1:', 'for the shutter button to be released',
+                                                   'hooks in (locked '):
+            e.append(f'SDLOAD.TXT: {lines}')
+        return e + compare(mem, True, True, vars_ok=True)
+
+    @test('no-debug-txt-no-sd-log')
+    def _(d):                                   # owner, 2026-12-12: SDLOAD.TXT only with DEBUG.TXT on the card
+        card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'SDFULL.BIN': full})
+        rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+        if lines is not None:
+            e.append(f'SDLOAD.TXT written without DEBUG.TXT: {lines}')
+        return e + compare(mem, True, True, vars_ok=True)
+    if bj.get('loader_ok_skip', True):         # (build.json before 2026-12-12: the OK-skip loader)
+        refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
+    else:
+        @test('ok-held-still-loads')           # owner, 2026-12-12: no OK way out (the card out is)
+        def _(d):
+            card(d / 'c0.omsd', full_files(f41))
+            rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f'ok:down s1 wait ok:up {WAITS}')
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if not lines or len(lines) != 1 or 'hooks in (locked ' not in lines[0]:
+                e.append(f'SDLOAD.TXT: {lines}')
+            return e + compare(mem, True, True, vars_ok=True)
 
     names = a.only or list(tests)
     fails = 0

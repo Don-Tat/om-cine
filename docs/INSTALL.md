@@ -19,6 +19,25 @@ You need:
 
 <!-- picture: the camera's Setup › Firmware screen showing 1.1 -->
 
+## Choose a build
+
+Each release comes in two builds, made from the same Caduceus. Both have the same films and features.
+
+| | Firmware build | SD card build |
+|---|---|---|
+| What is flashed | Caduceus itself, written into the camera's firmware | Only a small loader (764 bytes); Caduceus stays on the card |
+| At switch-on | Ready straight away | Ready about a second and a half later (films come in at the first half-press) |
+| Without the card | Works in full, with any card or none | The camera runs as stock |
+| Updating | Flash the new version | Copy the new card files (flash only when the loader changes) |
+| Where | The release marked **Latest** | Its own release page, "vX, SD card release" |
+
+Not sure? Take the **firmware build**: [install the firmware build](#install-the-firmware-build). For the SD card
+build: [install the SD card build](#install-the-sd-card-build).
+
+## Install the firmware build
+
+The usual build. Follow steps 1 to 5 below, then [how to use it](USING.md).
+
 ## Step 1. Download Caduceus
 
 1. Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) on GitHub.
@@ -137,6 +156,51 @@ properly, check the battery is fully charged and try once more. If you know how,
 3. Turn the mode dial to the COLOR position and open **Picture Mode**. After COLOR 1–4 you'll find **FILM 1–20**.
 
 Next: [how to use it](USING.md).
+
+## Install the SD card build
+
+The same Caduceus, but only a small loader goes into the camera. Caduceus itself stays on the card and is read each
+time you switch on. The method is OMKit's ([necrostaz/omkit](https://github.com/necrostaz/omkit)). You need the same
+things as above (an OM-3 on firmware 1.1, a full battery, a card, a computer).
+
+1. **Download.** Open the [releases](https://github.com/androidfanman/caduceus-om3/releases) and pick the newest
+   **"SD card release"** (for example "Caduceus for OM-3 v0.41.1, SD card release"). Under *Assets*, download
+   **`caduceus-om3-v0.41.1-sd-install.zip`** and unzip it.
+2. **Make the files.** Run the launcher for your computer exactly as in [step 2](#step-2-make-the-update-file). It
+   gets OM's official firmware, adds the small loader, and makes Caduceus's card files from it. Wait for **Done**.
+3. **Copy to the card.** Copy the two folders `DCOLYMP` and `OM3MOD` from `SD card files` to the top of the card (or
+   let the launcher copy them). The card should now look like this:
+
+   ```
+   DCIM/
+   DCOLYMP/E1479999.BIN      the official firmware + the small loader (for one flash)
+   OM3MOD/CORE.BIN           the card code the loader runs
+   OM3MOD/CADUCEUS.BIN       Caduceus itself
+   OM3MOD/SDFULL.BIN         the switch that turns Caduceus on
+   OM3MOD/CODE.BIN           Film ISO's code
+   OM3MOD/FILMS.BIN          the 20 films (your own can stay: the launcher asks)
+   ```
+4. **Flash the loader once.** Camera off, **hold OK** and switch on, exactly as in
+   [step 4](#step-4-update-the-camera): steady light while it writes (up to about five minutes), blinking when done.
+5. **Tidy the card.** Put the card back in your computer and delete **`DCOLYMP/E1479999.BIN`**, so the camera isn't
+   updated again by accident. **Leave everything in `OM3MOD`**: the camera
+   reads `CORE.BIN`, `CADUCEUS.BIN`, `SDFULL.BIN` and `CODE.BIN` at every switch-on.
+6. **Shoot.** Switch on, wait a moment and half-press once: your films are in Picture Mode as usual.
+
+Good to know:
+
+- **Without the card** the camera runs exactly as stock (the official firmware plus the unused loader). Put the card
+  back and switch on again for Caduceus.
+- **The shutter button at switch-on:** if you hold it while switching on, Caduceus goes in when you let go.
+- **A log only when asked:** the card code writes `OM3MOD/SDLOAD.TXT` only while `OM3MOD/DEBUG.TXT` is on the card.
+- **Updating:** a new SD card release with the same loader needs no flash: copy its `OM3MOD` files over the old ones.
+  Its notes say when the loader changed (then do steps 3 to 5 again).
+- **Each card needs the files:** a card without them gives a stock camera. Your films, changes and settings stay in
+  the camera either way.
+- **Not in the SD card build:** the white frame pictures of the camera's own Frame Art Effect (an old leftover).
+- **Going back:** [flash the camera's own firmware](#going-back-to-the-cameras-own-firmware), or install the firmware
+  build. Or just take the card out.
+- v0.41 had the SD card build only in the whole project download (Code › Download ZIP, the launcher asks which build).
 
 ## Updating from an earlier version
 

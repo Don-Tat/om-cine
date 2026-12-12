@@ -8,7 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
-| [v0.41.1](#v0411) | 2026-12-12 | The Fn lever's Drive and Subject Detection kept for each custom mode (#144) |
+| [v0.41.1](#v0411) | 2026-12-12 | The Fn lever's Drive and Subject Detection kept for each custom mode (#144); also as a new **SD card release** (only a small loader flashed, Caduceus read from the card) |
 | [v0.41](#v041) | 2026-12-11 | Everything from the v0.41 test versions: new Picture Mode pages, photo code om3.2, Film ISO, peaking from the menu, the Fn lever keeping Drive and Subject Detection (#31), Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial, the whole Border band in live view (#127), plus Channel Swap and one films file (FILMS.BIN, CODE.BIN); fixes for #105, #114, #116, #117, #124, #125 |
 | [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version; updated as b9.1) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed and an ISO upper limit in A on a dial (the camera's ISO-A Lowest S/S and Upper Limit) |
 | [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO (a film's own ISO, set in LookLab) |
@@ -68,7 +68,12 @@ same number is used here (test 17 = v0.17).
 
 ## v0.41.1
 
-Released 2026-12-12. Camera-tested. [Notes](releases/v0.41.1/NOTES.md).
+Released 2026-12-12, in two versions made from the same code: the usual **flashed release**, and the new **SD card
+release** (only a 764-byte loader is flashed into the official firmware; Caduceus itself is read from the card at each
+switch-on, about a second and a half later; without the card the camera runs as stock; the method is OMKit's).
+The SD card release was re-issued the same day: its first files could restart the camera when the shutter button was
+half-pressed right at switch-on.
+Both camera-tested. [Notes](releases/v0.41.1/NOTES.md), [SD card release notes](releases/v0.41.1-sd/NOTES.md).
 
 - **The Fn lever per custom mode** ([#144](https://github.com/androidfanman/caduceus-om3/issues/144), reported by
   ThunderBearCN): the Drive and Subject Detection each lever position keeps are kept for each mode, as the films are

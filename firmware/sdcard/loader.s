@@ -19,7 +19,9 @@
  * sl_task (SLOAD):
  *   1. waits until the sections-loaded word is 0x3ff (100 ms steps, 30 s at most);
  *   2. once per power-on (sl_done: the section-4 tail is loaded again at every start);
- *   3. OK held (the camera's key state read 0x601780e5, OK = key 4): skips the card (the way out of a bad CORE.BIN);
+ *   3. built with OKSKIP=1 only (the loader of the v0.41 SD tests, dd17db5c): OK held (the camera's key state read
+ *      0x601780e5, OK = key 4) skips the card. Without it (owner, 2026-12-12: "remove the hold ok at launch to go back
+ *      to stock") the card is read whatever is held: the way back to stock is the card out, or SDFULL.BIN off it;
  *   4. opens C:\OM3MOD\CORE.BIN, 10 tries 1 s apart while the card mounts;
  *   5. reads its 32-byte header and checks it (below), takes one heap block for the body (16 KiB at most: the camera's
  *      largest heap block, camera-proven), reads the body, checks the sum of its 32-bit words;
@@ -174,6 +176,7 @@ sl_task:
  mov d0,(sl_t1)
  mov ST_CARD,d0
  mov d0,(sl_st)
+.ifdef OKSKIP
  mov KEY_OK,d0
  call key_state,[d2,d3,a2,a3],24   /* 1 released, 0 held */
  extbu d0
@@ -182,6 +185,7 @@ sl_task:
  mov ST_OKHELD,d0
  jmp sl_set
 4:
+.endif
  mov SL_TRIES,d2
 5:
  mov (sl_try),d0

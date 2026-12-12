@@ -24,7 +24,7 @@
  * Every write to the firmware's memory goes through the uncached view (+0x40000000), as Film Rolls' card hooks
  * (frblock.s fb_hook, camera-proven) and OMKit's: the firmware guards its code through the cached view.
  *
- * One line per start in OM3MOD/SDLOAD.TXT: "Caduceus SD RELEASE (MODE), start N: hook at A ms; all sections at B ms;
+ * With OM3MOD/DEBUG.TXT on the card (the debug log's switch; owner, 2026-12-12), one line per start in OM3MOD/SDLOAD.TXT: "Caduceus SD RELEASE (MODE), start N: hook at A ms; all sections at B ms;
  * CORE.BIN opened at C ms (try K); CADUCEUS.BIN opened at D ms; E blocks, F bytes in by G ms (H ms); patch list I
  * bytes; RESULT; done at J ms". Times from power-on (the microsecond counter). Starts are counted by the lines that
  * begin with "C". Over SL_KEEP bytes the file starts again.
@@ -39,6 +39,27 @@
  .set K_CHUNK, 65536               /* one fread */
  .set K_SLOW, 16384                /* the memory test reads this much, then waits 2 ms */
  .set K_NBMAX, 4
+ .set K_QUIET, 300                 /* the shutter button released this long (ms) before the hooks go in */
+ .set K_WAITMAX, 60000             /* held longer: no hooks this power-on (stock) */
+ .set KEY_S1, 0x100                /* key codes for key_state (0x601780e5: 1 released, 0 held): half-press, full */
+ .set KEY_S2, 0x101
+ .set K_FAST, 0x60fe0000           /* three small routines and the nops, written here (uncached) and run through the
+                                    * cached view (our own code runs from the heap, uncached: ~50 times slower): +0
+                                    * kf_apply (the word table into memory), +0x40 kf_sum, +0x100 K_SLEDLEN bytes of nops
+                                    * and `rets` (run right after the switch-over: every instruction-cache line of this
+                                    * CPU replaced). Scratch RAM past section 6, above the patch list, below 0x6103f000;
+                                    * v0.41's own scratch use comes later */
+ .set K_SLED, K_FAST + 0x100
+ .set K_SLEDLEN, 0x8000
+ .set BC, 0xa103ef00               /* breadcrumbs (uncached, 32 B): past v0.41.1's last scratch (dg_rix to ~0x6103e344),
+                                    * before 0x6103f000 (the proven end); not loaded or cleared at start-up, so the
+                                    * next start finds them: +0 'SDB1', +4 start count, +8 step, +12 records written,
+                                    * +16 the step's time, +20 heartbeats after the switch-over, +24 the last one's time.
+                                    * +28 how long the lock was held (us).
+                                    * Steps: 1 started, 2 loaded and checked, 5 routines made, 6 tails written, 3 the
+                                    * shutter button quiet, 7 locked, 8 words written, 9 icache, 10 nops run, 11
+                                    * unlocked, 12 heartbeats running (one every 250 ms for 30 s) */
+ .set K_HBN, 120
  .set K_SPMAX, 131072              /* the patch list's most */
  .set K_S6END, 0x6103f000          /* the patch list is read just past the release's section-6 block (its scratch RAM,
                                     * to here, GX2..GX4-proven unused by the stock firmware), uncached; free until the
@@ -59,6 +80,14 @@
  .macro MSI off                    /* the loader's record (copied) at \off, microseconds, as milliseconds */
  mov (k_li + \off),d0
  call k_ms,[d2,d3,a2],32
+ .endm
+ .macro STEP n
+ mov \n,d0
+ mov d0,(BC + 8)
+ mov (USCLK),d0
+ not d0
+ and 0x7fffffff,d0
+ mov d0,(BC + 16)
  .endm
  .macro MSV var
  mov (\var),d0
@@ -175,20 +204,41 @@ k_main:
  jmp k_ret
 31:
  mov a0,(k_buf)
- call k_rdlog,[d2,d3,a2,a3],24
+ mov BC,a0                         /* the previous start's breadcrumbs, then this start's */
+ mov k_prev,a1
+ mov 8,d1
+311:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 311b
+ mov (k_prev),d0
+ cmp 0x31424453,d0                 /* 'SDB1' */
+ beq 312f
+ clr d0
+ mov d0,(k_prev + 4)
+312:
+ mov 0x31424453,d0
+ mov d0,(BC)
+ mov (k_prev + 4),d0
+ inc d0
+ mov d0,(BC + 4)
+ clr d0
+ mov d0,(BC + 12)
+ mov d0,(BC + 20)
+ mov d0,(BC + 24)
+ STEP 1
+ /* test 11 (the eleven camera rounds read together): the switch-over is safe early in the camera's start-up and
+  * restarts it once the camera is fully up (from ~5 s: every cold start), so everything before it is kept short:
+  * CADUCEUS.BIN first, the log and DEBUG.TXT only afterwards, the sums and the word table run from cached memory. */
  NOW d0
  mov d0,(k_t0)
- mov k_pfull,a0                    /* the mode: SDFULL.BIN on the card = full */
- mov k_rmode,a1
- call OS_FOPEN,[],4
- cmp 0,a0
- beq 4f
- mov a0,(4,sp)
- mov 1,d0
- mov d0,(k_full)
- mov (4,sp),a0
- call OS_FCLOSE,[d2,a2,a3],16
-4:
+ mov (BC + 28),d0
+ clr d0
+ mov d0,(BC + 28)
+ call k_poll,[d2,d3,a2,a3],24
  mov k_pdat,a0
  mov k_rmode,a1
  call OS_FOPEN,[],4
@@ -215,7 +265,7 @@ k_main:
  jmp k_failc
 52:
  mov (k_hdr + 4),d1
- cmp 1,d1
+ cmp 2,d1                          /* format 2: the word table after the records */
  beq 53f
  jmp k_failc
 53:
@@ -305,13 +355,16 @@ k_main:
  bne 71b
  NOW d0
  mov d0,(k_t2)
- mov k_tab,a2                      /* their sums, read back from memory */
+ call k_mkfast,[d2,d3,a2,a3],24    /* the cached routines and the nops */
+ STEP 5
+ mov k_tab,a2                      /* their sums, read back from memory (kf_sum, through the cached view) */
  mov (k_nb),d3
 73:
  mov (a2),a0
- add UNC,a0
  mov (4,a2),d1
- call k_sum,[d2,d3,a2,a3],24
+ lsr 2,d1
+ mov K_FAST + 0x40,a1
+ calls (a1)
  mov (8,a2),d1
  cmp d1,d0
  beq 74f
@@ -358,7 +411,7 @@ k_main:
  mov d2,d0
  mov (k_hdr + 20),d1
  add d1,d0
- cmp K_S6END,d0                    /* and it ends before the proven space does */
+ cmp K_FAST,d0                     /* and it ends before the cached routines (well inside the proven space) */
  bls 763f
  mov 8,d0
  jmp k_failc
@@ -377,9 +430,12 @@ k_main:
  call OS_FCLOSE,[d2,a2,a3],16
  clr d0
  mov d0,(k_fh)
- mov (k_sp),a0
+ mov (k_sp),a0                     /* (kf_sum, the list's cached view) */
+ add -UNC,a0
  mov (k_hdr + 20),d1
- call k_sum,[d2,d3,a2,a3],24
+ lsr 2,d1
+ mov K_FAST + 0x40,a1
+ calls (a1)
  mov (k_hdr + 24),d1
  cmp d1,d0
  beq 79f
@@ -392,6 +448,8 @@ k_main:
  mov 8,d0
  jmp k_failc
 8:
+ STEP 2
+ call k_mode,[d2,d3,a2,a3],24      /* SDFULL.BIN on the card = full */
  mov (k_full),d0
  cmp 0,d0
  bne 81f
@@ -403,28 +461,69 @@ k_main:
  beq 82f
  mov d0,(k_where)
  mov 9,d0
- jmp k_failc
+ jmp k_fail
 82:
- call FLUSH,[d2,d3],16             /* this CPU's data cache out (the loader's record lines among them) */
- mov 2,d0
- call k_apply,[d2,d3,a2,a3],24     /* the tails */
+ STEP 6
+ /* the shutter button released for K_QUIET ms (it was looked at all through the load: no wait when untouched);
+  * held for K_WAITMAX: no hooks this power-on (stock) */
+ call k_quiet,[d2,d3,a2,a3],24
+ cmp 0,d0
+ beq 83f
+ mov 12,d0
+ jmp k_fail
+83:
+ STEP 3
+ NOW d0
+ mov d0,(k_tl0)
  clr d0
  call LOCK,[d2],8
  mov d0,(k_tok)
- mov 3,d0
- call k_apply,[d2,d3,a2,a3],24     /* the firmware's own bytes */
+ call FLUSH,[d2,d3],16             /* inside the lock (LOCK nests): nothing cached between it and the words */
+ STEP 7
+ mov (k_wt),a1                     /* the word table {uncached address, word} x n (the tails' words, then each
+                                    * record's, its first word last), read through its cached view. Nothing of the
+                                    * camera's is written before this: until here a failure goes back to the loader */
+ mov (a1),d1
+ mov d1,(BC + 12)
+ add 4 - UNC,a1
+ mov K_FAST,a0
+ calls (a0)
+ STEP 8
  call k_icinv,[d2],8
+ STEP 9
+ mov K_SLED,a0                     /* the nops: no instruction-cache line from before the switch-over stays */
+ calls (a0)
+ STEP 10
  mov (k_tok),d0
  call UNLOCK,[d2],8
- call FLUSH,[d2,d3],16
  NOW d0
  mov d0,(k_t4)
+ mov (k_tl0),d1
+ sub d1,d0
+ mov d0,(BC + 28)                  /* how long the lock was held */
+ mov d0,(k_lock)
+ call FLUSH,[d2,d3],16
+ STEP 11
+ STEP 12
+ mov K_HBN,d2                      /* heartbeats: how long the camera kept going after the switch-over */
+85:
+ mov 250,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ mov (BC + 20),d0
+ inc d0
+ mov d0,(BC + 20)
+ NOW d0
+ mov d0,(BC + 24)
+ cmp K_HBN - 8,d2                  /* 2 s after the switch-over: the start's line (with DEBUG.TXT on the card) */
+ bne 86f
  clr d0
  mov d0,(k_res)
+ call k_logstart,[d2,d3,a2,a3],24
  call k_line,[d2,d3,a2,a3],24
  call k_wlog,[d2,d3,a2,a3],24
- mov (k_buf),a0
- call free,[],4
+86:
+ add -1,d2
+ bne 85b
  call sdl_ext_tsk,[a2],8           /* the task ends here: its caller's code (.ext1) is v0.41's now */
 9:
  bra 9b
@@ -435,6 +534,7 @@ k_load:
  mov d0,(k_t4)
  mov 11,d0
  mov d0,(k_res)
+ call k_logstart,[d2,d3,a2,a3],24
  call k_line,[d2,d3,a2,a3],24
  call k_wlog,[d2,d3,a2,a3],24
 1:
@@ -504,12 +604,170 @@ k_fail:
 1:
  NOW d0
  mov d0,(k_t4)
+ call k_mode,[d2,d3,a2,a3],24      /* (for the line, when the failure came before the mode was looked at) */
+ call k_logstart,[d2,d3,a2,a3],24
  call k_line,[d2,d3,a2,a3],24
  call k_wlog,[d2,d3,a2,a3],24
  mov (k_buf),a0
  call free,[],4
 k_ret:
  ret [d2,d3,a2,a3],40
+
+/* k_poll: `call k_poll,[d2,d3,a2,a3],24`: the shutter button now (S1, S2 through key_state: 0 = held): held ->
+ * k_lastheld = now (never 0), k_nheld + 1. Called all through the load. */
+k_poll:
+ mov KEY_S1,d0
+ call key_state,[d2,d3,a2,a3],24
+ extbu d0
+ cmp 0,d0
+ beq 2f
+ mov KEY_S2,d0
+ call key_state,[d2,d3,a2,a3],24
+ extbu d0
+ cmp 0,d0
+ bne 9f
+2:
+ NOW d0
+ or 1,d0
+ mov d0,(k_lastheld)
+ mov (k_nheld),d0
+ inc d0
+ mov d0,(k_nheld)
+9:
+ ret [d2,d3,a2,a3],24
+
+/* k_quiet: `call k_quiet,[d2,d3,a2,a3],24` -> d0 0 = the shutter button not seen held for the last K_QUIET ms (at
+ * once when it never was); 1 = still held after K_WAITMAX. 20 ms steps; k_qwait = the ms it waited. */
+k_quiet:
+ clr d0
+ mov d0,(k_qwait)
+1:
+ call k_poll,[d2,d3,a2,a3],24
+ mov (k_lastheld),d0
+ cmp 0,d0
+ beq 8f
+ NOW d1
+ sub d0,d1
+ cmp K_QUIET * 1000,d1
+ bcc 8f
+ mov (k_qwait),d0
+ cmp K_WAITMAX,d0
+ bcc 9f
+ add 20,d0
+ mov d0,(k_qwait)
+ mov 20,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ bra 1b
+8:
+ clr d0
+ bra 7f
+9:
+ mov 1,d0
+7:
+ ret [d2,d3,a2,a3],24
+
+/* k_mode: `call k_mode,[d2,d3,a2,a3],24`: once: OM3MOD/SDFULL.BIN on the card -> k_full 1. Local (4) the file. */
+k_mode:
+ mov (k_md),d0
+ cmp 0,d0
+ bne 9f
+ mov 1,d0
+ mov d0,(k_md)
+ mov k_pfull,a0
+ mov k_rmode,a1
+ call OS_FOPEN,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,(4,sp)
+ mov 1,d0
+ mov d0,(k_full)
+ mov (4,sp),a0
+ call OS_FCLOSE,[d2,a2,a3],16
+9:
+ ret [d2,d3,a2,a3],24
+
+/* k_logstart: `call k_logstart,[d2,d3,a2,a3],24`: once: DEBUG.TXT on the card -> k_dbg 1 and SDLOAD.TXT read (the
+ * log only with it: owner, 2026-12-12). After the switch-over or a failure, never before. Local (4) the file. */
+k_logstart:
+ mov (k_lgs),d0
+ cmp 0,d0
+ bne 9f
+ mov 1,d0
+ mov d0,(k_lgs)
+ mov k_pdbg,a0
+ mov k_rmode,a1
+ call OS_FOPEN,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,(4,sp)
+ mov 1,d0
+ mov d0,(k_dbg)
+ mov (4,sp),a0
+ call OS_FCLOSE,[d2,a2,a3],16
+ mov 3,d2                          /* test 11 (camera): the old text could not be read while v0.41 used the card (a
+                                    * first half-press), and the start count began again: three tries, 1 s apart */
+1:
+ call k_rdlog,[d2,d3,a2,a3],24
+ mov (k_rok),d0
+ cmp 0,d0
+ bne 9f
+ add -1,d2
+ beq 9f
+ mov 1000,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ bra 1b
+9:
+ ret [d2,d3,a2,a3],24
+
+/* k_mkfast: `call k_mkfast,[d2,d3,a2,a3],24`: kf_apply and kf_sum (64 bytes each) and K_SLEDLEN bytes of nops ending
+ * in `rets`, written at K_FAST through the uncached view */
+k_mkfast:
+ mov kf_apply,a0
+ mov K_FAST + UNC,a1
+ mov 32,d1                         /* 2 x 64 bytes */
+1:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 1b
+ mov K_SLED + UNC,a0
+ mov K_SLEDLEN / 4 - 1,d1
+ mov 0xcbcbcbcb,d0
+2:
+ mov d0,(a0)
+ add 4,a0
+ add -1,d1
+ bne 2b
+ mov 0xcbcbfcf0,d0                 /* f0 fc = rets */
+ mov d0,(a0)
+ ret [d2,d3,a2,a3],24
+
+/* The two routines k_mkfast copies (position independent; `calls`, so (0,sp) is the return word: no stack use).
+ * kf_apply: a1 = the table {address, word}, d1 = its count: each word stored. kf_sum: a0 = 4-aligned, d1 = words ->
+ * d0 = their sum (uses a1). */
+ .balign 4
+kf_apply:
+1:
+ mov (a1),a0
+ mov (4,a1),d0
+ mov d0,(a0)
+ add 8,a1
+ add -1,d1
+ bne 1b
+ rets
+ .space 64 - (. - kf_apply)        /* (not .balign: the block is linked at two bases) */
+kf_sum:
+ clr d0
+1:
+ mov (a0),a1
+ add a1,d0
+ add 4,a0
+ add -1,d1
+ bne 1b
+ rets
+ .space 128 - (. - kf_apply)
 
 /* k_rd: `call k_rd,[d2,d3,a2,a3],24`, a0 = where, d1 = bytes -> d0 0 = all read */
 k_rd:
@@ -543,6 +801,7 @@ k_rdn:
  call k_rd,[d2,d3,a2,a3],24
  cmp 0,d0
  bne 4f
+ call k_poll,[d2,d3,a2,a3],24
  mov (4,sp),d1
  add d1,a2
  sub d1,d2
@@ -639,6 +898,21 @@ k_walk:
  bhi 8f
  bra 1b
 7:
+ add 8,a2                          /* the word table: u32 n, n x {address, word}, inside the list */
+ mov a2,(k_wt)
+ mov a2,d0
+ add 4,d0
+ cmp d3,d0
+ bhi 8f
+ mov (a2),d1
+ cmp 0,d1
+ beq 8f
+ cmp 16384,d1
+ bhi 8f
+ asl 3,d1
+ add d1,d0
+ cmp d3,d0
+ bhi 8f
  clr d0
  bra 9f
 8:
@@ -687,45 +961,6 @@ k_check:
 9:
  ret [d2,d3,a2,a3],24
 
-/* k_apply: `call k_apply,[d2,d3,a2,a3],24`, d0 = the kind: those records' new bytes into memory (uncached view),
- * bytes 1.. first and byte 0 last */
-k_apply:
- mov d0,(k_kind)
- mov (k_sp),a2
-1:
- mov (a2),d0
- cmp 0,d0
- beq 9f
- movbu (6,a2),d1
- mov (k_kind),d0
- cmp d0,d1
- bne 4f
- movhu (4,a2),d2
- mov (a2),a0
- add UNC,a0
- mov a2,a1
- add 8,a1
- mov 1,d3
-2:
- cmp d2,d3
- bcc 3f
- mov a1,a3
- add d3,a3
- movbu (a3),d0
- mov a0,a3
- add d3,a3
- movbu d0,(a3)
- inc d3
- bra 2b
-3:
- movbu (a1),d0
- movbu d0,(a0)
-4:
- NEXT
- bra 1b
-9:
- ret [d2,d3,a2,a3],24
-
 /* k_icinv: `call k_icinv,[d2],8`: this CPU's instruction cache emptied, as the camera's start-up does it (0x30 then 3
  * into cache control: here the instruction bits only, the data cache left on and not emptied) */
 k_icinv:
@@ -751,6 +986,7 @@ k_icinv:
 k_rdlog:
  clr d0
  mov d0,(k_len)
+ mov d0,(k_rok)                    /* k_rok 1: the file was opened and taken whole (or is empty / too long) */
  mov k_plog,a0
  mov k_rmode,a1
  call OS_FOPEN,[],4
@@ -768,9 +1004,9 @@ k_rdlog:
  mov 2,d1
  call OS_FSEEK,[d2,d3,a2,a3],20
  cmp 0,d2
- beq 3f
+ beq 31f
  cmp KB_KEEP,d2
- bhi 3f
+ bhi 31f
  mov (4,sp),a1
  mov (k_buf),a0
  mov 1,d0
@@ -779,6 +1015,9 @@ k_rdlog:
  cmp d2,d0
  bne 3f
  mov d0,(k_len)
+31:
+ mov 1,d0
+ mov d0,(k_rok)
 3:
  mov (4,sp),a0
  call OS_FCLOSE,[d2,a2,a3],16
@@ -807,6 +1046,9 @@ k_rdlog:
 
 /* k_wlog: `call k_wlog,[d2,d3,a2,a3],24`: k_buf (k_len bytes) as SDLOAD.TXT. Local (4) the file. */
 k_wlog:
+ mov (k_dbg),d0                    /* no DEBUG.TXT: nothing written */
+ cmp 0,d0
+ beq 9f
  mov k_plog,a0
  mov k_wmode,a1
  call OS_FOPEN,[],4
@@ -862,6 +1104,27 @@ k_line:
  mov (k_n),d0
  inc d0
  D
+ mov (k_prev + 4),d0               /* the previous start's breadcrumbs */
+ cmp 0,d0
+ beq 21f
+ S k_p1
+ mov (k_prev + 8),d0
+ D
+ S k_p2
+ mov (k_prev + 12),d0
+ D
+ S k_p3
+ MSV k_prev + 16
+ S k_p4
+ mov (k_prev + 20),d0
+ D
+ S k_p5
+ MSV k_prev + 24
+ S k_p7
+ mov (k_prev + 28),d0
+ D
+ S k_p6
+21:
  S k_s3
  MSI 16
  S k_s4
@@ -890,16 +1153,32 @@ k_line:
  mov (k_hdr + 20),d0
  D
  S k_s13
+ mov (k_nheld),d0                  /* the shutter button seen held while waiting to put the hooks in */
+ cmp 0,d0
+ beq 31f
+ S k_s15
+ mov (k_qwait),d0
+ D
+ S k_s16
+31:
  mov (k_res),d0                    /* the result's text */
- cmp 12,d0
+ cmp 13,d0
  bls 3f
- mov 12,d0
+ mov 13,d0
 3:
  asl 2,d0
  mov k_rtab,a0
  add d0,a0
  mov (a0),a0
  call k_s,[a2],8
+ mov (k_res),d0
+ cmp 0,d0
+ bne 41f
+ S k_lk1
+ mov (k_lock),d0
+ D
+ S k_lk2
+41:
  mov (k_res),d0
  cmp 6,d0
  beq 4f
@@ -1038,6 +1317,7 @@ k_ids:                             /* {address, first 8 bytes in firmware 1.1} u
  .long OS_FSEEK, 0, 0
  .long OS_FTELL, 0, 0
  .long malloc, 0, 0
+ .long key_state, 0, 0
  .long free, 0, 0
  .long LOCK, 0, 0
  .long UNLOCK, 0, 0
@@ -1046,7 +1326,7 @@ k_ids:                             /* {address, first 8 bytes in firmware 1.1} u
  .long sdl_ext_tsk, 0, 0
  .long 0
 k_rtab:                            /* k_res -> its text */
- .long k_r0, k_r1, k_r2, k_r3, k_r4, k_r5, k_r6, k_r7, k_r8, k_r9, k_r10, k_r11, k_r12
+ .long k_r0, k_r1, k_r2, k_r3, k_r4, k_r5, k_r6, k_r7, k_r8, k_r9, k_r10, k_r11, k_r12, k_r13
 k_info:
  .long 0
 k_li:                              /* the loader's record, copied (sl_info, 60 bytes) */
@@ -1087,6 +1367,36 @@ k_new:
  .long 0
 k_nbad:
  .long 0
+k_qms:
+ .long 0
+k_lastheld:
+ .long 0
+k_tl0:
+ .long 0
+k_lock:
+ .long 0
+k_wt:
+ .long 0
+k_lgs:
+ .long 0
+k_rok:
+ .long 0
+k_md:
+ .long 0
+k_rp:
+ .long 0
+k_rs:
+ .long 0
+k_re:
+ .long 0
+k_wa:
+ .long 0
+k_prev:
+ .space 32
+k_qwait:
+ .long 0
+k_nheld:
+ .long 0
 k_t0:
  .long 0
 k_t1:
@@ -1097,6 +1407,10 @@ k_t3:
  .long 0
 k_t4:
  .long 0
+k_dbg:
+ .long 0
+k_pdbg:
+ .asciz "C:\\OM3MOD\\DEBUG.TXT"
 k_plog:
  .asciz "C:\\OM3MOD\\SDLOAD.TXT"
 k_pdat:
@@ -1141,6 +1455,10 @@ k_s13:
  .asciz " bytes; "
 k_s14:
  .asciz "; done at "
+k_s15:
+ .asciz "waited "
+k_s16:
+ .asciz " ms for the shutter button to be released; "
 k_crlf:
  .asciz " ms\r\n"
 k_eol:
@@ -1170,7 +1488,29 @@ k_r10:
 k_r11:
  .asciz "blocks in and checked, hooks not put in (load only): stock; memory test every 10 s"
 k_r12:
- .asciz "?"
+ .asciz "the shutter button held for 60 s: hooks not put in, stock"
+k_r13:
+ .asciz "putting the hooks in (no \"hooks in\" line after this: the camera restarted then)"
+k_hin:
+ .asciz "  hooks in at "
+k_p1:
+ .asciz " (the start before: step "
+k_p2:
+ .asciz ", words "
+k_p3:
+ .asciz ", at "
+k_p4:
+ .asciz " ms; heartbeats "
+k_p5:
+ .asciz ", the last at "
+k_p6:
+ .asciz " us)"
+k_p7:
+ .asciz " ms; locked "
+k_lk1:
+ .asciz " (locked "
+k_lk2:
+ .asciz " us)"
 k_c1:
  .asciz "  check "
 k_c2:

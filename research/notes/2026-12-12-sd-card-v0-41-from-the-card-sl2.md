@@ -84,3 +84,64 @@ unchanged (`dd17db5c…`); om-emu 88e6502: sdcard41 7 pass (v0.41.1 runs from th
 v0.41.1"), sdload 11 pass. Package `test-builds/2026-12-12-v0411-sd-1`. A release folder named `vX-sd` (sd.json +
 vX's patch.json + card files) is its own release page: patch.py makes only the SD card build from it, releases.yml
 titles it "…, SD card release" and never marks it Latest (8fc06a0).
+- Owner, 2026-12-12: "only write it when DEBUG.TXT is on the card": v41.s looks for OM3MOD/DEBUG.TXT once at
+  switch-on (the debug log's switch); without it no SDLOAD.TXT is read or written (6571b40, CORE.BIN `0947bbda…`;
+  sdcard41 8 pass with the new `no-debug-txt-no-sd-log`). Camera package `test-builds/2026-12-12-v0411-sd-2`.
+  v0.41.1 SD test 1 on the camera: loaded and hooks in at 1966 ms; the Fn lever kept C1's and P's Subject Detection
+  apart from the card (CADLOG "#31 modes").
+- Owner, 2026-12-12: "remove the hold ok at launch to go back to stock": loader.s reads the key only when built with
+  OKSKIP=1 (`build_sd.py --ok-skip`, the v0.41 SD tests' `dd17db5c…` byte for byte); the default loader (`822767b8…`)
+  reads the card whatever is held. The way back to stock is the card out (or SDFULL.BIN off it). build.json /
+  sd.json carry `loader_ok_skip` / `ok_skip`; releases/v0.41/sd.json stays as camera-tested (the OK-skip loader).
+  d03b965; sdcard41 8 pass, sdload 11 pass. Camera package `test-builds/2026-12-12-v0411-sd-3` (one flash).
+- **v0.41.1 SD test 3 on the camera (2026-12-12): a boot loop.** The first start after the flash worked; the retest
+  looped at a normal switch-on (not OK held; without the card: stock, fine). Isolation: load only (no SDFULL.BIN),
+  two starts fine; full again, three starts fine (one in C1). Owner: the loop comes from "half pressing the shutter
+  too quickly after starting the camera": the hooks go in at 1.4..2.0 s, and switching the camera's code over while
+  a shutter event is under way crashed it (with the button still held through the restart: again at every start).
+  Fix (4a7162a): v41.s waits until S1 / S2 (key_state 0x601780e5, codes 0x100 / 0x101 as the camera's own callers)
+  have been released for 300 ms before the hooks go in; held 60 s: no hooks (stock); the wait is logged. New
+  emulator test `hooks-wait-for-the-shutter-button` (fails on the previous CORE.BIN, passes now); sdcard41 9 pass.
+  Camera package `test-builds/2026-12-12-v0411-sd-4` (CORE.BIN `7f0c50cc…`, no flash).
+- Tests 4 / 5 (camera): still restarts. Test 5's log: the two starts with the half-press held switched over at
+  3.1 s and ran fine; the owner: "still reboots if i dont halfpress", and those starts left no line (it was written
+  after the switch-over). So: **the switch-over at 1.5..2.5 s, while the camera is still starting, restarts it**
+  (the half-press only helped by delaying it). Meanwhile added (17158d2): 128 KiB of nops run through the cached
+  view right after the records (this CPU's instruction cache replaced for sure; 15 hook jumps cross a 16-byte line).
+  Fix (7e9ea81): no switch-over before 5 s after power-on; the start's line written before the switch-over and
+  "  hooks in at T ms" after it (appended: the camera's "w" does not cut a file shorter). Package
+  `test-builds/2026-12-12-v0411-sd-6` (CORE.BIN `210b3b39…`).
+- Tests 7 / 8 (breadcrumbs at 0xa103ef00, kept over a restart, not over a power-off): after a power-on the camera
+  restarts right after the whole switch-over, as soon as the camera's own code runs again (step 10 / 11: all 600
+  records, the cache steps; the card write after it removed in test 8 changed nothing); the start after a restart is
+  fine. A/B next (`test-builds/2026-12-12-v041-sd-ab`): v0.41's CADUCEUS.BIN (camera-tested, never restarted) with the
+  same card code and loader, to tell v0.41.1's new code (#148) from the switch-over. Found on the way: build_sd.py
+  takes the label's version from the worktree's VERSION when the release build folder has none.
+- A/B and tests 9 / 10 (camera): v0.41's CADUCEUS.BIN restarts the same way (so not #148's code); the data cache
+  flushed inside the lock and whole-word stores: no change; without the 15 hook jumps that cross a cache line
+  (`--skip-crossing-jumps`): no change. No hook has a call that returns into changed bytes (3 return into nops).
+- **Read together:** every logged switch-over at 1.4..3.1 s after power-on ran (v0.41 morning x2, v0.41.1 test 1,
+  step 2 x3, test 4 x3, test 5 x2); with the 5 s wait (test 6 on) every cold start restarted right after it, and
+  the start after such a restart ran. The 5 s wait was the wrong turn (taken from test 5's unlogged failures).
+  Which of these it is, is open: the lock held too long once live view / stabilisation run (our heap code runs
+  uncached: tens of ms with interrupts off), the other CPUs' cached lines once they run the patched code, or v0.41
+  needing to be in before the screens are built. All three say: early, and short.
+- **Test 11 (6d71dbc):** no wait (CADUCEUS.BIN opened first, the mode after the load, the log 2 s after the
+  switch-over); CADUCEUS.BIN format 2 with a word table {uncached address, word} (tails, then records, first word
+  last) stored under the lock by `kf_apply`, 14 bytes run from cached scratch RAM (0x60fe0000; `kf_sum` there too:
+  the blocks' sums in ms instead of ~0.35 s); the tails under the lock too (nothing of the camera's written before
+  it); the shutter button looked at through the load. Emulator: lock ~0.1 ms, sdcard41 9 pass. Package
+  `test-builds/2026-12-12-v0411-sd-11`.
+- **The published v0.41 SD card build (releases/v0.41/sd.json, #149) has the same risk** (a half-press right at
+  switch-on while the hooks go in; the long lock): tell the owner; fix or pull once test 11's result is in.
+- **Test 11 on the camera (2026-12-12): no restarts** (owner: "No reboots!"; switch-ons untouched and with a
+  half-press right away). The switch-over at 1.20 / 1.27 s after power-on, the lock held 0.8 / 3.1 ms (was tens of
+  ms), 3009 words; alive until switched off (52 heartbeats). **Camera-tested: the early, fast switch-over works; a
+  switch-over at 5 s restarts the camera.** Which of the three reasons it was stays open (not needed now).
+  Left: the start count in SDLOAD.TXT resets when the old file cannot be read 2 s after the switch-over (cosmetic).
+- **Release candidate 1 on the camera (2026-12-12):** test 11's build + the log's three read tries (CORE.BIN
+  `81920a76…`): five starts "hooks in" at 1.20..1.36 s, the lock 0.5..3.1 ms, photos and a video, the Fn lever's sets
+  per mode, OK held = Caduceus still starts; without DEBUG.TXT no SDLOAD.TXT. Owner: "looks good. lets go ahead and
+  update everything". `releases/v0.41.1-sd` now holds these files (re-issued: the first ones, released and then hidden
+  by the main chat the same day, could restart the camera); `releases/v0.41/sd.json` removed (its SD build switched
+  over the slow way); the pages' SD sections back, with the start time (~1.5 s) and without the OK way out.
