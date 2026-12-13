@@ -64,7 +64,8 @@ S-Log, Log to Rec.709) expect flat footage and are flagged. Your file stays in y
 
 - **The photo:** your own photos (up to 20, raw `.ORF` and DNG too) and the samples are in the strip under it.
   **Compare** shows another film (from your list, your saved films or the Library) on the left of the line, the film
-  you edit on the right. **Exposure** shows the photo as if shot up to 3 stops over or under: preview only, never in
+  you edit on the right, with both films' settings side by side under the photos (only the ones that differ, or
+  all; **Hide** puts them away). **Exposure** shows the photo as if shot up to 3 stops over or under: preview only, never in
   the film or on the card. A raw photo's white balance is at the top of the right sidebar.
 - **Lists** keep whole sets of films under a name, like playlists: **New list…** starts an empty one, **Save as…**
   stores the current set, the **List** menu switches between them, **Rename** / **Delete** manage them. Lists stay

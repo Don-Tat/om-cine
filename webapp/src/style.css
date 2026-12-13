@@ -629,6 +629,24 @@ dialog.modal:has(.exsh) { width: min(860px, calc(100vw - 32px)); }
 .cmp-list button { border: 0; background: none; text-align: left; padding: 5px 8px; border-radius: 6px; font-size: 13px; }
 .cmp-list button:hover { background: var(--soft); }
 .cmp-list button.on { background: var(--sel); color: var(--accent); font-weight: 600; }
+.cmp-row .link[hidden] { display: none; }
+/* Compare's settings side by side, under the photos */
+.cmp-table { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); scroll-margin-top: 12px; }
+.cmp-table[hidden] { display: none; }
+.cmp-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.cmp-head h3 { margin: 0; font-size: 14px; }
+.cmp-only { margin-left: auto; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+.cmp-table table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.cmp-table th, .cmp-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.cmp-table thead th { font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+.cmp-table thead th:first-child, .cmp-table tbody th { width: 36%; }
+.cmp-side { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.cmp-table tbody th { font-weight: 400; color: var(--muted); }
+.cmp-table td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.cmp-group th { padding-top: 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; border-bottom: 0; }
+.cmp-diff td { font-weight: 600; }
+.cmp-diff th { color: inherit; }
+.cmp-table:not(:has(.cmp-only input:checked)) .cmp-diff td { background: var(--sel); }
 /* ---- the photo strip under the photo (owner 2026-12-02: "a scrollable film strip at the bottom like many other photo
    editors"): your photos, then the samples, in one row that scrolls sideways */
 .strip { display: flex; align-items: stretch; gap: 14px; height: 104px; padding: 8px 2px 4px; margin-top: 8px; overflow-x: auto; overflow-y: hidden;
@@ -695,6 +713,10 @@ dialog.modal:has(.exsh) { width: min(860px, calc(100vw - 32px)); }
   .preview-pane, .preview-pane.has-own { overflow: hidden; display: flex; flex-direction: column; max-height: none; }
   .preview-pane > * { flex: none; }
   .preview-pane > p.help:last-child { display: none; }   /* the long note under the photo: the photo gets the room */
+  /* Compare's settings (owner 2026-12-13: "Scroll down to settings"): the photo keeps its size and the middle pane
+     scrolls down to them, only while they show */
+  .preview-pane.cmp-on { overflow-y: auto; overscroll-behavior: contain; }
+  .preview-pane.cmp-on .cmp-table thead th { top: -14px; z-index: 1; box-shadow: 0 1px 0 var(--line); }   /* the pane's own top padding */
   /* the sidebar, a size smaller (owner 2026-12-02: "also be shrunken a bit") */
   .editor-pane { padding: 12px; }
   .editor-pane .group { padding-top: 8px; margin-bottom: 8px; }

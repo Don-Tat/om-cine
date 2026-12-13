@@ -27,7 +27,7 @@ cakelesscoder's own tool for the E-P7.
   (`src/backup.ts`).
 - **Preview**: turns hue the OM-3 way (+ toward the clockwise neighbour) and includes Contrast, Sharpness, Shading,
   split toning and the grain (`research/grain/model.py`). Drag the line on the photo to compare before and after, or
-  another film (Compare). Exposure (`src/exposure.ts`) is preview only. Raw photos are unpacked in a worker and the
+  another film (Compare, with both films' settings side by side: `src/compare.ts`). Exposure (`src/exposure.ts`) is preview only. Raw photos are unpacked in a worker and the
   last five kept (`src/rawcache.ts`, `src/rawworker.ts`).
 - **Open**: a `FILMS.BIN`, a `LOOKS.BIN`, a `CURVES.BIN`, a `FILMISO.BIN` or a looks file (`*.om3.json`).
 - **Export**: for v0.41 or later one `FILMS.BIN` (looks, names, curves, grain, radius, Channel Swap, ISOs); for older firmware `LOOKS.BIN`, `CURVES.BIN` (for v0.28 or later), `FILMISO.BIN` (v0.41-beta8 – beta9) and `NAMES.BIN` (the names as pictures in the camera's label style) straight to the card

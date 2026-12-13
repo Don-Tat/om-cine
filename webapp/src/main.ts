@@ -37,6 +37,7 @@ import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, SWAP_NAMES, curveDelta, flatC
 import { CAMERA_FILMS, filmByName, filmLook, filmOf } from './om3films';
 import { LIB_GROUPS, byName, librarySections } from './library';
 import { parseLook } from './pack';
+import { compareRows } from './compare';
 import { base as rollBase, drawGroups, film as rollFilm } from './rollart';
 import { ROLL_ISOS, ROLL_NAME_MAX, ROLL_SWATCHES, cleanRollName, defaultRoll, hexRgb, rollOf, rollTooBig, rollartBin, shelfOf, type Roll } from './rollshelf';
 import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExtras, lightroomTransform, looksLikeLog, parseCaptureOne, parseCube, parseLightroom, type RGB, type Transform } from './convert';
@@ -1266,6 +1267,7 @@ function buildPreview() {
       h('button', { class: 'link', onclick: () => $<HTMLInputElement>('#photo').click() }, 'Add your own photos…')),
     aspectHelp.box,
     strip,
+    cmpTable,
     h('p', { class: 'help' }, 'Drag the line on the photo to compare before and after. Shading, grain, border, glow and the lens corners follow the camera\'s own maths, checked against photos from an OM-3; colours are close but not exact (strong blues and purples differ most), so check a new look on the camera. Your own photos never leave this browser: it keeps a copy of each for your next visit, until you remove it.'));
   renderOwn();
   pickImage(S.image);
@@ -1663,7 +1665,7 @@ function sizeFrame(w: number, h: number) {
     const cs = getComputedStyle(pane);
     let room = pane.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     for (const c of pane.children as HTMLCollectionOf<HTMLElement>) {
-      if (c === wrap || !c.getClientRects().length) continue;
+      if (c === wrap || c === cmpTable || !c.getClientRects().length) continue;   // Compare's settings: below, the pane scrolls to them
       const m = getComputedStyle(c);
       room -= c.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom);
     }
@@ -1685,6 +1687,7 @@ function schedulePreview() {
   previewQueued = true;
   requestAnimationFrame(() => {
     previewQueued = false;
+    drawCmpTable();
     if (!srcData || !canvas) return;
     const cr = cropRect(srcData.width, srcData.height, S.aspect);   // Image Aspect: the part the camera keeps
     if (canvas.width !== cr.w || canvas.height !== cr.h) { canvas.width = cr.w; canvas.height = cr.h; }
@@ -2357,6 +2360,7 @@ function showBadges() {
   }
   badgeL.classList.toggle('cmp', !!b); badgeR.classList.toggle('cmp', !!b);
   if (cmpBtn) cmpBtn.textContent = b ? `${b.name} · ${cmpWhere(cmpChoice)}` : 'Before (no film)';
+  drawCmpTable();
 }
 function comparePicker(): HTMLElement {
   const search = h('input', { type: 'search', placeholder: 'Search films…', 'aria-label': 'Search films to compare' });
@@ -2388,8 +2392,59 @@ function comparePicker(): HTMLElement {
     else if (e.key === 'Enter') { e.preventDefault(); list.querySelector<HTMLButtonElement>('button')?.click(); }
   });
   document.addEventListener('mousedown', (e) => { if (!pop.hidden && !pop.contains(e.target as Node) && e.target !== cmpBtn) close(); }, true);
+  cmpSee = h('button', { type: 'button', class: 'link', hidden: true, title: 'Both films\' settings side by side, under the photos',
+    onclick: () => { if (!cmpShown) cmpOpen(true); cmpTable.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Show settings');
   return h('div', { class: 'cmp-row', title: 'Show another film on the left of the line, the film you are editing on the right. Drag the line to compare. Before shows the photo without a film.' },
-    h('span', {}, 'Compare'), cmpBtn, pop);
+    h('span', {}, 'Compare'), cmpBtn, pop, cmpSee);
+}
+
+// ---- Compare's settings side by side (a suggestion on the Discord, 2026-12-13; owner: "Yeah! Thats a great idea!!"): while
+// Compare shows another film, both films' settings under the photos, in the editor's order and names; by default only
+// the settings that differ. In the wide layout the photo keeps its size and the middle pane scrolls while they show
+// (the one exception to "the middle window should never scroll", owner 2026-12-13).
+let cmpSee: HTMLButtonElement;
+const cmpPref = (k: string) => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } };
+const cmpSave = (k: string, on: boolean) => { try { localStorage.setItem(k, on ? '1' : '0'); } catch { /* storage blocked */ } };
+let cmpOnlyDiff = cmpPref('caduceus.om3.cmpdiff'), cmpShown = cmpPref('caduceus.om3.cmpshow');
+/** Shows or hides the settings under the photos (the photo takes the room back in the wide layout). */
+function cmpOpen(on: boolean) { cmpShown = on; cmpSave('caduceus.om3.cmpshow', on); drawCmpTable(); schedulePreview(); }
+const cmpTable = h('section', { class: 'cmp-table', hidden: true, 'aria-label': 'The two films\' settings side by side' });
+function drawCmpTable() {
+  const a = cmpChoice ? cmpLook(cmpChoice) : null, b = libShow ? libShow.look : cur();
+  cmpTable.hidden = !a || !b || !cmpShown;
+  if (cmpSee) { cmpSee.hidden = !a || !b; cmpSee.textContent = cmpShown ? 'Settings ↓' : 'Show settings'; }
+  // owner 2026-12-13 ("Scroll down to settings"): the photo keeps its size and the middle pane scrolls down to them
+  const pane = document.getElementById('preview');
+  if (pane) { pane.classList.toggle('cmp-on', !cmpTable.hidden); if (cmpTable.hidden) pane.scrollTop = 0; }
+  if (!a || !b) { cmpTable.replaceChildren(); return; }
+  const rows = compareRows(a, b), diff = rows.filter((r) => r.differs).length;
+  const shown = rows.filter((r) => (cmpOnlyDiff ? r.differs : r.differs || !r.neutral));
+  const only = h('input', { type: 'checkbox', checked: cmpOnlyDiff, onchange: (e: Event) => {
+    cmpOnlyDiff = (e.target as HTMLInputElement).checked;
+    cmpSave('caduceus.om3.cmpdiff', cmpOnlyDiff);
+    drawCmpTable(); schedulePreview();
+  } });
+  const body: HTMLElement[] = [];
+  let group = '';
+  for (const r of shown) {
+    if (r.group !== group) { group = r.group; body.push(h('tr', { class: 'cmp-group' }, h('th', { colspan: 3, scope: 'colgroup' }, group))); }
+    body.push(h('tr', { class: r.differs ? 'cmp-diff' : '' }, h('th', { scope: 'row' }, r.label), h('td', {}, r.a), h('td', {}, r.b)));
+  }
+  const rightName = libShow ? libShow.name : b.name;
+  cmpTable.replaceChildren(
+    h('div', { class: 'cmp-head' },
+      h('h3', {}, 'Settings side by side'),
+      h('span', { class: 'help' }, diff ? `${diff} setting${diff === 1 ? '' : 's'} differ` : 'The same settings'),
+      h('label', { class: 'cmp-only' }, only, ' Only what differs'),
+      h('button', { type: 'button', class: 'link', title: 'Hide the settings (Show settings, next to Compare, brings them back)', onclick: () => { cmpOpen(false); cmpBtn?.scrollIntoView({ block: 'nearest' }); } }, 'Hide')),
+    shown.length
+      ? h('table', {},
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Setting'),
+          h('th', { scope: 'col', title: cmpWhere(cmpChoice) }, h('span', { class: 'cmp-side' }, 'Left'), a.name),
+          h('th', { scope: 'col' }, h('span', { class: 'cmp-side' }, 'Right'), rightName))),
+        h('tbody', {}, ...body))
+      : h('p', { class: 'help' }, cmpOnlyDiff ? 'Both films have the same settings.' : 'Both films are at the camera\'s standard settings.'),
+    ...(cmpOnlyDiff ? [] : [h('p', { class: 'help' }, 'Settings at zero or off in both films are left out.')]));
 }
 
 /** Film ISO (firmware v0.41-beta8): the ISO the camera holds while this film is picked, saved as OM3MOD/FILMISO.BIN. */
