@@ -18,12 +18,14 @@ const LIB = parsePack(libraryJson);
 const MK = join(__dirname, '../../card/mkprofiles.py');
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
+/** Blacks / Whites as the v0.22 format holds them (±5; profilesBin clamps the same way, mkprofiles.py refuses more). */
+const c5 = (v: number) => Math.max(-5, Math.min(5, v));
 /** The bank in mkprofiles.py's input format. */
 const pyJson = (bank: Bank) => ({
   sel: [0, 0, 0, 0],
   prof: bank.map((row) => row.map((l) => l && {
     name: l.name, hue: l.hue, light: l.light, sat: l.sat, wb: !!(l.wb && (l.wb.a_b || l.wb.g_m)), ab: l.wb?.a_b ?? 0, gm: l.wb?.g_m ?? 0,
-    blacks: l.tone.blacks, whites: l.tone.whites, contrast: l.advice.contrast ?? 0, sharp: 0, sharp22: l.advice.sharpness ?? 0, shading: l.vignette,
+    blacks: c5(l.tone.blacks), whites: c5(l.tone.whites), contrast: l.advice.contrast ?? 0, sharp: 0, sharp22: l.advice.sharpness ?? 0, shading: l.vignette,
     sh: l.tone.shadows, mid: l.tone.midtones, hi: l.tone.highlights,
     fx: !l.effect ? 0 : l.effect.type === 'clarity' ? l.effect.strength : -l.effect.strength,
     art: ['off', 'star_light', 'pin_hole', 'blur', 'white_edge', 'frame'].indexOf(l.art_effect), nr: ['off', 'standard', 'fine', 'film'].indexOf(l.grain),
@@ -185,7 +187,8 @@ describe('OM-3 profile bank', () => {
       expect(validateProfile(l)).toEqual([]);
       expect(names.has(f.name.toLowerCase())).toBe(false); names.add(f.name.toLowerCase());
       const back = readProfiles(profilesBin([[l]]))[0][0]!;
-      expect(back.hue).toEqual(l.hue); expect(back.tone).toEqual(l.tone); expect(back.advice.contrast).toBe(f.contrast);
+      expect(back.hue).toEqual(l.hue); expect(back.tone).toEqual({ ...l.tone, blacks: c5(l.tone.blacks), whites: c5(l.tone.whites) });
+      expect(readProfiles(profilesBin([[l]], 28))[0][0]!.tone).toEqual(l.tone);   // v0.28: Blacks / Whites up to ±7 (Gold 200: Whites -6) expect(back.advice.contrast).toBe(f.contrast);
       expect(back.advice.sharpness).toBe(f.sharp); expect(f.sharp).toBeGreaterThan(-5);   // v0.22 Sharp, never Off
       expect(l.effect).toBeNull(); expect(l.art_effect).toBe('off'); expect(l.film_grain).toBeUndefined();
     }
@@ -194,6 +197,13 @@ describe('OM-3 profile bank', () => {
     expect(filmByName('Polaroid 690')?.name).toBe('Polaroid 600');
     expect(filmLook(filmByName('Polaroid 600')!).advice.sharpness).toBe(-3);
     expect(filmLook(filmByName('Velvia 50')!).advice.sharpness).toBe(1);
+  });
+
+  it('the owner\'s films (2026-12-13): Aerochrome comes with Channel Swap R-G, CineStill 800T with Halation', () => {
+    const a = filmLook(filmByName('Aerochrome')!);
+    expect(a.swap).toBe(1); expect(a.tone_balance).toBe(2); expect(a.split).toEqual({ sh_color: 2, sh: 0.5, hl_color: 3, hl: 2.5 });
+    expect(filmLook(filmByName('CineStill 800T')!).halation).toBe(5);
+    expect(filmLook(filmByName('Portra 160')!).swap).toBeUndefined();   // other films: no swap
   });
 });
 

@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { curvesBin } from '../src/curvesbin';
-import { CAMERA_FILMS, filmLook } from '../src/om3films';
+import { filmLook, type Film } from '../src/om3films';
+import frozen from './camerafilms-v0295.fixture.json';
 import { emptyBank, profilesBin, PER } from '../src/om3';
 
 // CURVES.BIN v1 (docs/FORMATS.md on try/v0.30, card/mkcurves.py): the standard 20 with their curves + mix, made against
 // the camera's 20 as released in v0.29.5's LOOKS.BIN; sha256 and Portra 400's entry from the RGB Curves session's
 // reference build (mkcurves.py, 2026-11-15).
+// The 20 as they were then (frozen in the fixture): the films themselves have changed since (owner's settings, 2026-12-13).
+const CAMERA_FILMS = frozen.films as unknown as Film[];
 const bank = emptyBank();
 CAMERA_FILMS.forEach((f, i) => { bank[Math.floor(i / PER)][i % PER] = filmLook(f); });
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');

@@ -15,6 +15,9 @@ export interface Film {
   matched?: boolean;   // colour matched: graded against film scans of a colour chart (else hand-tuned from descriptions)
   rgb?: RgbCurves;     // the camera's 20 (2026-11-15): RGB curves and colour mix of the regrade (test firmware; not in LOOKS.BIN)
   mix?: number[];
+  swap?: number;          // the owner's films (2026-12-13): Channel Swap 1..5 (Aerochrome: 1, R-G), Tone Balance, Halation
+  tone_balance?: number;
+  halation?: number;
 }
 export type FilmGroup = 'fuji' | 'slide' | 'neg' | 'instant' | 'print';
 export const FILM_GROUPS: [FilmGroup, string][] = [
@@ -50,6 +53,9 @@ export function filmLook(f: Film): Look {
   if (f.split) l.split = { ...f.split };
   if (f.rgb) l.rgb = { r: [...f.rgb.r], g: [...f.rgb.g], b: [...f.rgb.b] };
   if (f.mix) l.mix = [...f.mix];
+  if (f.swap) l.swap = f.swap;
+  if (f.tone_balance) l.tone_balance = f.tone_balance;
+  if (f.halation) l.halation = f.halation;
   l.notes = f.desc;
   return l;
 }

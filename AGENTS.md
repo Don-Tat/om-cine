@@ -57,7 +57,7 @@ Branches: `main` = released and safe. `feature/...` = work meant to ship (README
   `research/showcase/make.sh`). Graphics taken out of the firmware itself stay out.
 - **Images in LookLab:** send any new or changed image to the owner for approval before publishing.
 - **Film sims are our own designs:** no copied looks, LUTs or presets; no grain, Glow / Clarity or Art Effects in
-  film sims (the user adds those).
+  film sims (the user adds those). One exception (owner, 2026-12-13): CineStill 800T keeps its Halation 5.
 - **Do not touch** cakelesscoder's repositories (Caduceus for the E-P7); credit them where their work is used.
 
 ## Firmware safety
