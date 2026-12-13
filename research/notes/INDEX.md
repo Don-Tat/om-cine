@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (67), buttons-dials (25), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (54), grain (29), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (49), tooling (7), video (2)
+Areas: borders (20), bugs (68), buttons-dials (25), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (29), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (49), tooling (7), video (2)
 
+- 2026-12-13 camera-tested films,bugs [Film '*' only while the film is not picked: fl_fch compared the wrong bytes after cv_jset](2026-12-13-film-star-after-a-mix-touch.md)
 - 2026-12-12 camera-tested start-up,code-space [SD-card sl2: the released v0.41 put into memory from the card (load only / full), emulator 7 pass](2026-12-12-sd-card-v0-41-from-the-card-sl2.md)
 - 2026-12-12 camera-tested buttons-dials,custom-modes [#144 lv1 on the camera, log 1: start-up and the P group (camera-tested; custom modes not in the log)](2026-12-12-144-lv1-camera-log-1.md)
 - 2026-12-12 emulator buttons-dials,custom-modes [#144 Fn lever: Drive / Subject Detection per custom mode, and an off file (lv1; emulator only, camera test pending)](2026-12-12-144-fn-lever-per-custom-mode-and-off-file.md)

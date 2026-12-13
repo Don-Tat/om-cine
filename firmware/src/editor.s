@@ -9059,6 +9059,8 @@ fl_fch:
  call cv_jset,[d2,d3,a2,a3],20
  cmp 0,d0
  bne 7f
+ mov (TORG,a2),a1                 /* film-star fix: cv_jset (ck_cmp) moves a1: the EDITS image again, or a film whose mix or curves */
+ add TWO,a1                       /* were touched compared junk with its record and got a '*' only while not on its COLOR */
  mov (4,sp),d0
  mov d0,d1
  asl 6,d1

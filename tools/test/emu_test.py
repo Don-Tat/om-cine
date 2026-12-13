@@ -792,6 +792,10 @@ FIXTURES = {
     'ROLL_BAD': lambda looks, names: (lambda r: r[:8] + bytes([r[8] ^ 1]) + r[9:])(ROLL_REC(ROLL_BODY)),   # a wrong CRC
     'CURVES_A': lambda looks, names: mkcurves.build(looks, {names[1]: {'r': [1, 0, 0, 0, -1], 'mix': [1, 2, 0, 0, 0, 0]}}),
     'CURVES_B': lambda looks, names: mkcurves.build(looks, {names[1]: {'g': [0, 2, 0, 0, 0], 'mix': [0, 0, 0, 0, -1, 3]}}),
+    # film '*': FILM 1 with built-in curves, a mix and grain (made-up values)
+    'CURVES_F1': lambda looks, names: mkcurves.build(looks, {names[0]: {'r': [0, 1, 3, 0, -1], 'g': [-1, 0, 2, 0, -2],
+                                                                   'b': [-2, 1, 3, 0, -2], 'mix': [-1, -2, 3, 0, -2, 0],
+                                                                   'grain': 0x89}}),
     'CURVES_BAD': lambda looks, names: (lambda b: b[:40] + bytes([b[40] ^ 1]) + b[41:])(FIXTURES['CURVES_A'](looks, names)),
     # #125: a valid file made for other films (each LOOKS record's last byte changed before its check): matches none
     'CURVES_NONE': lambda looks, names: mkcurves.build(
@@ -832,6 +836,16 @@ FIXTURES = {
 # leave the super control panel's cursor on its Picture Mode cell.
 PICK_FILM_1 = 'ok wait ok wait right wait right wait right wait right wait ok wait wait'
 PICK_NEXT_FILM, PICK_FILM_BEFORE = 'ok wait ok wait right wait ok wait wait', 'ok wait ok wait left wait ok wait wait'
+# Film '*' (owner, camera, v0.41.1: FILM 1 showed "FILM 1*" in the Picture Mode list while FILM 2 was on, and no '*' once
+# picked): a film whose colour mix was changed and changed back (the mix no longer follows the film's built-in, its
+# values the same) is unchanged. fl_fch's check of its saved changes ran after cv_jset, whose ck_cmp moves a1, and
+# compared bytes elsewhere with the film's record. FILM 1 on COLOR 1, a Mix click and back, then FILM 2: the list's
+# FILM 1 cell has no '*' (the star sits right of "FILM", x 364..378 at the top of the cell). FILM 1 gets built-in
+# curves, a mix and grain (CURVES_F1): with none the bytes compared happened to match.
+FILM1_STAR_BOX = '364,520,378,530'
+MIX_BACK_NO_STAR = [f's1 wait wait {PICK_FILM_1} s1 wait wait poweroff',
+                    f'{OPEN_MIX} main+1 wait main-1 wait menu wait menu wait wait s1 wait wait poweroff',
+                    f's1 wait wait {PICK_NEXT_FILM} s1 wait wait ok wait ok wait expect:noink:{FILM1_STAR_BOX} poweroff']
 # The camera's own WB fine-tune, from the shooting screen: the panel's WB cell (right of Picture Mode), its WB± row
 # (the third), OK, A-B one step towards A, OK (back to shooting). The panel's cursor stays on the WB cell: back with
 # PANEL_TO_PICTURE_MODE (the panel, left, OK: the Picture Mode list).
@@ -3066,6 +3080,11 @@ TESTS = {
     'film-switch-writes-only-changed-settings': [
         Boot('s1 wait wait poweroff'),
         Boot(FILM_SWITCH_WRITES, expect=[FILM_3_LINE, NO_STAR_LINE]),
+    ],
+    'film-mix-touched-back-no-star': [
+        Boot(MIX_BACK_NO_STAR[0], card={'CURVES.BIN': 'CURVES_F1'}),
+        Boot(MIX_BACK_NO_STAR[1]),
+        Boot(MIX_BACK_NO_STAR[2], expect=[r'^Picture mode: COLOR 1, FILM 2\b']),
     ],
     'video-boot-after-photo-boot': [
         Boot('s1 wait wait poweroff'),
