@@ -45,11 +45,11 @@
  .set KEY_S2, 0x101
  .set K_FAST, 0x60fe0000           /* three small routines and the nops, written here (uncached) and run through the
                                     * cached view (our own code runs from the heap, uncached: ~50 times slower): +0
-                                    * kf_apply (the word table into memory), +0x40 kf_sum, +0x100 K_SLEDLEN bytes of nops
+                                    * kf_apply (the word table into memory), +0x40 kf_sum, +0x80 kf_refile, +0x180 K_SLEDLEN bytes of nops
                                     * and `rets` (run right after the switch-over: every instruction-cache line of this
                                     * CPU replaced). Scratch RAM past section 6, above the patch list, below 0x6103f000;
                                     * v0.41's own scratch use comes later */
- .set K_SLED, K_FAST + 0x100
+ .set K_SLED, K_FAST + 0x180
  .set K_SLEDLEN, 0x8000
  .set BC, 0xa103ef00               /* breadcrumbs (uncached, 32 B): past v0.41.1's last scratch (dg_rix to ~0x6103e344),
                                     * before 0x6103f000 (the proven end); not loaded or cleared at start-up, so the
@@ -488,6 +488,7 @@ k_main:
  add 4 - UNC,a1
  mov K_FAST,a0
  calls (a0)
+ call k_refile,[d2,d3,a2,a3],24   /* (still locked) the settings' lookup table follows the renamed records */
  STEP 8
  call k_icinv,[d2],8
  STEP 9
@@ -719,12 +720,29 @@ k_logstart:
 9:
  ret [d2,d3,a2,a3],24
 
-/* k_mkfast: `call k_mkfast,[d2,d3,a2,a3],24`: kf_apply and kf_sum (64 bytes each) and K_SLEDLEN bytes of nops ending
- * in `rets`, written at K_FAST through the uncached view */
+/* k_refile: `call k_refile,[d2,d3,a2,a3],24`, locked, right after the words: kf_refile (K_FAST + 0x80) -> k_nrf.
+ * The camera files its 1712 setting records (validator, VAL) by sid & 127 at start-up (0x60405865: 128 buckets at
+ * VH, a node {record, next} per record at VN; looked up by 0x604058bc / 0x604058e6), before this loader runs. v0.41's
+ * arrow pass gives ▲ (50) and ◀ (52) the records of sids 1957 / 572 (firmware/build.py): flashed, the camera files
+ * them as 50 / 52; put in from the card they stay filed under 1957 / 572, so 50 / 52 are not found and their Button
+ * Function pickers open blank (camera, 2026-12-13, #137). kf_refile moves every node whose record's sid is filed in
+ * another bucket to the front of its own bucket (stock: none; v0.41: 3, as 571 has 1967's record too). */
+ .set VAL, 0x6061912c              /* the validator, 1712 x 20 B {u16 sid, ...} */
+ .set VN_N, 1712
+ .set VH, 0x62a84970               /* its 128 buckets (RAM), then the nodes */
+ .set VN, 0x62a84b70
+k_refile:
+ mov K_FAST + 0x80,a0
+ calls (a0)
+ mov d0,(k_nrf)
+ ret [d2,d3,a2,a3],24
+
+/* k_mkfast: `call k_mkfast,[d2,d3,a2,a3],24`: kf_apply, kf_sum (64 bytes each), kf_refile (256) and K_SLEDLEN bytes
+ * of nops ending in `rets`, written at K_FAST through the uncached view */
 k_mkfast:
  mov kf_apply,a0
  mov K_FAST + UNC,a1
- mov 32,d1                         /* 2 x 64 bytes */
+ mov 96,d1                         /* 2 x 64 + 256 bytes */
 1:
  mov (a0),d0
  mov d0,(a1)
@@ -768,6 +786,65 @@ kf_sum:
  bne 1b
  rets
  .space 128 - (. - kf_apply)
+/* kf_refile (k_refile): through the uncached view, as the words (the data cache was emptied by FLUSH in the lock);
+ * every pointer checked against the table's bounds, at most 4096 steps: anything unexpected stops it. d0 <- the nodes
+ * moved, or 9999 if stopped. Uses d0..d3, a0..a3. */
+kf_refile:
+ clr d2                            /* the bucket */
+ mov 4096,d3
+ mov 0,a3
+1:
+ mov d2,d0
+ asl2 d0
+ mov d0,a2
+ add VH + UNC,a2                   /* a2 = the link word to follow (the bucket, then each node's next) */
+2:
+ mov (a2),a1
+ cmp 0,a1
+ beq 5f
+ add -1,d3
+ beq 9f
+ cmp VN,a1
+ bcs 9f
+ cmp VN + 8 * VN_N,a1
+ bcc 9f
+ add UNC,a1
+ mov (a1),a0                       /* its record */
+ cmp VAL,a0
+ bcs 9f
+ cmp VAL + 20 * VN_N,a0
+ bcc 9f
+ add UNC,a0
+ movhu (a0),d0
+ and 127,d0
+ cmp d2,d0
+ bne 3f
+ mov a1,a2
+ add 4,a2
+ bra 2b
+3:                                 /* filed in the wrong bucket: out of this chain, to the front of bucket d0 */
+ mov (4,a1),d1
+ mov d1,(a2)
+ asl2 d0
+ mov d0,a0
+ add VH + UNC,a0
+ mov (a0),d1
+ mov d1,(4,a1)
+ mov a1,d1
+ add -UNC,d1
+ mov d1,(a0)
+ inc a3
+ bra 2b
+5:
+ inc d2
+ cmp 128,d2
+ bcs 1b
+ mov a3,d0
+ rets
+9:
+ mov 9999,d0
+ rets
+ .space 384 - (. - kf_apply)
 
 /* k_rd: `call k_rd,[d2,d3,a2,a3],24`, a0 = where, d1 = bytes -> d0 0 = all read */
 k_rd:
@@ -1178,6 +1255,9 @@ k_line:
  mov (k_lock),d0
  D
  S k_lk2
+ mov (k_nrf),d0
+ D
+ S k_lk3
 41:
  mov (k_res),d0
  cmp 6,d0
@@ -1375,6 +1455,8 @@ k_tl0:
  .long 0
 k_lock:
  .long 0
+k_nrf:
+ .long 0
 k_wt:
  .long 0
 k_lgs:
@@ -1510,7 +1592,9 @@ k_p7:
 k_lk1:
  .asciz " (locked "
 k_lk2:
- .asciz " us)"
+ .asciz " us; settings re-filed "
+k_lk3:
+ .asciz ")"
 k_c1:
  .asciz "  check "
 k_c2:

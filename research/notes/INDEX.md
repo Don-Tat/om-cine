@@ -7,13 +7,14 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (68), buttons-dials (25), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (29), halation (18), looklab (14), menus (49), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (50), tooling (8), video (2)
+Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (29), halation (18), looklab (14), menus (50), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (50), tooling (8), video (2)
 
 - 2026-12-13 camera-tested menus [Row pages: the slider band painted by the page (camera-tested), and a first look at camera-drawn titles (#159)](2026-12-13-row-pages-band-and-camera-text.md)
 - 2026-12-13 camera-tested menus [Row page titles drawn by the camera in its own font (#159, camera-titles-1: camera-tested; -2 emulator only)](2026-12-13-row-page-titles-in-camera-font.md)
 - 2026-12-13 camera-tested films,bugs [Film '*' only while the film is not picked: fl_fch compared the wrong bytes after cv_jset](2026-12-13-film-star-after-a-mix-touch.md)
 - 2026-12-12 camera-tested start-up,code-space [SD-card sl2: the released v0.41 put into memory from the card (load only / full), emulator 7 pass](2026-12-12-sd-card-v0-41-from-the-card-sl2.md)
 - 2026-12-12 record menus [Picture Mode rows in Lightroom's panel order: the plan](2026-12-12-picture-mode-rows-in-lightroom-order.md)
+- 2026-12-12 camera-tested buttons-dials,menus [#137 Picture Mode on a button: a Button Function choice that opens Picture Mode (camera-tested: AF-ON and the four arrows)](2026-12-12-picture-mode-on-a-button.md)
 - 2026-12-12 camera-tested tone-colour,tooling [Highlight & Shadow measured on the camera over USB (build hs1)](2026-12-12-highlight-shadow-measured-over-usb.md)
 - 2026-12-12 camera-tested buttons-dials,custom-modes [#144 lv1 on the camera, log 1: start-up and the P group (camera-tested; custom modes not in the log)](2026-12-12-144-lv1-camera-log-1.md)
 - 2026-12-12 emulator buttons-dials,custom-modes [#144 Fn lever: Drive / Subject Detection per custom mode, and an off file (lv1; emulator only, camera test pending)](2026-12-12-144-fn-lever-per-custom-mode-and-off-file.md)

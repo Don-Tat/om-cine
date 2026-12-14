@@ -87,9 +87,9 @@ def main():
             t.write_bytes(data)
             node(f'{emu}/bin/card.mjs', 'put', path, t, f'OM3MOD/{name}').check_returncode()
 
-    def boot(d, i, cin, tokens):
+    def boot(d, i, cin, tokens, extra=()):
         env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'OM_WORKER_ENTRY': workers, 'CFLUSH_ANY': '1', 'NV_FILE': str(d / 'nv.bin'),
-               'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in ranges), 'DUMPOUT': str(d / f'mem{i}.bin')}
+               'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in list(ranges) + list(extra)), 'DUMPOUT': str(d / f'mem{i}.bin')}
         out = d / f'card{i}.omsd'
         r = node(DRIVER, emu, b / 'main-emu.bin', cin, d / f'boot{i}.json', out, tokens, env=env)
         (d / f'boot{i}.log').write_text(r.stdout + r.stderr)
@@ -220,6 +220,40 @@ def main():
                                                    'hooks in (locked '):
             e.append(f'SDLOAD.TXT: {lines}')
         return e + compare(mem, True, True, vars_ok=True)
+
+    @test('renamed-settings-are-found')
+    def _(d):                                   # #137, camera 2026-12-13: ▲ / ◀'s Button Function pickers blank
+        # The camera files its setting records (validator 0x6061912c, 1712 x 20 B) by sid & 127 at start-up (buckets
+        # 0x62a84970, nodes {record, next} at 0x62a84b70), before the card's records go in. v0.41 renames three
+        # (1957 -> ▲ 50, 572 -> ◀ 52, 1967 -> 571): after the load each must be found under its new sid.
+        VAL, NV, VH, VN = 0x6061912c, 1712, 0x62a84970, 0x62a84b70
+        sid = lambda im, k: struct.unpack_from('<H', im, VAL - BASE + 20 * k)[0]
+        moved = [k for k in range(NV) if sid(img, k) & 127 != sid(v41, k) & 127]
+        card(d / 'c0.omsd', full_files(f41))
+        rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}', extra=[(VH, 512 + 8 * NV)])
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+        if not lines or len(lines) != 1 or not one(lines[0], f'settings re-filed {len(moved)})'):
+            e.append(f'SDLOAD.TXT: {lines}')
+        h = mem[sum(n for _, n in ranges):]
+        if len(h) != 512 + 8 * NV:
+            return e + [f'hash not dumped ({len(h)} bytes)']
+        w = lambda a: struct.unpack_from('<I', h, a - VH)[0]
+        rec_sid = lambda r: struct.unpack_from('<H', v41, r - BASE)[0]
+        found, wrong = set(), []
+        for b in range(128):
+            n, steps = w(VH + 4 * b), 0
+            while n and steps < NV + 1:
+                if not VN <= n < VN + 8 * NV:
+                    wrong.append(f'bucket {b}: node {n:#x}')
+                    break
+                s_ = rec_sid(w(n))
+                found.add(s_) if s_ & 127 == b else wrong.append(f'sid {s_} filed under bucket {b}')
+                n, steps = w(n + 4), steps + 1
+        e += wrong[:4]
+        lost = sorted({sid(v41, k) for k in moved} - found)
+        if lost:
+            e.append(f'not found under their sids: {lost}')
+        return e
 
     @test('no-debug-txt-no-sd-log')
     def _(d):                                   # owner, 2026-12-12: SDLOAD.TXT only with DEBUG.TXT on the card

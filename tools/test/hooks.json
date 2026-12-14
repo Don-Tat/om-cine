@@ -256,6 +256,10 @@
    "addr": "0x6129ba07",
    "len": 5
   },
+  "hook_pmp": {
+   "addr": "0x6119a063",
+   "len": 8
+  },
   "hook_pu": {
    "addr": "0x611d04ec",
    "len": 6

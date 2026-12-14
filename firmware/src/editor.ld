@@ -44,6 +44,7 @@ SECTIONS {
   .hook_df9     0x6122db7e : { *(.hook_df9) }
   .hook_msr1    0x6128f5ab : { *(.hook_msr1) }    /* Lowest S/S on a dial: the Dial Function screen's A rings -> ls_rg */
   .hook_msr2    0x6128f5ba : { *(.hook_msr2) }
+  .hook_pmp     0x6119a063 : { *(.hook_pmp) }     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
   .hook_lv      0x6046b8bb : { *(.hook_lv) }
@@ -205,6 +206,10 @@ FL_BACK       = 0x6108c7aa;   /* #31 fl1: changeLeverSwitch after its first stor
 FL_BACK2      = 0x6108c7b0;   /* #31 fl1: after its second store */
 FNL_FAC       = 0x60b8696a;   /* #31 fl2: the settings facade -> a0 (vtable +40 = selectable: d0 id, d1 value -> d0 1 / 0) */
 FNL_MOV       = 0x610b6882;   /* #31 fl2: the lever handler's own movie check (d0 1 = movie) */
+PM_VALF       = 0x610833b3;   /* #137 Picture Mode on a button: the dispatcher's value read (hooked: editor.s ar_get) */
+PM_OKP        = 0x6109faf7;   /* ... live view's OK press handler (-> state 0x5911) */
+PM_OKR        = 0x6109fbec;   /* ... state 0x5911's OK release handler (opens the control panel) */
+pm_gc         = 0x6119a06b;   /* ... the table post's call of the GUI event message's builder (Film Rolls' hook site) */
 DS_K1F        = 0x610830c9;   /* Dial Swap: the dispatcher's key -> button setting walk */
 DS_K1B        = 0x61083046;   /* ... after that call (mov d0,d3) */
 DS_FULL       = 0x610831c2;   /* ... the button's full flag */

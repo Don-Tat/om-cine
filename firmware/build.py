@@ -97,6 +97,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_dp2': (0x60558041, bytes.fromhex('cd1b2af028')),       # #91: the same call (-> capture+7482)
          '.hook_fl': (0x6108c7a4, bytes.fromhex('fc89d8f7b762')),     # #31 listening fl1: changeLeverSwitch's end, mov d2,(0x62b7f7d8)
          # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
+         '.hook_pmp': (0x6119a063, bytes.fromhex('3e22244b04900091')),   # #137 Picture Mode on a button (pmbtn.s): mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1
          '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
          '.hook_dsv': (0x61083052, bytes.fromhex('828ccd6e01c008')),   # mov d0,d2; mov d3,d0; call 0x610831c2,[d2,d3],8
          '.hook_dsr': (0x61083554, bytes.fromhex('cd8a00f01c92')),     # call 0x610835de,[d2,d3,a2,a3],28; mov a0,a2
@@ -1210,6 +1211,7 @@ def dial_swap_menu(m, o, sy):
     import mkicons
     u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
     CODE, OFF, ST0, IC = sy['DS_CODE'], 3200, sy['DS_ST0'], sy['DS_IC']
+    PM, PST0, PIC = sy['PM_CODE'], sy['PM_ST0'], sy['PM_IC']   # #137 Picture Mode on a button (pmbtn.s): right after Dial Swap
     at, end = sy['ds_buf'], sy['ds_bend']
     def put(data, align=4):
         nonlocal at
@@ -1219,13 +1221,13 @@ def dial_swap_menu(m, o, sy):
         a_, at = at, at + len(data)
         return a_
     # the row's value picture "Dial Swap", in the camera's value-picture style
-    px = mkicons.value_picture('Dial Swap')
-    h, w = px.shape
-    st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
-    pa = put(st_, 8)
-    d = sy['ds_icd']
-    assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
-    struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
+    for text, d in (('Dial Swap', sy['ds_icd']), ('Picture Mode', sy['pm_icd'])):
+        px = mkicons.value_picture(text)
+        h, w = px.shape
+        st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
+        pa = put(st_, 8)
+        assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
+        struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
     # the allowed codes
     VAL = 0x6061912c
     vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
@@ -1238,19 +1240,21 @@ def dial_swap_menu(m, o, sy):
         assert r[0] == sid and r[1] == 128 and r[3] == 0 and r[5] == 2, (sid, r)
         if r[2] not in done:
             codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
-            assert OFF in codes and CODE not in codes, (sid, codes[-3:])
-            codes.insert(codes.index(OFF) + 1, CODE)
+            assert OFF in codes and CODE not in codes and PM not in codes, (sid, codes[-3:])
+            codes[codes.index(OFF) + 1:codes.index(OFF) + 1] = [CODE, PM]
             done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
         struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
     # the pickers' lists: every variant on the stills (55) or movie (35) lists
-    def plus(lst, n, kind):
+    def plus(lst, n, kinds):
         ents = [bytes(m[o(lst) + 12 * k:o(lst) + 12 * k + 12]) for k in range(n)]
         cs = [struct.unpack_from('<I', e)[0] for e in ents]
-        assert CODE not in cs and OFF in cs, hex(lst)
+        assert CODE not in cs and PM not in cs and OFF in cs, hex(lst)
         obj = struct.unpack_from('<I', ents[cs.index(OFF)], 8)[0]
-        ents.insert(cs.index(OFF) + 1, struct.pack('<3I', CODE, kind, obj))
-        return put(b''.join(ents)), n + 1
-    TIT, LAB, HLP = (ST0 << 16) | 4, (IC << 16) | 0xc, ((ST0 + 1) << 16) | 4
+        at_ = cs.index(OFF) + 1
+        ents[at_:at_] = [struct.pack('<3I', CODE, kinds[0], obj), struct.pack('<3I', PM, kinds[1], obj)]
+        return put(b''.join(ents)), n + 2
+    TIT, LAB, HLP = ((ST0 << 16) | 4, (PST0 << 16) | 4), ((IC << 16) | 0xc, (PIC << 16) | 0xc), \
+        (((ST0 + 1) << 16) | 4, ((PST0 + 1) << 16) | 4)
     newp, nv = {}, 0
     for i in range(32):
         V = 0x61571ba0 + 24 * i

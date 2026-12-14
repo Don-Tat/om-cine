@@ -11775,7 +11775,7 @@ fl_scr:
  jmp ar_get                       /* v0.27 stock 0x610833b3 (the key dispatcher's value read): mov d0,d2; mov 3413,d1;
                                    * mov d1,d0 (5 bytes) */
 .section .hook_dl,"ax"
- jmp dl_look                      /* #37 stock 0x610ba015 (the state block walk's end): cmp 0,a2; beq; mov sp,a0 */
+ jmp pm_look                      /* #137 Picture Mode on a button (pmbtn.s pm_look), then #37 dl_look; stock 0x610ba015 (the state block walk's end): cmp 0,a2; beq; mov sp,a0 */
 .section .hook_ex,"ax"
  jmp ex_hook                      /* v0.27: the film's name in the photo's EXIF (ex_hook) */
  .byte 0xcb, 0xcb, 0xcb
@@ -13417,6 +13417,7 @@ lg_sum:
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
  call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
  call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
+ call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
  call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
  LGS vg_l1                        /* gentler Shading s1: our vignettes */
@@ -24867,4 +24868,5 @@ bb_l:
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
 .include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
+.include "pmbtn.s"                /* #137: Picture Mode on a button (ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */

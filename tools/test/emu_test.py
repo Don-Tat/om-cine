@@ -1548,6 +1548,15 @@ PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
 PK_STOP = '60cedf72'
 # Dial Swap: the same Delete row -> Dial Swap (the entry just after Off in its picker: one right), back to shooting.
 DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right ok wait menu wait menu wait'
+# #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just after Dial Swap: two right); the |o|
+# button (om-emu 'lvkey', stills sid 1292, the third row) the same. |o| goes through the shared assignable-button event.
+PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right right ok wait menu wait menu wait'
+PM_LVKEY = 'menu left left left left left ok ok down down ok wait right right ok wait menu wait menu wait'
+# The arrow pad (its row, the sixth) on Direct Function, then |o| (row 3, three up) set to Picture Mode: the owner's
+# set-up (pm3: Up on Dial Swap needs it)
+PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
+            'wait right right ok wait menu wait menu wait')
+PM_LINE = lambda p, o, f: rf'^Picture Mode button: presses {p}, opened {o}, panel turned to Picture Mode {f}, checked \d+$'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
 # set to ISO-A Lowest S/S (up four times from the stock Exposure Comp.: F-number, Off, ISO-A Upper Limit, ours), back
@@ -1759,6 +1768,36 @@ TESTS = {
     'dial-swap-ended-by-the-lever': [               # the lever's flip (fnlever.s) ends it; gate opened as fn-lever's
         LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait {DS_DELETE} s1 wait wait delete wait lever:1 wait s1 wait wait '
              'poweroff', expect=[r'^Dial Swap: off, presses 1, ended by the lever 1,']),
+    ],
+    # #137 Picture Mode on a button (pmbtn.s): the press and release do OK's, and the panel OK opens comes up on
+    # Picture Mode (ID_ST_DIRECT_PICTUREMODE_ART) instead.
+    'picture-mode-button-opens-picture-mode': [
+        Boot(f's1 wait wait {PM_DELETE} s1 wait wait delete wait {PICTURE_MODE} s1 wait wait poweroff',
+             expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-assignable-button': [      # |o|: the shared custom-button press / release (0x1000032 / 33)
+        Boot(f's1 wait wait {PM_LVKEY} s1 wait wait lvkey wait {PICTURE_MODE} s1 wait wait poweroff',
+             expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-with-the-arrow-pad-on-direct-function': [   # |o| with ✥ = Direct Function (pm3)
+        Boot(f's1 wait wait {PM_PADLV} s1 wait wait lvkey wait {PICTURE_MODE} s1 wait wait poweroff',
+             expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-keys-reach-picture-mode': [   # as from the panel (om-emu: the same frame): one step right
+        Boot(f's1 wait wait {PM_DELETE} s1 wait wait delete wait right wait menu wait wait '     # from COLOR 1
+             's1 wait wait poweroff', expect=[PM_LINE(1, 1, 1), r'^Picture mode: COLOR 2 \(']),
+    ],
+    'picture-mode-button-ok-still-opens-the-panel': [  # behaviour left alone: OK after the button opens the panel
+        Boot(f's1 wait wait {PM_DELETE} s1 wait wait delete wait s1 wait wait ok wait {PANEL} s1 wait wait poweroff',
+             expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-arrow-not-assigned-left-alone': [   # pm5: ▼ as stock (not set to it): nothing of ours. An
+        # arrow set to it needs the arrow pad on Direct Function, which om-emu's menu does not store (sid 158 reads
+        # 1): an arrow that opens Picture Mode is camera-only
+        Boot('s1 wait wait s1 wait wait down wait wait s1 wait wait poweroff', expect=[PM_LINE(0, 0, 0)]),
+    ],
+    'picture-mode-button-not-assigned': [           # behaviour left alone: no button set to it, OK opens the panel
+        Boot(f's1 wait wait delete wait {SHOOTING} ok wait {PANEL} s1 wait wait poweroff', expect=[PM_LINE(0, 0, 0)]),
     ],
     'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
         Boot(f's1 wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 wait expect:hit s1 wait wait poweroff',

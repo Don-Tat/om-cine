@@ -106,12 +106,46 @@ ds_k1:                             /* jmp from .hook_dsk, the dispatcher's frame
  mov d3,(ds_ev)
  mov d3,d0                        /* the stock two instructions */
  call DS_K1F,[d2,d3,a2,a3],20
+ mov (16,sp),d1                   /* pm4: the key handler's questions (caller 0x61084000..0x61084fff) into the debug
+                                   * log's lookup record (pmbtn.s pm_q: event, setting, code, caller); d1 / a0 / a1 only */
+ add -0x61084000,d1
+ cmp 0x1000,d1
+ bcc 9f
+ mov (pm_qi),d1
+ mov d1,a1
+ inc d1
+ and 7,d1
+ mov d1,(pm_qi)
+ mov a1,d1
+ asl2 d1
+ asl2 d1
+ mov pm_q,a0
+ add d1,a0
+ mov a0,(pm_qp)
+ mov d3,(a0)
+ mov d0,(4,a0)
+ clr d1
+ mov d1,(8,a0)
+ mov (16,sp),d1
+ mov d1,(12,a0)
+9:
  jmp DS_K1B                       /* 0x61083046: mov d0,d3 (the button's setting) */
 
 ds_val:                            /* jmp from .hook_dsv: d0 = the button's function code, d3 = its setting */
+ mov (16,sp),d1                   /* pm4: the key handler's question: its code into the lookup record */
+ add -0x61084000,d1
+ cmp 0x1000,d1
+ bcc 0f
+ mov (pm_qp),a0
+ cmp 0,a0
+ beq 0f
+ mov d0,(8,a0)
+0:
  mov d0,d2
  cmp DS_CODE,d2
  beq 1f
+ cmp PM_CODE,d2                   /* #137 Picture Mode on a button (pmbtn.s): runs from the state machine */
+ beq 2f                           /* (pm_look), so here action 0, nothing else */
  mov d3,d0                        /* not ours: the stock instructions */
  call DS_FULL,[d2,d3],8
  jmp DS_VB                        /* 0x61083059: cmp 1,d0 */
@@ -119,6 +153,9 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  mov (16,sp),d0                   /* the dispatcher's caller (its `ret [d2,d3],16`) */
  call ds_press,[d2,d3,a2,a3],24
  clr d2                           /* action 0: nothing else */
+ jmp DS_VE
+2:
+ clr d2
  jmp DS_VE                        /* 0x6108306b: mov d2,d0; ret [d2,d3],16 */
 
 /* ds_press: `call ds_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller. A press from the key handler (one per
@@ -394,7 +431,7 @@ ds_str:                            /* jmp from editor.s st_stk (the string gette
  beq 1f
  cmp DS_ST0 + 1,d0
  beq 2f
- jmp pk_str
+ jmp pm_str                       /* #137: Picture Mode on a button's strings (pmbtn.s), then pk_str */
 1:
  mov ds_t_name,a0
  ret [d2],8
@@ -406,7 +443,7 @@ ds_ic:                             /* jmp from editor.s ar_ic (d0 the id, d1 its
                                    * cr_ic as before; a0 <- &descriptor word, retf as ar_ic */
  cmp DS_IC,d1
  beq 1f
- jmp cr_ic
+ jmp pm_ic                        /* #137: Picture Mode on a button's picture (pmbtn.s), then cr_ic */
 1:
  mov ds_icp,a0
  retf [],0
@@ -473,6 +510,6 @@ ds_icd:                            /* the picture's descriptor (build.py: 6H 3I 
  .short 14, 0, 0, 8, 0, 0
  .long 0, 0, 0
  .balign 8
-ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies */
- .space 12288
+ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137: also Picture Mode's) */
+ .space 16384
 ds_bend:
