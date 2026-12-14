@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 360 1080 560" width="1080" height="560" font-family="DejaVu Sans Condensed, Arial Narrow, sans-serif">
+  <!-- Schematics of two stock OM-3 Picture Mode pages on the rear screen (900 x 600 GUI pixels), drawn from the
+       measurements in docs/DESIGN.md (stock firmware 1.1 in om-emu). Our own drawing: no camera graphics.
+       Top: a slider page (Contrast). Bottom: a choice page (Gradation). Only y 380..600 of each is shown. -->
+  <g>
+    <rect x="0" y="380" width="900" height="220" fill="#0b0b0b"/>
+    <rect x="0" y="380" width="110" height="220" fill="#1a1a1a"/>
+    <text x="55" y="420" font-size="12" fill="#999" text-anchor="middle">left column</text>
+    <text x="55" y="434" font-size="12" fill="#999" text-anchor="middle">x 0..109</text>
+    <rect x="245" y="446" width="409" height="61" fill="none" stroke="#ffd400" stroke-dasharray="6 4"/>
+    <text x="249" y="459" font-size="11" fill="#ffd400">title box 245..654 x 446..507, centred (x 449.5)</text>
+    <text x="450" y="492" font-size="38" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="1">Contrast</text>
+    <text x="666" y="491" font-size="34" fill="#fff" stroke="#000" stroke-width="0.8">±0</text>
+    <text x="690" y="520" font-size="11" fill="#ff9090" text-anchor="middle">value from x 666</text>
+    <path d="M846 472 q20 18 38 0" fill="none" stroke="#fff" stroke-width="5"/>
+    <text x="864" y="458" font-size="11" fill="#ff9090" text-anchor="middle">dial 844..885</text>
+    <rect x="0" y="510" width="900" height="90" fill="#1d1d1d"/>
+    <text x="-4" y="514" font-size="11" fill="#7fd0ff" text-anchor="end">510</text>
+    <text x="-4" y="603" font-size="11" fill="#7fd0ff" text-anchor="end">599</text>
+    <rect x="56" y="553" width="38" height="4" fill="#fff"/>
+    <rect x="138" y="553" width="624" height="4" fill="#010101"/>
+    <circle cx="449.5" cy="555.5" r="18" fill="#d4ff00" stroke="#000" stroke-width="2"/>
+    <circle cx="449.5" cy="527.5" r="3" fill="#fefefe" stroke="#000" stroke-width="2"/>
+    <rect x="806" y="553" width="38" height="4" fill="#fff"/><rect x="823" y="536" width="4" height="38" fill="#fff"/>
+    <text x="75" y="590" font-size="11" fill="#9ad" text-anchor="middle">− 56..93</text>
+    <text x="300" y="590" font-size="11" fill="#9ad" text-anchor="middle">line 138..761, y 553..556, black</text>
+    <text x="825" y="590" font-size="11" fill="#9ad" text-anchor="middle">+ 806..843</text>
+    <text x="930" y="560" font-size="12" fill="#333">band y 510..599,</text>
+    <text x="930" y="575" font-size="12" fill="#333">full width</text>
+  </g>
+  <g transform="translate(0,300)">
+    <rect x="0" y="380" width="900" height="220" fill="#0b0b0b"/>
+    <rect x="0" y="380" width="110" height="220" fill="#1a1a1a"/>
+    <rect x="170" y="446" width="559" height="61" fill="none" stroke="#ffd400" stroke-dasharray="6 4"/>
+    <text x="174" y="459" font-size="11" fill="#ffd400">title box 170..729 x 446..507, centred (x 449.5); the choice's name is added after a change</text>
+    <text x="450" y="492" font-size="38" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="1">Gradation</text>
+    <path d="M846 472 q20 18 38 0" fill="none" stroke="#fff" stroke-width="5"/>
+    <rect x="0" y="510" width="900" height="90" fill="#1d1d1d"/>
+    <rect x="336" y="510" width="116" height="90" fill="#6e8501"/>
+    <g font-size="30" fill="#fff" text-anchor="middle">
+      <text x="281.5" y="567">Auto</text><text x="393.5" y="567">Norm</text><text x="505.5" y="567">High</text><text x="617.5" y="567">Low</text>
+    </g>
+    <line x1="224" y1="604" x2="676" y2="604" stroke="#9ad"/>
+    <text x="450" y="618" font-size="11" fill="#9ad" text-anchor="middle">cells 112 px apart (116 with the box), centred on x 449.5; the current choice olive, the band's full height</text>
+  </g>
+</svg>
