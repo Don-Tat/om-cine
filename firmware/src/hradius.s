@@ -40,6 +40,12 @@
  * retired; hl_run is hr_run's fallback). */
  .globl hl_sel
 hl_sel:
+ mov hl_cb,a1                     /* black and white (strength word bit 10, rz_effx): a grey glow, no Cb / Cr */
+ btst 0x400,d0
+ beq 2f
+ mov hl_c0,a1
+2:
+ mov a1,(hl_cp)
  mov d0,d1
  lsr 8,d1
  and 3,d1

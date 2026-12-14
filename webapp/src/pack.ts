@@ -91,7 +91,7 @@ export interface Look {
   rgb?: RgbCurves;             // OM-3 RGB curves (feature/rgb-curves): R / G / B, 5 points each, -7..7 (absent = flat); preview only, not in LOOKS.BIN yet
   mix?: number[];              // OM-3 colour mix (feature/rgb-curves): hue, strength for R, G, B, -7..7 (absent = none); preview only, not in LOOKS.BIN yet
   roll?: Partial<Roll>;        // Film Rolls (test firmware): the canister's name, the roll ISO and colour the user set (absent fields: rollshelf.ts defaults); OM3MOD/FILMROLL/ROLLART.BIN
-  swap?: number;               // OM-3 Channel Swap 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG (absent = Off); card files: CURVES.BIN v2 byte 19 (firmware v0.41)
+  swap?: number;               // OM-3 Channel Swap 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6..10 B&W / Yellow / Orange / Red / Green (absent = Off); card files: CURVES.BIN v2 byte 19 (firmware v0.41)
   origin?: string;     // app-only: the built-in library look this one came from (for Reset look); not exported
   lib?: string;        // app-only: fingerprint of the library values it was copied from (unmodified = still equal)
 }

@@ -651,11 +651,16 @@ cv_load:
  mov cv_ram + 16,a0
  mov CV_C + 16,a1
  call cv_upk,[d2,d3],12
- mov cv_ram + 16,a0               /* test 4: value 1 of each curve (tests 1..2b's 10 % point) unused: cleared */
+ mov cv_ram + 16,a0               /* test 4: value 1 of each curve (tests 1..2b's 10 % point) unused: cleared; red's
+                                     (+1) is the black and white filter since feature/color-processing: kept 0..4 */
  mov CV_NE,d1
  clr d0
 7:
+ movbu (1,a0),d2
+ cmp 5,d2
+ bcs 6f
  movbu d0,(1,a0)
+6:
  movbu d0,(7,a0)
  movbu d0,(13,a0)
  add CV_ESZ,a0

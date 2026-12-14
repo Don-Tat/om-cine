@@ -22,6 +22,7 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 | **Blacks / Whites grid** | One grid row, −7 to +7 each. | **Done (v0.28)** |
 | **White balance per film** | Each film remembers its own WB. | **Done (v0.28)** |
 | **Channel Swap** | A Picture Mode row that swaps the camera's colour channels (R-G, G-B, R-B, GBR, BRG) before the film's Color Mix, for false-colour looks such as infrared film; per film from LookLab. | **Done (v0.41)** |
+| **Black and white films** | B&W, B&W Yellow, Orange, Red and Green on the Channel Swap row (the camera's Monochrome filters), with grey Halation and grain; per film from LookLab. | **Camera-tested (feature/color-processing)** |
 | **Five-point tone curve, split toning row, H / S / L bar** | Blacks and Whites as the ends of the Highlight & Shadow curve; split toning on its own row with Balance; the colour wheel's hue, saturation and lightness side by side. | **Done (v0.41)** |
 | **One films file** | LookLab's Save to card writes `OM3MOD/FILMS.BIN` (films, names, curves, grain, radius, swap, ISOs); `CODE.BIN` for Film ISO. | **Done (v0.41)** |
 | **See the whole border, not just its edge** ([#127](https://github.com/androidfanman/caduceus-om3/issues/127)) | The border band itself previewed in live view and on the COLOR / FILM screens, white or black like the Border setting, plus a white and a black marker on the Border slider's ends. | **Done (v0.41)**, by crombach ([#136](https://github.com/androidfanman/caduceus-om3/pull/136)) |

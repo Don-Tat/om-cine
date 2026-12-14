@@ -95,10 +95,10 @@ ck_valid:
  inc d2
  cmp 18,d2
  bcs 4b
- movbu (19,a3),d0                 /* Channel Swap: the film's Channel Swap 0..5 (v2 only; 0 in v1) */
+ movbu (19,a3),d0                 /* Channel Swap: the film's Channel Swap 0..10 (v2 only; 0 in v1; 6..10 B&W) */
  cmp 0,d0
  beq 6f
- cmp 6,d0
+ cmp 11,d0
  bcc 8f
  movbu (4,a2),d1
  cmp 1,d1
@@ -194,7 +194,15 @@ ck_mk:
  movbu (a1),d0                    /* card grain: then the entry's G (0 in v1) */
  movbu d0,(a0)
  movbu (1,a1),d0                  /* Channel Swap: then its Channel Swap (0 in v1) */
+ clr d1                           /* black and white (6..10): 6 at +25, the filter at +1 (as a slot keeps them) */
+ cmp 6,d0
+ bcs 4f
+ mov d0,d1
+ add -6,d1
+ mov 6,d0
+4:
  movbu d0,(1,a0)
+ movbu d1,(-23,a0)
 5:
  inc d2
  cmp 20,d2
@@ -334,10 +342,12 @@ ck_fix:
  mov d0,d2
  btst 1,d2
  beq 1f
+ movbu (1,a2),d3                  /* black and white: the filter (+1) goes with the mix, not the curves */
  mov a2,a0
  mov a3,a1
  mov 18,d1
  call ck_cpb,[],0
+ movbu d3,(1,a2)
 1:
  btst 2,d2
  beq 2f
@@ -351,6 +361,8 @@ ck_fix:
  movbu (25,a3),d0
  asl 3,d0
  or d0,d2
+ movbu (1,a3),d0                  /* black and white: and its filter */
+ movbu d0,(1,a2)
 2:
  btst 4,d2                        /* card grain: G */
  beq 3f
@@ -511,7 +523,12 @@ ck_jset:
  call sw_of,[],0
  movbu (25,a3),d1
  cmp d1,d0
+ bne 7f
+ movbu (1,a2),d0                  /* black and white: or another filter */
+ movbu (1,a3),d1
+ cmp d1,d0
  beq 3f
+7:
  mov 1,d3
 3:
  btst 4,d2                        /* better grain g2: a saved Film Grain strength / Grain Size counts too; card grain:

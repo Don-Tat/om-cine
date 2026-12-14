@@ -1040,10 +1040,18 @@ xb_tex:
  cmp 5,d1
  beq 9f
 3:
- mov a1,a0                        /* better grain g2: the Film Grain strength 1..5 (the level is on) and Grain Size */
+ mov a1,a3                        /* black and white (feature/color-processing; editor.s rz_effx bit 2): a grey tile of */
+ mov a1,a0                        /* its own, size + 8 (tg_own, the cache key's 0x88 + size) */
+ call RZ_EFF,[d2,d3,a2],16
+ and 4,d0
+ asl 1,d0
+ movbu d0,(12,sp)
+ mov a3,a0                        /* better grain g2: the Film Grain strength 1..5 (the level is on) and Grain Size */
  call GS_EFF,[d2,d3,a2],16        /* 0..2 of this COLOR (editor.s gs_eff; uses a0, a1; keeps a2 = the job) */
  inc d1
- movbu d1,(xb_tz)                 /* our tile's size 1..3 (Fine / Medium / Coarse) */
+ movbu (12,sp),d3
+ or d3,d1
+ movbu d1,(xb_tz)                 /* our tile's size 1..3 (Fine / Medium / Coarse), + 8 black and white */
  movbu d0,(xb_tl)                 /* ft9: Glow / Clarity too (Grainy Film's list); g2: the strength (xb_c1e's gains) */
  ARTB d1
  movbu d1,(xb_tart)
@@ -2732,7 +2740,7 @@ xb_tx:                            /* ft1: 1 = xb_su gave this still a texture, 2
 xb_tl:                            /* ft2: that still's Grain level (1 / 3: combiner 1 with key 11, 2: with GF II's key);
                                      g2: its Film Grain strength 1..5 */
  .byte 0
-xb_tz:                            /* g2: that still's grain tile size 1..3 (Grain Size Fine / Medium / Coarse) */
+xb_tz:                            /* g2: that still's grain tile size 1..3 (Grain Size Fine / Medium / Coarse), + 8 black and white */
  .byte 0
 xb_ck:                            /* ft3: 1 = xb_lg answers combiner 1 for this configuration */
  .byte 0

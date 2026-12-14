@@ -20,8 +20,8 @@ CW, CH = 100, 76                   # choice-row cell picture
 # (lines, width, height): one line = (text, cap height px, baseline row)
 PICTURES = [
     ([('Blk', 18, 30), ('Wht', 18, 60)], CW, CH), ([], 8, 2), ([], 8, 2), ([], W, H),  # v0.28 the Blacks / Whites grid row's left cell before it is drawn with its values (was the Blk / Wht slider icons); A-B unused (the WB grid row shows the camera's WB± picture); borders b1c: the Border row's icon in G-M's place (border_icon)
-    ([], CW, CH), ([], 8, 2),     # menu-order: the Corrections row's cell for both values (corr_icon), then unused (were "Vignette" Off / On)
-    ([], 8, 2), ([], 8, 2), ([], 8, 2), ([], 8, 2),   # unused since menu-order (were the Noise Filter row's "Noise" Off / Low / Std / High)
+    ([], CW, CH), ([], 82, 62),   # menu-order: the Corrections row's cell for both values (corr_icon); Channel Swap B&W (bw_cell; was "Vignette" On)
+    ([], 82, 62), ([], 82, 62), ([], 82, 62), ([], 82, 62),   # Channel Swap B&W Yellow / Orange / Red / Green (bw_cell; ids IC_N0..N3, the Noise Filter row's cells until menu-order)
     ([('HSL', 26, 44)], 82, 62),   # v0.24 film test 7 (owner): the Color row's cell, stock "Color / Vivid" (82 x 62)
     ([('Glow', 20, 33)], W, H),    # v0.25: the Glow (+) / Clarity (-) slider's icon (owner: named for the + side)
     ([('Halo', 20, 33)], W, H), ([('Bal', 20, 33)], W, H),  # v0.28: the Halation and Tone Balance sliders' icons (Frame Off / On's places)
@@ -656,6 +656,37 @@ def swap_cell(k):
     return px
 
 
+BWS = (('B&W', None, (54, 183, 19)), ('Yellow', 123, (77, 179, 0)), ('Orange', 34, (128, 128, 0)),
+       ('Red', 122, (192, 64, 0)), ('Green', 40, (26, 218, 12)))   # swaprow.s sw_bww: the filters' weights out of 256
+
+
+def bw_cell(k):
+    """Channel Swap's black and white cells (82 x 62, as swap_cell's): a filter disc in its colour (B&W: an empty white
+    ring, no filter) over three grey squares, how red, green and blue come out through that filter (the weight on
+    linear light, shown with gamma 2.2; at least a dark grey, so the square shows), a 2 px dark edge round them; the
+    filter's word below (cap 19, baseline 54)"""
+    word, col, wts = BWS[k]
+    w, h = 82, 62
+    px = picture([(word, 19, 54)], w, h, *STYLE.get(10, ()))
+    S = 4
+    im = Image.new('L', (w * S, 18 * S), 0); d = ImageDraw.Draw(im)
+    cx, cy, r = 41 * S, 9 * S, 7 * S
+    if col is None:
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=255, width=2 * S)
+    else:
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
+    disc = np.array(im.resize((w, 18), Image.LANCZOS)) > 110
+    icon = np.zeros(px.shape, dtype=np.uint8)
+    icon[1:19][disc] = 10 if col is None else col
+    for i, wt in enumerate(wts):
+        icon[20:31, 23 + 13 * i:23 + 13 * i + 10] = _grey(max(45, round(255 * (wt / 256) ** (1 / 2.2))))
+    m = icon > 0
+    px[m] = icon[m]
+    ring = ndimage.binary_dilation(m, structure=np.ones((3, 3)), iterations=2) & ~m & (px == 0)
+    px[ring] = 7
+    return px
+
+
 def corr_icon():
     """the Corrections row's left cell (menu-order, 100 x 76, both values): a photo's frame, grey: its left half
     darker to the corners (the vignette) and specked (the noise), its right half clean (both corrected); a 2 px dark edge round
@@ -687,6 +718,7 @@ def corr_icon():
 
 CUSTOM = {3: border_icon, 4: corr_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
 CUSTOM.update({k: (lambda i=i: swap_cell(i)) for i, k in enumerate((15, 16, 17, 18, 19, 20))})   # menu-order: ids IC_RZ0 + 0..3, IC_RZS + 0..1
+CUSTOM.update({k: (lambda i=i: bw_cell(i)) for i, k in enumerate((5, 6, 7, 8, 9))})   # black and white: ids IC_V1, IC_N0..N3
 
 
 def streams():

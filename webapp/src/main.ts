@@ -1042,6 +1042,7 @@ function swapRow(l: Look, changed: () => void): HTMLElement {
   return h('div', { class: 'group cam rows' },
     withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Channel Swap'), sel), 'Channel Swap', [
       'Swaps the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
+      'B&W makes the film black and white, with the camera\'s Monochrome filters: B&W keeps the colours\' natural brightness, Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix then acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
       'How to use: pick a swap, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
       fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Channel Swap row at the end of Picture Mode. Older firmware ignores the whole CURVES.BIN while a film has a swap.')]),
     cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save the swap to the card.') : null);

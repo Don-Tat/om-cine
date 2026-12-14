@@ -7,11 +7,20 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (29), halation (18), looklab (14), menus (50), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (50), tooling (8), video (2)
+Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (14), menus (52), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (8), video (2)
 
+- 2026-12-14 camera-tested tone-colour,menus [Black and white test 4 on the camera: the new left cells on the latest main (camera-tested)](2026-12-14-black-and-white-test-4-camera-result.md)
 - 2026-12-13 camera-tested menus [Row pages: the slider band painted by the page (camera-tested), and a first look at camera-drawn titles (#159)](2026-12-13-row-pages-band-and-camera-text.md)
 - 2026-12-13 camera-tested menus [Row page titles drawn by the camera in its own font (#159, camera-titles-1: camera-tested; -2 emulator only)](2026-12-13-row-page-titles-in-camera-font.md)
 - 2026-12-13 camera-tested films,bugs [Film '*' only while the film is not picked: fl_fch compared the wrong bytes after cv_jset](2026-12-13-film-star-after-a-mix-touch.md)
+- 2026-12-13 camera-tested tone-colour [Black and white test 2 on the camera: the five filters work (camera-tested; grey Halation not yet)](2026-12-13-black-and-white-test-2-camera-result.md)
+- 2026-12-13 emulator tone-colour,menus [Black and white on the new Picture Mode (#152) and the design language (#162): its own left cells (emulator)](2026-12-13-black-and-white-on-the-new-picture-mode.md)
+- 2026-12-13 emulator tone-colour [Black and white films: B&W and B&W Red on the Channel Swap row (emulator; camera test pending)](2026-12-13-black-and-white-on-the-channel-swap-row.md)
+- 2026-12-13 camera-tested tone-colour,halation,grain [Black and white test 2, result 2: Halation is grey on the camera; Film Grain still adds colour speckle](2026-12-13-black-and-white-halation-and-grain-on-the-camera.md)
+- 2026-12-13 emulator tone-colour,grain [Black and white test 3: grey Film Grain (emulator; camera test pending)](2026-12-13-black-and-white-grey-grain.md)
+- 2026-12-13 camera-tested tone-colour,grain [Black and white test 3 on the camera: grey grain works (camera-tested)](2026-12-13-black-and-white-grey-grain-camera-result.md)
+- 2026-12-13 emulator tone-colour,halation [Black and white test 2: the camera's Monochrome filters on the Channel Swap row, and a grey Halation (emulator)](2026-12-13-black-and-white-filters-and-grey-halation.md)
+- 2026-12-13 camera-tested tone-colour [Black and white test 1 on the camera: the photos are black and white (camera-tested)](2026-12-13-black-and-white-camera-result-1.md)
 - 2026-12-12 camera-tested start-up,code-space [SD-card sl2: the released v0.41 put into memory from the card (load only / full), emulator 7 pass](2026-12-12-sd-card-v0-41-from-the-card-sl2.md)
 - 2026-12-12 record menus [Picture Mode rows in Lightroom's panel order: the plan](2026-12-12-picture-mode-rows-in-lightroom-order.md)
 - 2026-12-12 camera-tested buttons-dials,menus [#137 Picture Mode on a button: a Button Function choice that opens Picture Mode (camera-tested: AF-ON and the four arrows)](2026-12-12-picture-mode-on-a-button.md)

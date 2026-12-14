@@ -142,11 +142,15 @@ when a film has a `"grain"`.
 
 **CURVES.BIN v2 byte +19, Channel Swap (firmware v0.41):** the film's Channel Swap, 0 Off, 1 R-G, 2 G-B, 3 R-B,
 4 GBR, 5 BRG (the Picture Mode row of that name; output channel i takes the camera's channel p[i] before the colour
-mix: R-G p = 1,0,2, G-B 0,2,1, R-B 2,1,0, GBR 1,2,0, BRG 2,0,1). It goes with the film's mix part: picking the film
-sets the row; a swap set on the camera makes the mix the user's own until the film is picked again or the Mix row is
-reset. The camera keeps it in the curves record's flags byte, bits 3..5. Byte +19 above 5, or set in a v1 file, makes
-the file ignored whole. Firmware up to v0.41-beta9 needs byte +19 zero, so LookLab sets it only for a film that has a
-swap.
+mix: R-G p = 1,0,2, G-B 0,2,1, R-B 2,1,0, GBR 1,2,0, BRG 2,0,1), and black and white (feature/color-processing): 6 B&W,
+7 B&W Yellow, 8 B&W Orange, 9 B&W Red, 10 B&W Green (the camera's Monochrome filters), where every output channel is
+w x Mix (w = R, G, B weights out of 256: 54, 183, 19 / 77, 179, 0 / 128, 128, 0 / 192, 64, 0 / 26, 218, 12), so the
+photo is grey, the mix acts as a colour filter and Halation glows grey. It goes with the film's mix part: picking the
+film sets the row; a swap set on the camera makes the mix the user's own until the film is picked again or the Mix row
+is reset. The camera keeps the swap in the curves record's flags byte, bits 3..5 (6 = black and white), and the filter
+0..4 in the slot's red value 1 (unused by the curves). Byte +19 above 10 (above 5 in firmware without black and white),
+or set in a v1 file, makes the file ignored whole. Firmware up to v0.41-beta9 needs byte +19 zero, so
+LookLab sets it only for a film that has a swap.
 
 ## FILMISO.BIN v1 (176 bytes, Film ISO, from v0.41-beta8)
 

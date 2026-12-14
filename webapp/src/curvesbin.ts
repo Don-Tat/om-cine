@@ -4,12 +4,12 @@
 // CRC-32 equals the entry's check; firmware before v0.30 never reads it.
 // v2 (card grain, firmware v0.41-b6): the same with each entry's byte 18 = the film's G, its Film Grain strength, Grain
 // Size and Halation Radius as the camera keeps them; older firmware refuses v2, so it is written only for fw 41.
-// v2 byte 19 (Channel Swap, firmware v0.41): the film's Channel Swap 1..5 (0 = Off). Firmware up to v0.41-beta9 refuses
+// v2 byte 19 (Channel Swap, firmware v0.41): the film's Channel Swap 1..5 (0 = Off; 6..10 black and white need firmware with it). Firmware up to v0.41-beta9 refuses
 // a file with it set, so it is nonzero only for a film that has a swap.
 import { crc32 } from './format';
 import { profilesBin, grainStrength, setGrainStrength, GRAIN_FROM_LEVEL, OM3, type Bank } from './om3';
 import type { Look } from './pack';
-import type { RgbCurves } from './curves';
+import { SWAP_MAX, type RgbCurves } from './curves';
 
 export const CURVES_LEN = 432, CURVES_COUNT = 20;
 const ZERO5 = [0, 0, 0, 0, 0], ZERO6 = [0, 0, 0, 0, 0, 0];
@@ -72,7 +72,7 @@ export function readCurvesBin(b: Uint8Array): Map<number, CurvesEntry> {
     for (let i = 0; i < 8; i++) nib.push(b[e + 4 + i] & 15, b[e + 4 + i] >> 4);
     const g = b[e + 18];
     if (nib[15] || (b[e + 19] && ver === 1) || (ver === 1 && g)) throw bad(`entry ${j + 1}: unused bytes not zero`);
-    if (b[e + 19] > 5) throw bad(`entry ${j + 1}: Channel Swap out of range`);
+    if (b[e + 19] > SWAP_MAX) throw bad(`entry ${j + 1}: Channel Swap out of range`);
     if (g && (!(g & 0x80) || (g & 7) > 5 || ((g >> 3) & 3) > 2)) throw bad(`entry ${j + 1}: grain out of range`);
     const v = nib.slice(0, 15).map((x) => (x > 7 ? x - 16 : x)), mix = [...b.subarray(e + 12, e + 18)].map((x) => (x > 127 ? x - 256 : x));
     if (v.some((x) => x < -7) || mix.some((x) => x < -7 || x > 7)) throw bad(`entry ${j + 1}: a value out of range`);

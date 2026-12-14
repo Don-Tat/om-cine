@@ -63,15 +63,27 @@ export const flatMix = (): number[] => [0, 0, 0, 0, 0, 0];
 
 /** Channel Swap (the camera's Picture Mode row of that name, firmware v0.41): 1 R-G, 2 G-B, 3 R-B swap two
  *  channels, 4 GBR and 5 BRG turn the three round (absent = Off). Output channel i takes the camera's channel p[i],
- *  before the colour mix (ours = Mix x P). Kept in CURVES.BIN v2 entry byte 19. */
-export const SWAP_NAMES = ['Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG'] as const;
-export const SWAP_P: (number[] | null)[] = [null, [1, 0, 2], [0, 2, 1], [2, 1, 0], [1, 2, 0], [2, 0, 1]];
-export const parseSwap = (v: unknown): number | undefined => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5 ? v as number : undefined);
-/** The colour-mix matrix `mx` (or none) with the swap `s` applied first: Mix x P. Null when both are off. */
+ *  before the colour mix (ours = Mix x P). 6..10 black and white (feature/color-processing), with the camera's
+ *  Monochrome filters: none, Yellow, Orange, Red, Green: every output channel = w x Mix (SWAP_BW's weights, firmware
+ *  sw_bww), so the photo is grey, the mix works as a colour filter and Halation glows grey. Kept in CURVES.BIN v2 entry
+ *  byte 19. */
+export const SWAP_NAMES = ['Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG', 'B&W', 'B&W Yellow', 'B&W Orange', 'B&W Red', 'B&W Green'] as const;
+export const SWAP_MAX = 10;
+export const SWAP_P: (number[] | null)[] = [null, [1, 0, 2], [0, 2, 1], [2, 1, 0], [1, 2, 0], [2, 0, 1], null, null, null, null, null];
+export const SWAP_BW: Record<number, number[]> = { 6: [54, 183, 19], 7: [77, 179, 0], 8: [128, 128, 0], 9: [192, 64, 0], 10: [26, 218, 12] };
+export const isBwSwap = (s: number | undefined) => !!s && !!SWAP_BW[s];
+export const parseSwap = (v: unknown): number | undefined => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= SWAP_MAX ? v as number : undefined);
+/** The colour-mix matrix `mx` (or none) with the swap `s` applied first: Mix x P (B&W: every row w x Mix). Null when
+ *  both are off. */
 export function withSwap(mx: number[][] | null, s: number | undefined): number[][] | null {
+  const m = mx ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const w = s ? SWAP_BW[s] : undefined;
+  if (w) {
+    const row = [0, 1, 2].map((c) => (w[0] * m[0][c] + w[1] * m[1][c] + w[2] * m[2][c]) / 256);
+    return [row, row.slice(), row.slice()];
+  }
   const p = s ? SWAP_P[s] : null;
   if (!p) return mx;
-  const m = mx ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   return m.map((r) => [0, 1, 2].map((c) => r[p.indexOf(c)]));
 }
 export const mixIsFlat = (v?: number[]) => !v || v.every((x) => !x);

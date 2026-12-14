@@ -46,7 +46,7 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | **Color wheel (HSL)** | The colour wheel: change each colour's saturation, hue and brightness, and split toning (see below). |
 | **Split toning** | From v0.41: its own row. A bar for the tint's colour, **Shadows**, **Balance** and **Highlights**; **INFO** steps them. Shadows and Highlights each tint the dark or the bright parts toward one colour (front dial: the colour, rear dial: the strength, 0 to 10, 0 = off). On **Balance** the rear dial moves where the two meet (−5 to +5). |
 | **Color Mix** | Red, green and blue as dots on a ring: the rear dial makes the chosen colour stronger or weaker (Sat), the front dial turns it toward its neighbour (Hue), −7 to +7; **INFO** picks the colour. Greys stay grey. Photos only. |
-| **Channel Swap** | From v0.41: Off, R-G, G-B, R-B, GBR or BRG. Swaps the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). Photos only. See [Channel Swap](#channel-swap-from-v041). |
+| **Channel Swap** | From v0.41: Off, R-G, G-B, R-B, GBR or BRG. Swaps the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). In test builds after v0.41.1 also black and white: B&W, B&W Yellow, Orange, Red and Green. Photos only. See [Channel Swap](#channel-swap-from-v041). |
 | **WB Compensation** | Shifts the colour balance: A–B (amber to blue) and G–M (green to magenta), −7 to +7. It is the camera's own WB compensation for the film's white balance mode, so the super control panel's White Balance screen shows the same value. Press **OK** to open the camera's own grid; **MENU** or **OK** brings you back. |
 | **Contrast** | The camera's own contrast. |
 | **Sharpness** | −5 = off, −4 to −1 softer, 0 the camera's normal, +1 and +2 crisper. |
@@ -324,6 +324,15 @@ such as infrared film: with **R-G**, green leaves turn red and red things turn g
 - Each COLOR and film keeps its own. Photos only, like Color Mix; video is left alone.
 - A film made in LookLab can carry its own swap (under Color Mix): picking the film sets the row. A swap you change on
   the camera stays until the film is picked again or the Mix row is reset.
+
+**Black and white** (test builds after v0.41.1): after BRG come **B&W**, **B&W Yellow**, **B&W Orange**, **B&W Red** and
+**B&W Green** (on the strip `B&W`, `BWY`, `BWO`, `BWR`, `BWG`), like the colour filters of the camera's Monochrome
+mode. B&W keeps each colour's natural brightness; Yellow darkens blue skies a little, Orange more, Red a lot (lighter
+skin and reds); Green lightens leaves and darkens reds.
+
+- The film's Color Mix still works first, as a colour filter of your own; the curves, contrast and split toning (a
+  warm or cool tint on the greys) work as usual. The colour wheel has no colour left to change.
+- Halation glows grey and Film Grain is grey on a black and white film.
 
 ## Questions
 

@@ -2688,11 +2688,11 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
  .endm
 .set GSB, 0x7e90                  /* g2: their bar ids + k (row 9: the films' FLB rows end at 0x7e83) */
 .set SZB, 0x7e98
-.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG; swaprow.s) */
+.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG, 6..10 B&W and its filters; swaprow.s) */
 .set SWB, 0x7ee8                  /* its bar ids + k (after TBB + 0..3) */
 .set ST_SWT, 0x7f80               /* its strings: "Channel Swap", ST_SW0 + s "Channel Swap: Off" .., ST_SWS + s "Off" .. */
 .set ST_SW0, 0x7f81
-.set ST_SWS, 0x7f87
+.set ST_SWS, 0x7f8c               /* black and white: was 0x7f87 (ST_SW0 + 0..10 now) */
 .set ST_IT, 5375                  /* the Split toning row: the wheel row (5397) again, on its Shadows / Highlights pages (splitrow.s) */
 .set IC_SP, 0x7f7d                 /* its cell picture (mkicons PICTURES[23], ic_ent 23) */
 .set RZB, 0x7ed8                  /* its bar ids + k (row 13, after Halation's HLB + 0..3; fl_isdef sends them to rz_def) */
@@ -2715,9 +2715,9 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set IC_WH, 0x7f81
 .set IC_AB, 0x7f82
 .set IC_GM, 0x7f83
-.set IC_V0, 0x7f84                /* "Corrections" for both values (left column, 100 x 76); IC_V1 unused since menu-order */
+.set IC_V0, 0x7f84                /* "Corrections" for both values (left column, 100 x 76); IC_V1: Channel Swap's B&W cell (mkicons bw_cell) */
 .set IC_V1, 0x7f85
-.set IC_N0, 0x7f86                /* empty since menu-order (were "Noise / Off", "/ Low", "/ Std", "/ High": the Noise Filter row, now on Corrections) */
+.set IC_N0, 0x7f86                /* Channel Swap's B&W Yellow / Orange / Red / Green cells (mkicons bw_cell; were "Noise / Off" .. "/ High": the Noise Filter row, out of the list since menu-order) */
 .set IC_N1, 0x7f87
 .set IC_N2, 0x7f88
 .set IC_N3, 0x7f89
@@ -2810,7 +2810,7 @@ it_tab:                           /* the stock 17 item entries (filled by build.
  .long HL_IT, 0, 0, 0, hl_title, 0, 10 << 16, 0, 0, 0          /* v0.28: icon 10 = IC_HL */
  .long GS_IT, 0, 0, 0, gs_title, 0, 12 << 16, 0, 0, 0          /* g2: a slider as Halation; icon 12 = IC_GR */
  .long MX_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* colour mix: as H&S's entry (item 5398) */
- .long SW_IT, sw_title, sw_l0, 6, 0, sw_l1, 6, 0, sw_l2, 6    /* Channel Swap: a choice row as Noise Filter */
+ .long SW_IT, sw_title, sw_l0, 11, 0, sw_l1, 11, 0, sw_l2, 11    /* Channel Swap: a choice row as Noise Filter */
  .long ST_IT, 0, 0, 0, 0, 0, 0, sp_cell, 0, 0                  /* Split toning: as the wheel row's entry (item 5397), its own cell picture */
 .section .ext11,"ax"
 ab_title:
@@ -2939,7 +2939,7 @@ gr_lc:
 st_get:
  cmp ST_SWT,d0                    /* Channel Swap: its strings (swaprow.s sw_str) */
  bcs 47f
- cmp ST_SWS + 6,d0
+ cmp ST_SWS + 11,d0
  bcc 47f
  jmp sw_str
 47:
@@ -3260,7 +3260,7 @@ sl_slot:
 
 /* sl_val: d1 class, a0 slot -> d0 the row's value (Sharp -5..+2, Grain 0..3, NR -2..+1, VigFix -1..0). */
  .macro SL_VAL
- cmp 18,d1                        /* Channel Swap: Channel Swap 0..5 */
+ cmp 18,d1                        /* Channel Swap: Channel Swap 0..10 */
  bne 78f
  call sw_eff,[d2,d3,a2],16        /* keeps a3 */
  bra 99f
@@ -3612,7 +3612,7 @@ sl_cnt:
  mov 4,d0                         /* 17 Halation Radius Bloom / Tight / Medium / Wide */
  cmp 17,a3
  beq 6f
- mov 6,d0                         /* Channel Swap: 18 Channel Swap Off .. BRG */
+ mov 11,d0                        /* Channel Swap: 18 Channel Swap Off .. BRG, B&W .. B&W Green */
  cmp 18,a3
  beq 6f
  mov 11,d0                        /* v0.28: 13 Tone Balance -5..+5 */
@@ -3665,7 +3665,7 @@ sl_cnt:
  mov 4,d1                         /* 17 Halation Radius 0, 4 */
  cmp 17,a3
  beq 99f
- mov 6,d1                         /* Channel Swap: 18 Channel Swap 0, 6 */
+ mov 11,d1                        /* Channel Swap: 18 Channel Swap 0, 11 (black and white 6..10) */
  cmp 18,a3
  beq 99f
  mov -5,d0                        /* v0.28: 13 Tone Balance -5, 11 */
@@ -9164,7 +9164,8 @@ fd_lo:                            /* #91: the last photo's Low ISO Processing as
  * joins crossfaded: fewer repeats than g3's full-width strips. Otherwise P = 768 (the whole tile that way, rows by
  * tg_put). tg_bad = 1 when anything fails (the code block then gives the texture no weight: no grain rather than a
  * wrong one). Time (ms) -> tg_ms, count tg_n, the fast way tg_nf.
- * Locals: (0) call slot, (4) bus, (8) work (malloc), (16) start, (20) failed. The rest in the work buffer (GW_X). */
+ * Locals: (0) call slot, (4) bus, (8) work (malloc), (12) the parameter table (tg_g4p / tg_g4bw), (16) start, (20)
+ * failed. The rest in the work buffer (GW_X). */
  .set TG_ROWB, 3072
  .set TG_HALF, 768 * TG_ROWB
  .set TG_BAND, 128
@@ -9224,7 +9225,9 @@ tg_fill:
  mov 0x9e3779b9,d1
  mul d1,d0
  mov d0,(tg_sb)
- movbu (tg_own),d0                /* the size: 1 Fine, 2 Medium, 3 Coarse (more: 3) */
+ movbu (tg_own),d0                /* the size: 1 Fine, 2 Medium, 3 Coarse (more: 3); + 8 black and white */
+ mov d0,d1
+ and 7,d0
  cmp 4,d0
  bcs 1f
  mov 3,d0
@@ -9235,6 +9238,12 @@ tg_fill:
 1:
  movbu d0,(tg_w)
  mov d0,d2
+ mov tg_g4p,d0                    /* black and white: tg_g4bw's rows (swaprow.s), no Cb / Cr noise (all 128) */
+ btst 8,d1
+ beq 1f
+ mov tg_g4bw,d0
+1:
+ mov d0,(12,sp)
  mov TG_WORK,d0
  call malloc,[],4
  cmp 0,a0
@@ -9258,7 +9267,8 @@ tg_fill:
  add -1,d0
  mov G4_PAR,d1
  mul d1,d0
- add tg_g4p,d0
+ mov (12,sp),d1                   /* tg_g4p, or tg_g4bw for black and white */
+ add d1,d0
  mov d0,(CX_PAR,a3)
  mov (4,sp),d0                    /* the fast way when the whole tile is in one 128 MB window segment */
  mov 768,d1
@@ -10612,7 +10622,7 @@ tg_ms:                            /* the last tile's time in ms (g1b; g1 logged 
  .long 0
 tg_nf:                            /* g3: tiles made the fast way (band + strips) */
  .long 0
-tg_own:                           /* set by the code block's xb_tex around TXGET: our tile's size 1..5, 0 = stock */
+tg_own:                           /* set by the code block's xb_tex around TXGET: our tile's size 1..5 (+ 8: black and white, grey), 0 = stock */
  .byte 0
 tg_bad:                           /* 1: the last tile was not written (the code block gives the texture no weight) */
  .byte 0
@@ -12519,6 +12529,8 @@ hl_tn:                            /* photos timed */
  .long 0
 hl_spv:                           /* speed-1: the stack address seen by the last hl_run / tg_fill (debug log) */
  .long 0
+hl_cp:                            /* the colour table hl_run / hr_run add (hl_sel: hl_cb, or hl_c0 for black and white) */
+ .long hl_cb
 tg_spv:
  .long 0
 hl_c2:                            /* pass C reached on this photo */
@@ -18674,7 +18686,7 @@ hl_run:
  bcs 90f                          /* no g >= 2 anywhere: nothing changes (h7; was: all g = 0) */
  mov (44,sp),a0                   /* speed-1: hl_cb / hl_cr (512 B) into hl_row's context, before the list */
  add -512,a0
- mov hl_cb,a1
+ mov (hl_cp),a1                   /* black and white: hl_c0's zeros (hl_sel) */
  mov 128,d1
 47:
  mov (a1),d0
@@ -19036,7 +19048,7 @@ hl_sp:
  bne 1b
  bra 9f
 2:
- mov hl_cb,a1
+ mov (hl_cp),a1                   /* black and white: hl_c0's zeros (hl_sel) */
  asl2 d0
  mov a0,d1
  add d0,d1
