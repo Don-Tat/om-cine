@@ -378,10 +378,10 @@ FIVE_POINT_RESET_NO_FILM = (HS_ROW + NEXT_PT + f'expect:noink:{HS_RESET_BOX} mai
 # Test 8 (camera c7: "the text on all the Info icons looks different"): the row's own guide is drawn to the camera's
 # "Mid [INFO]" (rgbpics.py guide5): on "Tone [INFO]" the white key is 60 px wide as the camera's, x 454..513, so its
 # right edge falls between x 513 and 514 (c7: 62 px, white on both).
-FIVE_POINT_GUIDE_KEY = HS_ROW + 'expect:noink:511,545,513,560 expect:ink:513,545,514,560 poweroff'
+FIVE_POINT_GUIDE_KEY = HS_ROW + 'expect:noink:314,545,316,560 expect:ink:316,545,317,560 poweroff'   # #159 camera-titles-6: the guide 197 px left
 # Test 9 (the guide names the page that is on): "Tone" on the Tone page, LookLab's name for it, its edge at x TONE_X.
 # Back on the Tone page after the RGB pages, "Tone" again.
-TONE_X = 382
+TONE_X = 185   # #159 camera-titles-6: the guide 197 px left (was 382)
 FIVE_POINT_GUIDE_NAMES = (HS_ROW + f'expect:noink:{TONE_X - 4},540,{TONE_X - 1},566 expect:ink:{TONE_X},540,{TONE_X + 3},566 '
                           f'{HS_TO_RGB} info wait info wait info wait expect:noink:{TONE_X - 4},540,{TONE_X - 1},566 '
                           f'expect:ink:{TONE_X},540,{TONE_X + 3},566 poweroff')
@@ -420,13 +420,13 @@ RGB_BLACK_DOT_SLIDES = (HS_ROW + f'{HS_TO_RGB} ' + 'main-1 wait ' * 7 + 'expect:
 
 # The curve pages' title (menu-order): "Curves" over the INFO guide, where the camera's own titles are (x 400..500,
 # rows 460..493), on the Tone page and on the RGB pages; the guide's frame and key stay in place (FIVE_POINT_GUIDE_KEY).
-CURVES_TITLE = HS_ROW + f'expect:ink:390,470,510,490 {HS_TO_RGB} expect:ink:390,470,510,490 poweroff'
+CURVES_TITLE = HS_ROW + f'expect:ink:165,470,270,490 {HS_TO_RGB} expect:ink:165,470,270,490 poweroff'   # #159 camera-titles-5: at the left
 # One grid on every curve page (menu-order): lines every 75 px (luma 102) on the Tone page as on the RGB pages (the
 # camera's graph had only the middle ones), and on the RGB pages the points not selected grey (102) as on the Tone
 # page, the selected one white.
 # menu-order ("should say Tone, then Red, then Green, then Blue"): the RGB pages' guide names the colour (a
 # white pixel of each word where the other two words have none)
-GUIDE_RGB = 'expect:pxy:447,535,240,255 info wait expect:pxy:512,535,240,255 info wait expect:pxy:407,537,240,255'
+GUIDE_RGB = 'expect:pxy:250,535,240,255 info wait expect:pxy:315,535,240,255 info wait expect:pxy:210,537,240,255'   # #159 camera-titles-6: the guide 197 px left
 CURVES_GUIDE_COLOUR = HS_ROW + f'{HS_TO_RGB} {GUIDE_RGB} poweroff'
 CURVES_GRID = (HS_ROW + f'expect:pxy:619,250,95,110 {HS_TO_RGB} expect:pxy:619,250,95,110 expect:pxy:694,300,95,110 '
                'expect:pxy:544,449,240,255 poweroff')
@@ -490,7 +490,7 @@ _ST = mkstwheel.pieces()
 RECT_IS = lambda a, xv, xr, y, w, h: f'expect:mem:{a:x}={U16(xv)}{U16(y)}{U16(w)}{U16(h)}{U16(xr)}{U16(y)}{U16(w)}{U16(h)}'
 # menu-order: the frame's rectangle the camera's slider band's (viewfinder 800 x 90, rear 900 x 90 at y 510)
 GUIDE_PLACE = (f'expect:mem:61451e40={U16(0)}{U16(510)}{U16(800)}{U16(90)}{U16(0)}{U16(510)}{U16(900)}{U16(90)} '
-               f'{RECT_IS(0x61451e50, 116, 157, 464, mkhbar.PW, mkhbar.PH)}')   # v0.41-a3: + the hint's 50 rows
+               f'{RECT_IS(0x61451e50, 5, 55, 509, mkhbar.PW, mkhbar.PH)}')   # v0.41-a3: + the hint's 50 rows; #159: 790 wide at x 5 / 55, 91 rows at y 509
 STRIP_IS = lambda sc, ss, hc, hs, b, mode: (lambda s: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
                                                        f'expect:mem:{GDESC + 12:x}={U32(len(s))} expect:mem:{GDESC:x}+10*={s.hex()}')(
     mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
@@ -617,14 +617,15 @@ SPLIT_BALANCE_NO_LABELS = (f'{OPEN_SPLIT} {LABEL_IS("Tint")} expect:ink:{COLOR_W
 # v0.41-a2 / a3: over the H / S / L bar its INFO hint ("H/S/L [INFO]" as the camera's guides, mkhbar.hint_rows; HBAR_IS
 # compares the whole picture), left-aligned with the row pages' titles, in the picture's 50 new rows (400 x 114 at y 464, GUIDE_PLACE). The rows left and
 # right of the hint stay clear (a5: the Split toning bar's hint, wider, is checked by its own test).
-HINT_BOX, HINT_LEFT, HINT_RIGHT = '176,468,330,512', '160,466,176,508', '380,466,555,508'   # beside it: over the band (y 510)
+HINT_BOX, HINT_LEFT, HINT_RIGHT = '176,468,330,512', '120,466,158,508', '380,466,555,508'   # beside it: over the band (y 510);
+# #159 camera-titles-4: the word in the camera's title font, right-aligned to the key, reaches x 163 ("H/S/L")
 WHEEL_INFO_HINT = (f'{OPEN_WHEEL} {GUIDE_PLACE} {HBAR_IS(0, 0, 0, 0, 0)} expect:ink:{HINT_BOX} expect:noink:{HINT_LEFT} '
                    f'expect:noink:{HINT_RIGHT} info wait expect:ink:{HINT_BOX} down wait up wait expect:ink:{HINT_BOX} poweroff')
 # v0.41-a4 / a5 (owner, a3 on the camera: "a title like the added to H/S/L wheel to the Split Tone"; then "it should
 # say split tone"): over the Split toning bar its own hint, "Split Tone [INFO]" (mkstwheel.HINT) in the same design and
 # place, on all three steps; STRIP_IS compares the whole picture (hint and bar) with mkstwheel.stream. The rows left
 # and right of it stay clear. Back on the colour wheel row, "H/S/L [INFO]" again.
-SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = HINT_LEFT, '400,466,555,508'   # clear of the band (y 510)
+SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = '120,466,140,508', '400,466,555,508'   # clear of the band (y 510); #159: "Split Tone" from x 143
 SPLIT_INFO_HINT = (f'{OPEN_SPLIT} {GUIDE_PLACE} {STRIP_IS(0, 0, 0, 0, 0, 0)} expect:ink:{HINT_BOX} '
                    f'expect:noink:{SPLIT_HINT_LEFT} expect:noink:{SPLIT_HINT_RIGHT} '
                    f'info wait {STRIP_IS(0, 0, 0, 0, 0, 2)} expect:ink:{HINT_BOX} info wait {STRIP_IS(0, 0, 0, 0, 0, 1)} '
@@ -712,7 +713,7 @@ MIX_RINGS = (f'{OPEN_MIX} expect:pxy:561,300,95,110 expect:pxy:596,300,95,110 ex
 MIX_WHEEL_TINT = (f'{OPEN_MIX} expect:pxy:694,185,22,32 expect:pxy:760,350,28,38 expect:pxy:590,300,23,33 '
                   'expect:pxy:554,160,5,15 poweroff')
 # menu-order ("Add a title label to the color mix page, like ... Channel Swap"): "Color Mix" over its guide
-MIX_TITLE = f'{OPEN_MIX} expect:ink:390,470,510,490 poweroff'
+MIX_TITLE = f'{OPEN_MIX} expect:ink:165,470,320,490 poweroff'   # #159 camera-titles-5: at the left
 # The Mix page's guide names its colour too, under "Color Mix"; INFO steps the colour there as well.
 MIX_GUIDE_COLOUR = f'{OPEN_MIX} {GUIDE_RGB} poweroff'
 PANEL_MODE = 2191
@@ -721,7 +722,7 @@ PANEL_STEP_WRITE = lambda dial: (f'{dial}+1 wait fhash:a mids:{{manager}} {dial}
 # v0.41-a6 (owner, a5 on the camera: "All the info icons look different. the text and icon need to all be the same";
 # option B): the Color Mix and RGB curves pages' "Color [INFO]" is drawn as the tone curve's "Sh/Hi [INFO]" (rgbpics.guide5):
 # its white key is 60 px, x 459..518 on screen as Sh/Hi's (a5's mkguides key was 62 px, white to x 520).
-COLOR_GUIDE_KEY = 'expect:noink:504,545,506,560 expect:ink:506,545,507,560'   # menu-order: "Red [INFO]", the key to x 506
+COLOR_GUIDE_KEY = 'expect:noink:307,545,309,560 expect:ink:309,545,310,560'   # menu-order: "Red [INFO]", the key to x 309 (#159 camera-titles-6: 197 px left)
 COLOR_GUIDE_STYLE = f'{OPEN_MIX} {COLOR_GUIDE_KEY} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} {COLOR_GUIDE_KEY} poweroff'
 MIX_STEP_WRITES_MODE = (f'{OPEN_MIX} {PANEL_STEP_WRITE("main")} {PANEL_STEP_WRITE("sub")} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} '
                         f'{PANEL_STEP_WRITE("main")} poweroff')
@@ -1075,6 +1076,87 @@ CORRECTIONS_COLOR_2 = (f's1 wait wait pokep:{NR_SLOT_COLOR2}=03 wait ok wait ok 
 BAND_AT = 'expect:pxy:50,590,25,35'
 ROW_BAND = (f's1 wait wait {OPEN_CORRECTIONS} {BAND_AT} {PM_MOVE("Corrections", "Glow")} {BAND_AT} '
             f'{PM_MOVE("Glow", "Color wheel")} {BAND_AT} poweroff')
+# row-page band (owner's camera, 2026-12-13): the camera does not draw its band (the frame's picture 10957) under the
+# row pages, so each page paints the band's grey itself from the band's top row down. The frame's three state entries
+# go back to stock (10172 / 10173 / 10172) first, as the camera shows it; then a blank point in the page's band rows
+# (right of the sliders' +, x 830, y 580) must still have the band's luma.
+NO_CAMERA_BAND = 'poke:61451d60=bc27 poke:61451d70=bd27 poke:61451d80=bc27'
+OWN_BAND_AT = 'expect:pxy:300,512,25,35'   # #159 camera-titles-4: inside the page, over its rows (830,580 is under Vignette's On box now)
+OWN_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {OWN_BAND_AT} {PM_MOVE("Corrections", "Glow")} {OWN_BAND_AT} '
+            f'{PM_MOVE("Glow", "Halation")} {OWN_BAND_AT} {PM_MOVE("Halation", "Film Grain")} {OWN_BAND_AT} poweroff')
+# #159 (owner, 2026-12-13: "they should go screen edge to screen edge like all the other color profile adjustments"):
+# with the camera's own band off (as on the camera), the row pages' band grey left and right of the page out to the
+# screen's edges and under it to the bottom (rowtitle.s rt_band), and the rows from x 60 as the camera's Contrast slider.
+EDGE_BAND_AT = 'expect:pxy:10,560,25,35 expect:pxy:890,560,25,35 expect:pxy:450,596,25,35 expect:ink:58,530,70,560'
+EDGE_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {EDGE_BAND_AT} {PM_MOVE("Corrections", "Glow")} {EDGE_BAND_AT} '
+             f'{PM_MOVE("Glow", "Halation")} {EDGE_BAND_AT} poweroff')
+# #159 camera-titles-3 (owner's photo: "the top of the titles get slightly cut off"; "the not shown live, can we make
+# that match camera theme more?"): the title and the note in the camera's title box (letters from y 460, as Contrast's;
+# rowtitle.s lifts the clip's top for them; camera-titles-2 had both from y 466 / 474).
+CAM_PLACE_AT = 'expect:ink:380,460,520,463 expect:ink:655,470,835,486'
+# camera-titles-5 (owner: "the not shown live on glow/clarity, halation, and grain is too big. we should shrink that a
+# bit"; "if it has something to the left (curves map, color circle, etc.) the title should be ... like H/S/L"; "all of
+# the glow/clarity looks bad ... (like contrast)"; "on corrections the word Vignette gets cut off at the bottom"): the
+# note a small picture (its letters from y 467, the camera's title's from 460: none over y 464 at the note's place);
+# Curves' and Color Mix's titles from x 165 (none in the middle, where camera-titles-4 had them); Glow / Clarity's value
+# on the title line at Contrast's place (x 666..698) and its knob Contrast's size (lime 36 rows across, y 538..573 at 0);
+# Vignette's letters clear of the screen's bottom rows (y 596..599).
+SMALL_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:noink:600,455,845,464 expect:ink:655,470,835,486 '
+              f'{PM_MOVE("Halation", "Film Grain")} expect:noink:600,455,845,464 poweroff')
+# camera-titles-9 (owner on camera-titles-8: the C "still gets cut off slightly"): left-aligned from a fixed start, at
+# camera-titles-7's place over the key ("Curves" from x 198, none at 191..194 where camera-titles-8 put it)
+CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:200,465,300,490 expect:noink:186,465,194,490 '
+                    f'expect:noink:120,465,155,490 expect:noink:350,465,540,490 {PM_MOVE("Highlight & Shadow", "Color Mix")} '
+                    f'expect:ink:180,465,320,490 expect:noink:120,465,155,490 expect:noink:350,465,540,490 poweroff')
+GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676,465,700,490 expect:pxy:449,541,150,255 '
+                 f'expect:pxy:449,570,150,255 poweroff')
+VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 poweroff'   # (the 'g' with its outline)
+# #159 camera-titles-10 (docs/DESIGN.md C10, C11; owner: "Yes, do both"): the knob in the camera's lime, 212, 255, 0
+# (luma ~213; the old 211, 235, 0 was ~201), on Halation and on Glow / Clarity; Glow / Clarity's knob 36 px of lime as
+# the camera's (x 431..466: lime at both ends, where the old 32 px knob had its black edge).
+KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:445,534,208,218 {PM_MOVE("Halation", "Glow")} '
+                  f'expect:pxy:449,555,208,218 expect:pxy:431,555,208,218 expect:pxy:466,555,208,218 poweroff')
+# #159 camera-titles-6 (owner on camera-titles-5: "the rows are way to close on halation and grain, and they straight up
+# overlap in corrections"; "the tone info on curves and blue info etc on color mix also need to move to the left"; "wb
+# comp should move to the left as well"): Corrections' two rows of text with clear rows between them (y 545..550); the
+# curve and mix pages' INFO key and its frame from x 163 (none at 360..540, where they were); WB Compensation's title
+# from x ~163 (none at 470..600, where its centred title ended).
+KEYS_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:165,530,340,575 '
+             f'expect:noink:350,530,540,575 {PM_MOVE("Highlight & Shadow", "Color Mix")} expect:ink:165,530,340,575 '
+             f'expect:noink:350,530,540,575 poweroff')
+# camera-titles-7 (owner: "why is channel swap to the left side now? it should still be centered"; "The film sim title
+# ... is also now to the left"): WB Compensation's title rect is also Channel Swap's and the film list's, so it stays
+# the camera's (centred: "Channel Swap" from x ~333, none at 160..300); the rows' text centred on their bars again (no
+# letters over y 514 on Halation and Corrections; camera-titles-6 had them from 510); the curve and mix titles centred
+# over their key (x 163..342: none at 120..165).
+TITLE_BOX_KEPT = (f's1 wait wait ok wait ok wait {PM_DOWN("Channel Swap")} expect:ink:340,465,560,495 '
+                  f'expect:noink:160,465,300,495 {PM_MOVE("Channel Swap", "WB Compensation")} expect:noink:160,465,280,495 poweroff')
+ROWS_ON_BARS = (f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,511,300,513 {PM_MOVE("Corrections", "Halation")} '
+                f'expect:noink:100,511,300,513 poweroff')
+CAM_PLACE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_PLACE_AT} {PM_MOVE("Halation", "Film Grain")} '
+             f'{CAM_PLACE_AT} poweroff')
+# #159: the H/S/L and Split Tone hints' words drawn by the camera, right-aligned to the INFO key (its place in the
+# pictures left clear): ink in the word's place on the colour wheel and Split toning pages, the key where it was.
+CAM_HINT_AT = 'expect:ink:175,470,255,500 expect:ink:265,475,315,500'
+CAM_HINT_HSL = 'expect:ink:187,466,195,468 expect:noink:244,470,252,472'   # the camera's letters (taller), not the old bold ones
+CAM_HINT = (f's1 wait wait ok wait ok wait {PM_DOWN("Color wheel")} {CAM_HINT_AT} {CAM_HINT_HSL} {PM_MOVE("Color wheel", "Split toning")} '
+            f'{CAM_HINT_AT} poweroff')
+# #159: the row pages' titles drawn by the camera in its own font (rowtitle.s: DrawText at the end of the picture
+# object's draw), centred as the camera's slider titles: ink where the camera's title goes (centre x ~449), none where
+# the picture's own title was (left-aligned from x 181); the colour wheel page (the same screen) gets no title.
+CAM_TITLE_IN = 'expect:ink:400,468,500,500'
+CAM_TITLE_OLD = 'expect:noink:120,468,330,500'
+CAM_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
+             f'main+1 wait {CAM_TITLE_IN} {CAM_TITLE_OLD} {PM_MOVE("Halation", "Film Grain")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
+             f'{PM_MOVE("Film Grain", "Color wheel")} expect:noink:330,462,500,500 poweroff')
+# #159 camera-titles-4 (owner's photos of camera-titles-3: "*not live is not the same wording as grain and halation. those
+# say not shown live"; "noise filter/vignette dont seem equal distance from the bottom edge"; Channel Swap's left cell "in the
+# same format/size/text as the other things"): Glow's note "* not shown live" (from x ~559) beside its title (moved left,
+# to x ~252); the pages' two rows fill the band (y 510..599: Vignette's On box down to y 597, camera-titles-3's to 583);
+# Channel Swap's left cell laid out as the camera's "(icon) ±0" cells (its word right of the icon, x 55..92).
+GLOW_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:370,575,530,590 poweroff')   # camera-titles-5: under the slider
+ROWS_FILL = f's1 wait wait {OPEN_CORRECTIONS} expect:pxy:650,596,100,125 poweroff'
+SWAP_CELL = f's1 wait wait ok wait ok wait {PM_DOWN("Channel Swap")} expect:ink:80,100,92,120 poweroff'
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '
              f'main-1 wait main-1 wait {PAGE_V(3, 4, 0)} expect:p:81=01 poweroff')
@@ -1948,6 +2030,22 @@ TESTS = {
     'corrections-page-reads-its-colour': [Boot(CORRECTIONS_COLOR_2)],
     'glow-page-one-slider': [Boot(GLOW_PAGE)],
     'row-pages-on-the-camera-slider-band': [Boot(ROW_BAND)],
+    'row-pages-paint-their-own-band': [Boot(OWN_BAND)],
+    'row-page-title-drawn-by-the-camera': [Boot(CAM_TITLE)],
+    'row-pages-band-edge-to-edge': [Boot(EDGE_BAND)],
+    'row-page-title-and-note-at-the-camera-place': [Boot(CAM_PLACE)],
+    'bar-hints-drawn-by-the-camera': [Boot(CAM_HINT)],
+    'glow-note-says-not-shown-live': [Boot(GLOW_NOTE)],
+    'row-pages-rows-fill-the-band': [Boot(ROWS_FILL)],
+    'channel-swap-cell-as-the-camera-cells': [Boot(SWAP_CELL)],
+    'row-page-notes-small': [Boot(SMALL_NOTE)],
+    'curve-page-titles-over-the-key': [Boot(CURVE_TITLE_LEFT)],
+    'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
+    'slider-knob-as-the-cameras': [Boot(KNOB_AS_CAMERA)],
+    'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
+    'row-pages-text-centred-on-the-bars': [Boot(ROWS_ON_BARS)],
+    'curve-page-keys-at-the-left': [Boot(KEYS_LEFT)],
+    'choice-page-title-box-kept': [Boot(TITLE_BOX_KEPT)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],
@@ -3217,7 +3315,7 @@ TESTS = {
     # 0x99282828, luma 29 over om-emu's black), the title band clear over the live view
     'halation-and-grain-pages-on-the-camera-slider-ground': [
         Boot(f's1 wait wait ok wait ok wait {PM_DOWN("Contrast")} {PAGE_GROUND("300,580")} poweroff'),
-        Boot(f's1 wait wait {OPEN_HALATION} {PAGE_GROUND("395,545")} {PAGE_GROUND("170,560")} {PAGE_CLEAR} '
+        Boot(f's1 wait wait {OPEN_HALATION} {PAGE_GROUND("395,545")} {PAGE_GROUND("290,560")} {PAGE_CLEAR} '
              f'down wait {PAGE_GROUND("395,545")} {PAGE_CLEAR} poweroff'),
     ],
     'halation-and-grain-page-knobs-lime': [

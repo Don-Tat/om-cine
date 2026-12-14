@@ -137,6 +137,7 @@ def stream(sc, ss, hc, hs, b, mode, P=None):
     P = P or pieces()
     toks = mkhbar.hint_tokens(HINT)     # v0.41-a4: its own hint where the H / S / L bar has "H/S/L [INFO]"
     for y in range(H):
+        toks += mkhbar.padl_tokens()
         for p in row_parts(ss, hs, b, mode, y, P): toks += row_tokens(p)
         toks += mkhbar.pad_tokens()
     return pack(toks + mkhbar.bottom_tokens())
@@ -168,7 +169,7 @@ def inc(P=None):
         for f in range(3):
             n += max(L(P['text'][f][a][v][y]) for a in (0, 1) for v in range(11))
             n += gmax[1 + f] if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
-        n += len(mkhbar.pad_tokens())
+        n += len(mkhbar.pad_tokens()) + len(mkhbar.padl_tokens())
     worst = len(pack([0] * (n + len(mkhbar.hint_tokens(HINT)))))
     argb_ = lambda c: [0xff000000 | r << 16 | g << 8 | b for r, g, b in role(c)]
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))

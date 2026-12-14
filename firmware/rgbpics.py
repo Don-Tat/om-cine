@@ -117,9 +117,12 @@ def titled(word, g):
     centred: the guide's object is grown TITLE_H rows up on the curve pages, its frame (another object) left as is"""
     import mkrowpage
     t = np.zeros((TITLE_H, 300), dtype=np.uint8)
-    mkrowpage.put_text(t, word, mkrowpage.TITLE_CAP, 10, TITLE_BASE)
-    cols = np.nonzero(t.any(axis=0))[0]
-    t = t[:, cols.min():cols.max() + 1]
+    if mkrowpage.CAMERA_TITLE:        # #159: the title drawn by the camera (rowtitle.s), its rows left clear
+        t = np.zeros((TITLE_H, 2), dtype=np.uint8)
+    else:
+        mkrowpage.put_text(t, word, mkrowpage.TITLE_CAP, 10, TITLE_BASE)
+        cols = np.nonzero(t.any(axis=0))[0]
+        t = t[:, cols.min():cols.max() + 1]
     w = max(g.shape[1], t.shape[1])
     w += (w - g.shape[1]) % 2                     # the guide keeps its place: both margins equal
     out = np.zeros((TITLE_H + GUIDE_H, w), dtype=np.uint8)

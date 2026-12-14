@@ -124,6 +124,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_band': (0x610f66d3, bytes.fromhex('f8bd10f1d81819')),   # #127: the grid helper's RECT branch, before its own RECT call -> bl_band (the band's four fills)
          '.hook_evl': (0x601f368f, bytes.fromhex('0498dd70e60100c008')),   # #127: the OSD level setter's OSD1 call -> bz_osd1 (OSD1 at full level)
          '.hook_evm': (0x6020dcaa, bytes.fromhex('04988ccd5440c008')),   # #127: the other level write's OSD1 call -> bz_osd2 (OSD1 at full level)
+         '.hook_rt': (0x610dabe4, bytes.fromhex('5c249ddd08ae00000004')),   # #159: picture object draw end (mov (36,sp),a0; mov a3,a1; call 0x610e59ef,[],4) -> rt_draw
          '.hook_fv': (0x6120b698, bytes.fromhex('5c14f1dcf050'))}   # border preview: the line lookup's loop end (inc d3; add 68,a1; cmp d1,d3; lcs)   # better grain g1: the grain tile's load -> tg_fill   # ft8: work-list key -> block +136   # ft4: end of combiner 1's set-up -> block +128   # ft3: the combiner set-up's selector call -> block +120   # ft1: still set-up -> code block +112 (grain texture)   # film test 9: the reset keeps the strip's scroll       # v0.23: Blacks / Whites bars top-down          # v0.23: our row title "Vignette Correction"          # v0.23: the bar's dot step   # v0.21 grain: request configuration -> selector
 XB_SRC = HERE / 'src' / 'xblock.s'
 XB_L1, XB_L2 = 0x10000000, 0x12345670          # the code block is linked at both; fields that move = relocations
@@ -178,13 +179,16 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # feature/menu-order: 680 px wide (viewfinder x 116..796 of its 800, rear 157..837), for the row pages
         # (Halation, Film Grain, Corrections, Glow / Clarity); the two bars take mkhbar.W (676) px at the left (mkhbar.PW: clear after them). 120 rows: mkhbar.BOT clear
         # ones under the bars, for those pages' padding (the camera centres the picture in the widget).
-        0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 680, 120, 157, 464, 680, 120)),
+        0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack("<8h", 5, 509, 790, 91, 55, 509, 790, 91)),   # #159: 790 at x 5 / 55 (mkhbar.PW, BARX); camera-titles-4: 91 rows at y 509 (the band, its top row less 1)
         # camera test 5 of #152 (owner, 2026-12-13: the Curves title "cut at first", whole after another row and back):
         # the H&S screen's guide picture widget (object 967; its frame 966 at 0x6146692c stays) is copied from here
         # when Picture Mode opens, so its first draw had the stock 50 rows. 120 rows at y 458 (rgbcurves.inc CV_GD1):
         # the title and its guide (rgbpics.titled) fit from the first draw. On the camera's own H&S page (a COLOR
         # without a film) cv_gbk puts the live object back to 50 rows at y 528 at its curve's draw.
-        0x6146693c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 310, 458, 180, 120, 360, 458, 180, 120)),
+        # #159 camera-titles-6 (owner: "the tone info on curves and blue info etc on color mix also need to move to the
+        # left"): at x 163 rear / 113 viewfinder, under the title there (rowtitle.s rt_cbox); was 360 / 310
+        0x6146693c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 113, 458, 180, 120, 163, 458, 180, 120)),
+        0x6146692c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 113, 528, 180, 50, 163, 528, 180, 50)),   # its frame (966), with it
         # #114 fix114-2 (owner, 2026-11-27: "skip them in art bracketing"): the ART BKT Setting list without COLOR 1-4.
         # Table 0x60380070 = the list's 48 picture-mode codes (Pop Art I 0x19c .. Underwater 0x361); its two list
         # records {0xb6 / 0xb7, table, count} at 0x6163faec / 0x6163faf8 are its only users. The four COLOR codes
@@ -339,7 +343,7 @@ def build(defaults, testfile, out):
     (out / 'wheel.inc').write_text('.balign 4\nwl_tab:\n' + db(bytes(wl)) + ' .balign 4\nfl_sagd:\n' + db(sagd) + ' .balign 4\n')
     import mkbars                                 # the H / S / L bar and the Split toning bar: one pool (hbar.s, stwheel.s)
     bars = mkbars.inc()
-    assert (mkbars.Hb.PW, mkbars.Hb.PH, mkbars.Hb.PAD) == (680, 120, 50)  # the picture widget's 680 x 120 at y 464 (DATA, 0x61451e50)
+    assert (mkbars.Hb.PW, mkbars.Hb.PH, mkbars.Hb.PAD) == (790, 91, 5)  # the picture widget's 790 x 91 at y 509 (DATA, 0x61451e50)
     assert int(bars.split('.set HB_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (the two bars share its buffers)
     assert int(bars.split('.set ST_WORST, ')[1].split()[0]) <= 16384
     (out / 'bars.inc').write_text(bars)

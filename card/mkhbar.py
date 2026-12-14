@@ -40,17 +40,26 @@ MID2 = H - 1                          # twice the middle row line (31.5): every 
 HUE = [60, 35, 15, 355, 320, 280, 235, 205, 180, 155, 120, 85]   # docs/PHOTO_TO_LOOK.md, slices 0..11
 DEG = 5.5                             # degrees of hue a step; + turns toward the next slice (lower HSV hue)
 FIELD_OF_AXIS = {2: 0, 0: 1, 1: 2}    # the editor's page (P+AXIS: 2 Hue, 0 Saturation, 1 Luminance) -> its field
-PAD = 50                              # rows over the bar (w2 / w3 had 136 clear ones, w4..v0.41-alpha none, v0.41-a2 24):
-BOT = 6                               # menu-order: clear rows under the bar, for the Halation and Film Grain pages'
+KEY_H = 50                            # the INFO key's rows (rgbpics.info_key); the hint was PAD = 50 rows over the bar
+PAD = 5                               # #159 camera-titles-4: the picture starts at y 509 (the band's top less 1 row), so
+                                      # 5 rows over the bar; the key's other 45 rows drawn by rowtitle.s over the picture
+OLD_PAD = 50                          # rows over the bar (w2 / w3 had 136 clear ones, w4..v0.41-alpha none, v0.41-a2 24):
+BOT = 22                              # #159 camera-titles-4: to the screen's bottom (y 600); was 6. menu-order: clear rows under the bar, for the Halation and Film Grain pages'
                                       # padding (more do not fit HB_BUF there); the picture is centred in its
                                       # widget, so the bar stays where it was
 PH = H + PAD + BOT                    # the INFO hint (hint_rows), the camera's guide height (v0.41-a3); the Split toning
                                       # bar leaves them clear (entry 0), so both bars stay where they were
-PW = 680                              # the picture's width (feature/menu-order): the row pages (Halation, Film Grain, Corrections, Glow / Clarity)
-                                      # take it whole; this bar takes W px at the left, clear (entry 0) after
+PW = 790                              # the picture's width (feature/menu-order): the row pages (Halation, Film Grain, Corrections, Glow / Clarity)
+                                      # take it whole; this bar takes W px from BARX, clear (entry 0) each side.
+                                      # #159 (owner, 2026-12-13: the sliders "screen edge to screen edge like all the
+                                      # other color profile adjustments"): 790 at rear x 55 (the camera's Contrast
+                                      # slider's 55..845), viewfinder x 5; was 680 at 157 / 116
+BARX = 102                            # the bars' left edge in the picture: rear x 157 as before (viewfinder 107, was 116)
 HINT = 'H/S/L'                        # the hint: INFO steps the page H -> S -> L (sp_inf, hb_next)
-HINT_R = 400                          # the hint's right limit (see hint_layout)
-HINT_X = 22                           # the hint's left margin: its ink at screen x 181, as the row pages' titles
+HINT_R = 400 + BARX                   # the hint's right limit (see hint_layout)
+HINT_X = 22 + BARX                          # the hint's left margin: its ink at screen x 181, as the row pages' titles
+CAMERA_HINT = True                    # #159 (owner, 2026-12-13: the H/S/L and Split Tone hints too): the hint's word in
+                                      # the camera's own font (rowtitle.s), its place here left clear; the INFO key stays
 KEYW = 66                             # the guide's INFO key part (rgbpics.info_key: the key and its rim)
 GHDR = bytes([(PH - 1) & 255, ((PH - 1) >> 8 & 3) | (((PW - 1) & 15) << 4), ((PW - 1) >> 4) & 63, 11])
 GREY, BLACK, WHITE = 64, 7, 10        # palette 62: 0xff808080, 0xff000000, 0xfffefefe
@@ -236,6 +245,8 @@ def guide_word(word):
         if 0 <= y + 40 - base < PAD:
             lay[y + 40 - base, 2:2 + w][fill[y]] = 10
             lay[y + 40 - base, 2:2 + w][soft[y]] = 11
+    if CAMERA_HINT:                   # #159: the word drawn by the camera (rowtitle.s), right-aligned to the key
+        return np.zeros((PAD, 2 + w + 3), dtype=np.uint8)
     return edge(lay == 10, lay == 11)[:, :2 + w + 3]
 
 
@@ -245,8 +256,16 @@ def hint_key():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'firmware'))
     import rgbpics
     k = rgbpics.info_key()
-    assert k.shape == (PAD, KEYW)
-    return k
+    assert k.shape == (KEY_H, KEYW)
+    return k[KEY_H - PAD:]
+
+
+def hint_key_top():
+    """(KEY_H - PAD) x KEYW: the key's rows over the picture, drawn by rowtitle.s (rt_keyd)"""
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'firmware'))
+    import rgbpics
+    return rgbpics.info_key()[:KEY_H - PAD]
 
 
 def hint_layout(word):
@@ -271,7 +290,12 @@ def hint_rows(word=None):
 
 def pad_tokens():
     """a bar row's clear part after its W px, to the picture's width"""
-    return row_tokens(np.zeros(PW - W, dtype=np.uint8))
+    return row_tokens(np.zeros(PW - W - BARX, dtype=np.uint8))
+
+
+def padl_tokens():
+    """a bar row's clear part before its W px (BARX)"""
+    return row_tokens(np.zeros(BARX, dtype=np.uint8))
 
 
 def hint_tokens(word=None):
@@ -292,6 +316,7 @@ def stream(c, h, s, l, axis, P=None):
     h, s, l = clamp(h), clamp(s), clamp(l)
     toks = hint_tokens()
     for y in range(H):
+        toks += padl_tokens()
         for p in row_parts(c, h, s, l, axis, y, P): toks += row_tokens(p)
         toks += pad_tokens()
     return pack(toks + bottom_tokens())
@@ -333,7 +358,7 @@ def inc(P=None):
         for f in range(3):
             n += max(L(P['text'][f][a][v][y]) for a in (0, 1) for v in range(11))
             n += gmax[1 + f] if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
-        n += len(pad_tokens())
+        n += len(pad_tokens()) + len(padl_tokens())
     worst = len(pack([0] * (n + len(hint_tokens()))))
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     return (f'.set HB_WORST, {worst}\n.set HB_HDR, {int.from_bytes(GHDR, "little"):#x}\n.set HB_H, {H}\n.set HB_PH, {PH}\n.set HB_PAD, {PAD}\n'

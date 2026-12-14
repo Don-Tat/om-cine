@@ -91,6 +91,7 @@ SECTIONS {
   .hook_band    0x610f66d3 : { *(.hook_band) }  /* #127: the grid helper's RECT call, before it -> bl_band */
   .hook_evl     0x601f368f : { *(.hook_evl) }   /* #127: the OSD level setter's OSD1 call -> bz_osd1 */
   .hook_evm     0x6020dcaa : { *(.hook_evm) }   /* #127: the other level write's OSD1 call -> bz_osd2 */
+  .hook_rt      0x610dabe4 : { *(.hook_rt) }    /* #159: the picture object's draw, its end -> rt_draw (row page titles in the camera's font) */
   .hook_fv      0x6120b698 : { *(.hook_fv) }    /* fwver: the Firmware Version page's build, its end -> fv_add */
   .ext2         0x607187a8 : { *(.ext2) }
   .ext7         0x6164afd0 : { *(.ext7) }
@@ -288,6 +289,13 @@ GPTR          = 700;
 GMAGIC        = 0x47334d4f;
 GHDR          = 0x0b0ae031;
 GDESC         = 0xa49ecdf8;
+RT_DT         = 0x610e7818;   /* #159 rowtitle.s: the camera's DrawText */
+RT_PD         = 0x610eaf3d;   /* #159 rowtitle.s: the camera's picture draw (a1 -> -> descriptor) */
+RT_PE         = 0x610e59ef;   /* #159 rowtitle.s: the stock call at .hook_rt */
+RT_BACK       = 0x610dabee;   /* #159 rowtitle.s: back after .hook_rt */
+RT_FONT       = 0x610f459d;   /* #159 rowtitle.s: GcSetFontById (a0 gc, d0 id -> a0 the font before) */
+RT_FMODE      = 0x610f4647;   /* #159 rowtitle.s: a0 gc, d0 2, as the camera's text object */
+RT_FREST      = 0x610f50d1;   /* #159 rowtitle.s: a0 the font before: put back */
 GSTOCK_P      = 0xa49ebe40;
 GSTOCK_S      = 4022;
 stock_isdef   = 0x6129bad6;

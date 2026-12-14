@@ -225,7 +225,7 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
 ## C. Where our pages differ from the camera's
 
 Our pages as of camera-titles-9 on `feature/row-pages-band`, **camera-tested and accepted by the owner
-(2026-12-13: "Looks great!!")**. These are recorded differences, not mistakes; the rules in part B describe the
+(2026-12-13: "Looks great!!")**, with camera-titles-10's knob fixes (C10, C11). These are recorded differences, not mistakes; the rules in part B describe the
 camera, and a new page that departs from them needs the owner's word.
 
 | # | What | The camera | Ours | From |
@@ -235,12 +235,13 @@ camera, and a new page that departs from them needs the owner's word.
 | C3 | Corrections' choices | 112 px cells, centred, the cell the band's full height. | Words spread to the band's ends; the box one row high. | The owner (camera-titles-3) |
 | C4 | Dial signs | One, at the title line's right end. | One per row, at its left. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
-| C6 | Notes | None. | "not shown live", small, right of the title. | PR #152, the owner |
+| C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Glow / Clarity, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
 | C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars. | PR #152 |
 | C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
 | C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |
-| C10 | **Knob colour** | 212, 255, 0. | 211, 235, 0 (`card/mkrowpage.py` `LIME`, "matched by eye"). | **A mistake to fix** (emulator only: the camera's real colours not compared) |
-| C11 | **Knob size on Glow / Clarity** | 36 px of lime. | 32 px (36 with its edge). | **A mistake to fix** (emulator only) |
+| C10 | Knob colour | 212, 255, 0. | Was 211, 235, 0 ("matched by eye"); 212, 255, 0 since camera-titles-10. | Fixed (owner: "Yes, do both"; emulator only until its camera test) |
+| C11 | Knob size on Glow / Clarity | 36 px of lime. | Was 32 px; 36 since camera-titles-10. | Fixed (as C10) |
+| C13 | Knob size on Halation, Film Grain | 36 px of lime. | 22 px (26 with its edge), on a 3-row line: two sliders share the band's 90 rows. | Follows C2 |
 | C12 | Zero on Glow / Clarity | "±0". | "0" (camera text has no "±"). | A limit of camera text; a picture would match |
 
 ---
@@ -252,7 +253,7 @@ camera, and a new page that departs from them needs the owner's word.
 | **Paint the band yourself.** | The camera draws no band under our pages on the wheel screen; om-emu does. | camera-tested (row-band-1: "the band works") |
 | **Set the font around DrawText** (GcSetFontById 0x610f459d id 1, mode 2 by 0x610f4647, put back by 0x610f50d1). | Otherwise the camera uses whatever font is current: bold, big titles. om-emu always has font 1. | camera-tested (camera-titles-3 → -4) |
 | **Lift the clip's top for text above the page object.** | The camera clips text at the object's box; om-emu does not. | camera-tested (camera-titles-2 → -3) |
-| **Do not centre text in a box that starts left of the page object.** Left-align it from inside the object. | The camera cut the first letter of such titles; om-emu did not. | camera-tested (camera-titles-7, -8 cut; -9 whole) |
+| **Do not centre text in a box that starts left of the page object.** Left-align it from inside the object. | The camera cut the first letter of such titles; om-emu did not. | the cut and the fix camera-tested (camera-titles-7, -8 cut; -9 whole); the cause (the box's start left of the object) is analysis |
 | **Never move a camera layout rect without checking every screen that uses it.** | WB Compensation's title rect is also Channel Swap's and the film list's. | camera-tested (camera-titles-6) |
 | **Test the first view after opening Picture Mode.** | The camera copies a page's objects from their template at each opening. | camera-tested (PR #152 SD tests 4-6) |
 | **Do not rely on a hook that only om-emu reaches.** | Our hook at the guide frame's lookup ran in om-emu, never on the camera. | camera-tested (PR #152 SD test 2) |

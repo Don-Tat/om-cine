@@ -477,7 +477,10 @@ st_join:
                                   /* its hint (a2 / a3: clear rows), in the same design (hbar.s hint_rows) */
  clr d0
  mov d0,(4,sp)
-10:                               /* a row: the swatch column */
+10:                               /* a row: its clear part before the bar (#159: BARX), the swatch column */
+ mov BAR_PADLT,d0
+ mov BAR_PADLW,d1
+ call bar_row,[],0
  mov (4,sp),d1
  cmp HB_SWF0,d1
  bcs 11f

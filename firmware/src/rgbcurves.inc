@@ -1763,7 +1763,7 @@ cv_gbk:
 9:
  ret [d2,d3,a2,a3],24
 
-/* cv_gok: `call cv_gok,[],0`, a3 = a candidate: d1 = 1 if it is the guide picture's object (class, id, x 360 / 310,
+/* cv_gok: `call cv_gok,[],0`, a3 = a candidate: d1 = 1 if it is the guide picture's object (class, id, x 163 / 113,
  * w 180), else 0. Uses d1 only. */
 cv_gok:
  mov (a3),d1
@@ -1776,9 +1776,9 @@ cv_gok:
  cmp 180,d1
  bne 8f
  movhu (8,a3),d1
- cmp 360,d1
+ cmp 163,d1                       /* #159 camera-titles-6: the object at x 163 / 113 (build.py; was 360 / 310) */
  beq 7f
- cmp 310,d1
+ cmp 113,d1
  bne 8f
 7:
  mov 1,d1

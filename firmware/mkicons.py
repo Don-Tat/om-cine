@@ -626,23 +626,29 @@ SWAP_COL = {'R': 122, 'G': 40, 'B': 53}
 
 
 def swap_cell(k):
-    """Channel Swap's left cell (menu-order, 82 x 62, as radius_cell's): a white two-way arrow over three squares, red,
-    green and blue in the order the swap gives the photo's channels, a 2 px dark edge round them; the value's word
-    below (cap 19, baseline 54)"""
-    word, order = SWAPS[k]
+    """Channel Swap's left cell (menu-order, 82 x 62, as radius_cell's). #159 camera-titles-4 (owner: "make all the swap
+    titles be in the same format/size/text as the other things"): laid out as the camera's own cells beside it ("(icon)
+    ±0": a 34 px icon, its value to the right in the camera's digit size, 23 px tall, om-emu): a small white two-way
+    arrow over three squares, red, green and blue in the order the swap gives the photo's channels; the value's word
+    right of it; a 2 px dark edge round them"""
+    word_, order = SWAPS[k]
     w, h = 82, 62
-    px = picture([(word, 19, 54)], w, h, *STYLE.get(10, ()))
+    cov = np.zeros((h, w))
+    small, b = word(word_, 23, 40, 0.86)
+    x0, y0 = 41 + (40 - small.shape[1]) // 2, int(round(43 - b))
+    cov[y0:y0 + small.shape[0], x0:x0 + small.shape[1]] = small[:h - y0, :w - x0]
+    px = quant(cov, STYLE[10][1])
     S = 4
-    im = Image.new('L', (w * S, 14 * S), 0); d = ImageDraw.Draw(im)
-    x0, x1, y = 25 * S, 57 * S, 7 * S
-    d.rectangle((x0 + 5 * S, y - 1 * S, x1 - 5 * S, y + 1 * S), fill=255)
-    d.polygon([(x0, y), (x0 + 7 * S, y - 5 * S), (x0 + 7 * S, y + 5 * S)], fill=255)
-    d.polygon([(x1, y), (x1 - 7 * S, y - 5 * S), (x1 - 7 * S, y + 5 * S)], fill=255)
-    arrow = np.array(im.resize((w, 14), Image.LANCZOS)) > 110
+    im = Image.new('L', (36 * S, 10 * S), 0); d = ImageDraw.Draw(im)
+    xa, xb, y = 2 * S, 34 * S, 5 * S
+    d.rectangle((xa + 5 * S, y - 1 * S, xb - 5 * S, y + 1 * S), fill=255)
+    d.polygon([(xa, y), (xa + 6 * S, y - 4.5 * S), (xa + 6 * S, y + 4.5 * S)], fill=255)
+    d.polygon([(xb, y), (xb - 6 * S, y - 4.5 * S), (xb - 6 * S, y + 4.5 * S)], fill=255)
+    arrow = np.array(im.resize((36, 10), Image.LANCZOS)) > 110
     icon = np.zeros(px.shape, dtype=np.uint8)
-    icon[3:17][arrow] = 10
+    icon[17:27, 2:38][arrow] = 10
     for i, c in enumerate(order):
-        icon[20:31, 23 + 13 * i:23 + 13 * i + 10] = SWAP_COL[c]
+        icon[30:41, 4 + 11 * i:4 + 11 * i + 10] = SWAP_COL[c]
     m = icon > 0
     px[m] = icon[m]
     ring = ndimage.binary_dilation(m, structure=np.ones((3, 3)), iterations=2) & ~m & (px == 0)
