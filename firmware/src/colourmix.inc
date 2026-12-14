@@ -349,15 +349,17 @@ lv_rr:                            /* the entry a new output takes */
  * shared with the RGB page), the sub dial (event 0x9031) its hue (Hi, the right header slot under that dial's symbol,
  * label "Hue" in that colour), the main dial (0x9032) its strength (Sh, the left slot, "Sat"), as the camera's own page
  * pairs them (om-emu); hold OK = COLOR k's mix off. The picture: a ring with the three
- * colours as dots (where each sits now: angle = its start + MX_DEG x hue, radius MXR + 4 x strength), marks where they
- * start, spokes from the centre; the chosen one bigger, ringed white (mx_pre, mx_line, from cv_draw). */
+ * colours as dots (where each sits now: angle = its start + MX_DEG x hue, radius MXR + MXRS x strength), marks where they
+ * start, spokes from the centre; three rings (strength -7, 0, +7) and the splits between the colours out to the last; the chosen one bigger, ringed white (mx_pre, mx_line, from cv_draw).
+ * menu-order: the rings, splits, start marks and centre are a picture in the graph's place, each colour's third in
+ * its tint (rgbpics.mix_wheel); mx_line draws the spokes and dots. */
 .section .ext12,"ax"
  .set MXC, 150                    /* the ring's centre and radius in the 300 x 300 picture */
- .set MXR, 90
- .set MXG, 20                     /* curve-layer colours: grey (as the curves' diagonal), white */
- .set MXW, 14
+ .set MXR, 98                     /* rgbpics.MXR / MX_RS: the wheel as tall as the curve graph (menu-order) */
+ .set MXRS, 5
+ .set MXW, 14                     /* curve-layer white */
 
-/* mx_case: the column's update switch for MX_IT (as cv_case) */
+/* mx_case: the column's update switch for MX_IT (as H&S's case 0x611d04e5, our page marked on) */
 mx_case:
  mov 2,d0
  mov d0,(cv_on)
@@ -366,7 +368,7 @@ mx_case:
  mov d0,(cv_gen)
  jmp HS_CASE
 
-/* lc_mx: the column's left-cell switch for MX_IT (as lc_rg: our "Mix" cell) */
+/* lc_mx: the column's left-cell switch for MX_IT (our "Mix" cell) */
 lc_mx:
  mov (20,sp),a3
  mov 1,d0
@@ -386,7 +388,7 @@ mx_l1:
  .short 3, CVI_MXC
  .long 0x6154b480
 
-/* mx_star: the column's "row changed?" switch for MX_IT (as cv_star): d2 = 1 when COLOR k has no mix */
+/* mx_star: the column's "row changed?" switch for MX_IT (as ck_star's other callers): d2 = 1 when COLOR k has no mix */
 mx_star:
  mov 1,d2
  mov (12,sp),d0
@@ -474,7 +476,7 @@ cv_zx:
  call mx_zk,[d2],8
  ret [d2],8
 1:
- cmp 3,d1                         /* five-point curve: the Blk / Wht page's (b5_zk, curve5.inc) */
+ cmp 3,d1                         /* the Tone page's (b5_zk, curve5.inc) */
  bne 2f
  jmp b5_zk
 2:
@@ -503,10 +505,11 @@ mx_pre:
  add d1,d0
  add d0,d0
  mov d0,a3                        /* its offset in mx_ux / mx_uy */
- movbu (1,a2),d0                  /* strength -> the radius MXR + 4 s */
+ movbu (1,a2),d0                  /* strength -> the radius MXR + MXRS s */
  extb d0
  call mx_c7,[],0
- asl2 d0
+ mov MXRS,d1
+ mul d1,d0
  add MXR,d0
  mov d0,d2
  mov mx_ux,a0
@@ -554,77 +557,11 @@ mx_c7:
  ret [],0
 
 /* mx_line: `call mx_line,[d2,d3,a2,a3],20`, d0 = the row y: the Mix picture's row into CV_WRK + CW_ROW (cleared by
- * cv_draw): the ring, its centre, the three start marks, the spokes, the two other dots, the chosen dot (white ring,
- * then its colour). Uses d0, d1, a0, a1, MDR. */
+ * cv_draw): the spokes (white), the two other dots, the chosen dot (white ring, then its colour). The rings, splits, start
+ * marks and centre are a picture under it (rgbpics.mix_wheel). Uses d0, d1, a0, a1, MDR. */
 mx_line:
  mov d0,(mx_y)
- mov d0,d2                        /* the ring: dy = |y - MXC| */
- add -MXC,d2
- bge 1f
- not d2
- inc d2
-1:
- cmp MXR + 3,d2
- bcc 3f
- mov mx_ro,a0
- add d2,a0
- movbu (a0),d3                    /* outer half width */
- mov mx_ri,a0
- add d2,a0
- movbu (a0),d2                    /* inner (0: none) */
- cmp 0,d3
- beq 3f
- mov MXG,a1
- cmp 0,d2
- bne 2f
- mov MXC,d0
- sub d3,d0
- mov MXC,d1
- add d3,d1
- call mx_fill,[d2,d3],12
- bra 3f
-2:
- mov MXC,d0
- sub d3,d0
- mov MXC,d1
- sub d2,d1
- call mx_fill,[d2,d3],12
- mov MXC,d0
- add d2,d0
- mov MXC,d1
- add d3,d1
- call mx_fill,[d2,d3],12
-3:
- mov (mx_y),d0                    /* the centre: 5 x 5 */
- add -MXC,d0
- add 2,d0
- cmp 5,d0
- bcc 4f
- mov MXC - 2,d0
- mov MXC + 2,d1
- mov MXG,a1
- call mx_fill,[d2,d3],12
-4:
- clr d3                           /* the start marks (mx_tk: x0, y0, x1, y1 each), grey */
-5:
- mov d3,d0
- asl 4,d0
- mov mx_tk,a0
- add d0,a0
- mov (a0),d0
- mov d0,(mx_sg)
- mov (4,a0),d0
- mov d0,(mx_sg + 4)
- mov (8,a0),d0
- mov d0,(mx_sg + 8)
- mov (12,a0),d0
- mov d0,(mx_sg + 12)
- mov MXG,a1
- call mx_seg,[d2,d3,a2,a3],20
- inc d3
- cmp 3,d3
- bcs 5b
- clr d3                           /* the spokes, each colour's dim */
+ clr d3                           /* the spokes, white as the curve line */
 6:
  mov MXC,d0
  mov d0,(mx_sg)
@@ -639,12 +576,7 @@ mx_line:
  add d0,a0
  mov (a0),d1
  mov d1,(mx_sg + 12)
- mov d3,d0
- asl 1,d0
- mov cv_col,a0
- add d0,a0
- movbu (a0),d0
- mov d0,a1
+ mov MXW,a1
  call mx_seg,[d2,d3,a2,a3],20
  inc d3
  cmp 3,d3
@@ -833,8 +765,7 @@ mx_px:
  .long 0, 0, 0
 mx_py:
  .long 0, 0, 0
- .include "mixtab.inc"            /* mx_ux / mx_uy (each colour's direction for hue -7..+7, x 1024), mx_ro / mx_ri
-                                   * (the ring's half widths by |dy|), mx_tk (the start marks): firmware/rgbpics.py */
+ .include "mixtab.inc"            /* mx_ux / mx_uy (each colour's direction for hue -7..+7, x 1024): firmware/rgbpics.py */
  .balign 4
  .include "rgbpics2.inc"          /* the Mix page's pictures ("Sat", "Hue", the "Mix" cell; rgbpics.py, cv_ent) */
  .balign 4

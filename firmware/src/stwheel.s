@@ -15,7 +15,7 @@
  * joins the bar only when something on it changed, into the H / S / L bar's buffer not on screen (hb_b0 / hb_b1),
  * points GDESC at it and writes its 13 colours into palette 62's entries 108..120 (the bar's slots; each one's new
  * picture makes the other's key stale: hb_key, st_key). hb_gsel gives GDESC back to the camera on any page change. */
-.section .ext15,"ax"
+.section .ext11,"ax"                /* (feature/menu-order: from .ext15, for room there) */
                                   /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx, st_ctab (in .ext13 since v0.41-a5); the
                                    * swatch column and the slider marks are the H / S / L bar's, hb_swr / hb_mk) */
 .set ST_F, 48                     /* st_rd's frame */
@@ -43,6 +43,10 @@ st_bv:
  movbu (st_bal),d3
  cmp 0,d3
  beq 9f
+ movhu (hb_item),d3               /* menu-order: the row pages' rear dial value (rowpages.s) */
+ MO_ROW d3, 3f
+ jmp mo_bv
+3:
  movbu (63,a2),d0
  extb d0
  cmp -5,d0
@@ -88,8 +92,10 @@ st_l:
  add 4,sp
  cmp 0,d2                         /* (before movm, which leaves the flags as they are) */
  movm (sp),[d2,d3,a2]
- bne 1f
+ bne 2f
  jmp ed_l
+2:
+ jmp mo_fl                        /* menu-order: the Balance footing: Radius / Size on our rows (rowpages.s) */
 st_r:
  movm [d2,d3,a2],(sp)
  add -4,sp                        /* the call's return slot: it would overwrite the saved d2 */
@@ -97,11 +103,10 @@ st_r:
  add 4,sp
  cmp 0,d2                         /* (before movm, which leaves the flags as they are) */
  movm (sp),[d2,d3,a2]
- bne 1f
+ bne 2f
  jmp ed_r
-1:
- mov 1,d0
- rets
+2:
+ jmp mo_fr
 
 /* st_lb: `call st_lb,[],0` -> d2 = 1 on the row's Balance step (st_bal, films in, the editor on page 6), else 0. Uses
  * d2, d3, a2 (st_l / st_r give them back: movm). */
@@ -193,6 +198,10 @@ st_rd:
  mov d1,(8,sp)
  mov a0,(12,sp)
  mov a1,(16,sp)
+ movhu (hb_item),d0               /* menu-order: the row pages (rowpages.s) */
+ MO_ROW d0, 2f
+ jmp pg_rd
+2:
  mov (hb_b0),d0
  cmp 0,d0
  beq 9f
@@ -354,6 +363,7 @@ st_rd:
  mov d0,(st_key)
  mov -1,d0                        /* the H / S / L bar's picture and colours are gone */
  mov d0,(hb_key)
+ mov d0,(pg_key)                  /* (and the Halation / Film Grain page's, rowpages.s) */
  call st_spal,[d2,d3,a2,a3],20
 9:
  mov (4,sp),d0
@@ -426,7 +436,7 @@ st_spal:
  * st_gid (4 u16), (12..23) the 3 fields' text tables, (24..35) their slider tables, (40) the buffer, (44) the field. */
 st_join:
  mov a1,(40,sp)
- mov HB_HDR,d0                    /* 400 x 114 (HB_PAD + 64), type 11 */
+ mov HB_HDR,d0                    /* HB_W x HB_PH (HB_PAD, 64, HB_BOT clear), type 11 */
  mov d0,(a1)
  mov st_gid,d0                    /* the colour rows (the colour itself is in palette entries 108..120) */
  mov d0,(8,sp)
@@ -532,11 +542,25 @@ st_join:
  mov d0,(44,sp)
  cmp 3,d0
  bne 20b
+ mov BAR_PADT,d0                  /* the row's clear part to the picture's width (HB_W) */
+ mov BAR_PADW,d1
+ call bar_row,[],0
  mov (4,sp),d0
  inc d0
  mov d0,(4,sp)
  cmp HB_H,d0
  bne 10b
+ clr d0                           /* menu-order: HB_BOT clear rows under the bar (mkhbar.bottom_tokens) */
+ mov d0,(4,sp)
+13:
+ mov BAR_CLRT,d0
+ mov HB_W,d1
+ call bar_row,[],0
+ mov (4,sp),d0
+ inc d0
+ mov d0,(4,sp)
+ cmp HB_BOT,d0
+ bne 13b
 50:                               /* zero tokens to the end of the word */
  cmp 0,a2
  beq 60f

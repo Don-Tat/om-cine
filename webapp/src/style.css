@@ -448,18 +448,14 @@ dialog.modal:has(.replace-grid) { width: min(780px, calc(100vw - 32px)); }
 .wb-read { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
 /* v0.28 Blacks / Whites grid (as the camera's: black boxes and edges for Blacks, white for Whites, on a grey square) */
 .wb-edge.bk { stroke: #000; } .wb-edge.wh { stroke: #f4f2ec; }
-/* RGB curves (the camera's RGB row) */
+/* the Tone Curve's page chips and R / G / B curves */
 .rgb-ch { margin: 2px auto 6px; align-self: center; }
 .rgb-ch button { min-width: 44px; font-weight: 600; }
 .rgb-ch .rc-r { color: #e5484d; } .rgb-ch .rc-g { color: #30a46c; } .rgb-ch .rc-b { color: #3e8ef7; }
 .rgb-ch button.on { color: var(--accent-ink); }
 .rgb-ch button.on.rc-r { background: #e5484d; } .rgb-ch button.on.rc-g { background: #30a46c; } .rgb-ch button.on.rc-b { background: #3e8ef7; }
-.rgb-curve .rc-curve { fill: none; stroke-width: 1.2; opacity: .45; stroke-linejoin: round; }
-.rgb-curve .rc-curve.sel { stroke-width: 2.2; opacity: 1; }
-.rgb-curve .rc-r { stroke: #ff6b6b; } .rgb-curve .rc-g { stroke: #4cd18a; } .rgb-curve .rc-b { stroke: #5aa2ff; }
-.rgb-curve .tc-knob .pip { stroke-width: 1.8; }
-.rgb-curve .rc-k-r .pip { stroke: #ff6b6b; } .rgb-curve .rc-k-g .pip { stroke: #4cd18a; } .rgb-curve .rc-k-b .pip { stroke: #5aa2ff; }
-.rgb-curve .tc-knob.on.rc-k-r .pip { fill: #ff6b6b; } .rgb-curve .tc-knob.on.rc-k-g .pip { fill: #4cd18a; } .rgb-curve .tc-knob.on.rc-k-b .pip { fill: #5aa2ff; }
+.rgb-curve .rc-curve { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linejoin: round; }   /* white, as the camera's (menu-order) */
+.rgb-curve .tc-knob .pip { fill: #fff; stroke: #000; stroke-width: 1.5; }
 /* v0.28 the film's WB mode */
 .wb-mode { display: grid; gap: 2px; margin-bottom: 6px; }
 .wb-mode .crow { grid-template-columns: 150px minmax(0, 1fr) 64px; }
@@ -494,6 +490,9 @@ dialog.modal:has(.replace-grid) { width: min(780px, calc(100vw - 32px)); }
 
 /* Colour mix ring (the camera's Mix page; colours set in main.ts mixPanel, as the camera draws them) */
 .mix-ring .mx-dot { cursor: pointer; }
+.mix-ring .tc-grid { stroke: var(--cs-line); }
+.mix-ring .mx-spoke { stroke: var(--cs-ink); stroke-width: 2; }
+.mix-ring .mx-centre { fill: var(--cs-line); }
 
 /* The camera's Picture Mode row pictures (colour menu, test 7) */
 .pm-ic { vertical-align: -4px; margin-right: 6px; flex: none; color: var(--ink); }

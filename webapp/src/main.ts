@@ -62,6 +62,7 @@ const S = {
   satAll: false,        // Saturation for all colours at once ("Sat. All")
   sector: 0,            // the wheel's selected colour (the camera's front dial)
   rgb: 'r' as Channel,  // the RGB curves' colour (the camera's INFO on the RGB row)
+  toneRgb: false,       // the Tone Curve shows R / G / B (S.rgb), not the five-point curve
   image: 'frames',
   cut: 50,
   aspect: (() => { try { const a = localStorage.getItem('caduceus.om3.aspect'); if (a && ASPECTS.some((x) => x.id === a)) return a; } catch { /* storage blocked */ } return '4:3'; })(),
@@ -360,8 +361,9 @@ function sectionName(g: Element): string {
   if (lbl) return [...lbl.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim();
   const rows = [...g.querySelectorAll('.cname')].map((c) => c.textContent ?? '');
   if (rows.some((r) => r.startsWith('Channel Swap'))) return 'Channel Swap';
-  if (rows.some((r) => r.startsWith('Contrast'))) return 'Contrast & Sharpness';
-  if (rows.some((r) => r.startsWith('Noise Filter'))) return 'Noise, Shading & Glow';
+  if (rows.some((r) => r.startsWith('Contrast'))) return 'Contrast';
+  if (rows.some((r) => r.startsWith('Sharpness'))) return 'Detail & Lens';
+  if (rows.some((r) => r.startsWith('Shading'))) return 'Shading, Glow & Halation';
   if (rows.some((r) => r.startsWith('Film Grain'))) return 'Grain & Border';
   return 'More settings';
 }
@@ -759,7 +761,7 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
     svg, ctl, bar, tbNote);
 }
 
-/** Highlight & Shadow: the five-point tone curve, as the camera from v0.41 (camera-tested as p4, 2026-11-23): Blacks,
+/** The Tone Curve's first page (the camera's Highlight & Shadow): the five-point tone curve, as the camera from v0.41 (camera-tested as p4, 2026-11-23): Blacks,
  *  Shadows, Midtones, Highlights and Whites, one curve through all five. Drag a point on the curve up or down, or use
  *  the sliders. (Up to v0.40.3 Blacks / Whites had their own grid row on the camera; the values are the same.) */
 const TONE_KEYS: [keyof Tone, number, string, string][] = [
@@ -815,23 +817,15 @@ function tonePanel(l: Look, changed: () => void): HTMLElement {
   const top = h('div', { class: 'tc-top' }), warn = h('div', {});
   const rows = TONE_KEYS.map(([k, , , name]) => row(k, name));
   draw();
-  const any = () => TONE_KEYS.some(([k]) => l.tone[k]);
-  const hp = helpParts('Highlight & Shadow', [
-    'The camera\'s tone curve for this film, five points: Blacks and Whites (the curve\'s two ends) and Shadows, Midtones and Highlights between them. + brightens that part of the picture, − darkens it; Shadows − and Highlights + together give more contrast, the other way round a softer, flatter look. Blacks + lifts the darkest tones (faded blacks), Whites − tones the lightest down.',
-    'How to use: drag a point on the curve up or down, or use the sliders; double-click a point to zero it. The curve shows the camera\'s normal (across) against this look (up).',
-    fwLine('Firmware v0.28', 'Blacks and Whites −7 to +7 (±5 on older firmware).'),
-    'On the camera (v0.41): Picture Mode › Highlight & Shadow; INFO steps Sh / Hi, Mid, Blk / Wht, and the top line shows all five. Up to v0.40.3 Blacks / Whites had their own grid row.']);
-  return h('div', { class: 'group cam' },
-    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, 'Highlight & Shadow', hp.q),
-      any() ? h('button', { class: 'link', onclick: () => { for (const [k] of TONE_KEYS) l.tone[k] = 0; renderEditor(); changed(); } }, 'Reset') : null),
-    hp.box,
-    h('div', { class: 'cam-screen-wrap' }, top, svg), ...rows, warn);
+  return h('div', {}, h('div', { class: 'cam-screen-wrap' }, top, svg), ...rows, warn);
 }
+const toneChanged = (l: Look) => TONE_KEYS.some(([k]) => l.tone[k]);
 
-/** RGB curves (the camera's RGB row under Highlight & Shadow; feature/rgb-curves, camera-tested 2026-11-15): a curve
- *  each for red, green and blue with 5 points at 0 / 25 / 50 / 75 / 100 %, −7..+7 each (1.2 % of full scale a step).
- *  On the camera INFO picks the colour, the front dial the point, the rear dial up / down. Here: R / G / B, then drag
- *  a point up or down (or ↑ ↓; double-click = 0) or use its slider. Preview only: not in LOOKS.BIN yet. */
+/** The Tone Curve's R / G / B pages (feature/rgb-curves, camera-tested 2026-11-15; one row with Highlight & Shadow
+ *  since menu-order): a curve each for red, green and blue with 5 points at 0 / 25 / 50 / 75 / 100 %, −7..+7 each.
+ *  On the camera INFO steps the pages, the front dial the point, the rear dial up / down. Drawn as Lightroom's: the
+ *  area above the diagonal toward the colour, below toward its complement, the chosen curve alone, in white. */
+const RGB_TINT: Record<Channel, [string, string]> = { r: ['#ff3030', '#30ffff'], g: ['#30ff30', '#ff30ff'], b: ['#3c78ff', '#ffff30'] };
 const RGB_NAME: Record<Channel, string> = { r: 'Red', g: 'Green', b: 'Blue' };
 const RGB_PT: [string, string][] = [['Black', '0 %'], ['Shadows', '25 %'], ['Mid', '50 %'], ['Highlights', '75 %'], ['White', '100 %']];
 function rgbPanel(l: Look, changed: () => void): HTMLElement {
@@ -848,13 +842,17 @@ function rgbPanel(l: Look, changed: () => void): HTMLElement {
   };
   const svg = svgEl('svg', { viewBox: `0 0 ${S0} ${S0}`, width: S0, height: S0, class: 'tone-curve rgb-curve cam-screen', role: 'img', 'aria-label': 'RGB curves: stock input to look output, per colour' });
   svg.append(svgEl('rect', { x: P, y: P, width: W, height: W, class: 'tc-frame' }));
+  // the tint: one solid colour each side of the diagonal, as the camera's graph (its tints 0x50 / 255 of the way)
+  const halves = [`M${X(0)},${Y(0)}L${X(0)},${Y(1)}L${X(1)},${Y(1)}Z`, `M${X(0)},${Y(0)}L${X(1)},${Y(0)}L${X(1)},${Y(1)}Z`]
+    .map((d) => svgEl('path', { d, 'fill-opacity': 0.31 }));
+  svg.append(...halves);
   for (const q of [0.25, 0.5, 0.75]) {          // the camera page's quarter lines (the points sit on them)
     svg.append(svgEl('line', { x1: X(q), y1: Y(0), x2: X(q), y2: Y(1), class: 'tc-grid' }));
     svg.append(svgEl('line', { x1: X(0), y1: Y(q), x2: X(1), y2: Y(q), class: 'tc-grid' }));
   }
   svg.append(svgEl('line', { x1: X(0), y1: Y(0), x2: X(1), y2: Y(1), class: 'tc-ident' }));
-  const paths = Object.fromEntries(CHANNELS.map((c) => [c, svgEl('path', { class: `rc-curve rc-${c}`, d: '' })])) as Record<Channel, SVGPathElement>;
-  CHANNELS.forEach((c) => svg.append(paths[c]));
+  const path = svgEl('path', { class: 'rc-curve', d: '' });
+  svg.append(path);
   const STEP = 9;   // px of drag per step
   const knobs = RGB_PT.map(([name, at], i) => {
     const g = svgEl('g', { class: 'tc-knob', tabindex: 0, role: 'slider', 'aria-valuemin': -CURVE_MAX, 'aria-valuemax': CURVE_MAX });
@@ -880,7 +878,6 @@ function rgbPanel(l: Look, changed: () => void): HTMLElement {
     return g;
   });
   const top = h('div', { class: 'tc-top' });
-  const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Curve colour' });
   const rowsBox = h('div', {});
   // what the photo gets: t -> t + D(t), clamped, kept rising (as the camera's st_run)
   const out = (c: Channel) => {
@@ -890,23 +887,15 @@ function rgbPanel(l: Look, changed: () => void): HTMLElement {
   };
   const syncs: (() => void)[] = [];
   function draw() {
-    for (const c of CHANNELS) {
-      const o = out(c);
-      paths[c].setAttribute('d', o.map((v, i) => `${i ? 'L' : 'M'}${X(i / 128).toFixed(1)},${Y(v).toFixed(1)}`).join(''));
-      paths[c].classList.toggle('sel', c === ch());
-    }
-    svg.append(paths[ch()], ...knobs);         // the chosen colour on top, its points over it
+    path.setAttribute('d', out(ch()).map((v, i) => `${i ? 'L' : 'M'}${X(i / 128).toFixed(1)},${Y(v).toFixed(1)}`).join(''));
+    halves.forEach((p, side) => p.setAttribute('fill', RGB_TINT[ch()][side]));
     RGB_PT.forEach((_, i) => {
       const v = get(ch(), i), t = i * 1024 - (i === 4 ? 1 : 0);
       knobs[i].setAttribute('transform', `translate(${X(i / 4).toFixed(1)},${Y(Math.max(0, Math.min(4095, t + v * CURVE_STEP)) / 4095).toFixed(1)})`);
-      knobs[i].setAttribute('class', `tc-knob rc-k-${ch()}${v ? ' on' : ''}`);
+      knobs[i].setAttribute('class', `tc-knob${v ? ' on' : ''}`);
       knobs[i].setAttribute('aria-valuenow', String(v));
     });
     top.replaceChildren(h('span', { class: `on rgb-letter rc-${ch()}`, title: RGB_NAME[ch()] }, ch().toUpperCase()), ...RGB_PT.map((_, i) => h('span', { class: get(ch(), i) ? 'on' : '' }, get(ch(), i) ? signed(get(ch(), i)) : '±0')));
-    chips.replaceChildren(...CHANNELS.map((c) => h('button', {
-      role: 'radio', 'aria-checked': String(c === ch()), class: `rc-chip rc-${c}${c === ch() ? ' on' : ''}`, title: `${RGB_NAME[c]} curve${l.rgb && l.rgb[c].some((x) => x) ? ' (changed)' : ''}`,
-      onclick: () => { S.rgb = c; buildRows(); draw(); },
-    }, c.toUpperCase(), l.rgb && l.rgb[c].some((x) => x) ? '*' : '')));
     syncs.forEach((f) => f());
   }
   function buildRows() {
@@ -918,17 +907,30 @@ function rgbPanel(l: Look, changed: () => void): HTMLElement {
     }));
   }
   buildRows(); draw();
-  const hp = helpParts('RGB curves', [
-    'A curve each for red, green and blue, with 5 points from black (0 %) to white (100 %), −7 to +7 each. Raise a colour\'s points to add that colour where those points are (in the shadows, mids or highlights); lower them to take it away. For example, blue up at the shadows and down at the highlights gives cool shadows and warm lights.',
-    'How to use: pick R, G or B, then drag a point up or down on the curve, or use its slider or ↑ ↓; double-click a point to zero it. Reset clears all three curves.',
-    fwLine('Firmware v0.30', 'saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card); the camera takes them at the next half-press, for each film that is still as you saved it.'),
-    'On the camera: Picture Mode › RGB: INFO picks R / G / B, the front dial the point (1–5), the rear dial its level.']);
+  return h('div', {}, h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
+}
+
+/** Tone Curve (menu-order, 2026-12-12): the camera's Highlight & Shadow row, whose INFO steps Tone (the five points),
+ *  Red, Green and Blue. Here: Tone (the five points) or R / G / B, a '*' on each one that is changed. */
+function toneCurvePanel(l: Look, changed: () => void): HTMLElement {
+  const pages: [string, string, boolean][] = [['tone', 'Tone', toneChanged(l)], ...CHANNELS.map((c): [string, string, boolean] => [c, c.toUpperCase(), !!l.rgb?.[c].some((x) => x)])];
+  const at = S.toneRgb ? S.rgb : 'tone';
+  const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Tone Curve page' }, ...pages.map(([k, name, ch]) => h('button', {
+    role: 'radio', 'aria-checked': String(k === at), class: `rc-chip rc-${k}${k === at ? ' on' : ''}`, title: `${k === 'tone' ? 'Five-point tone curve' : `${RGB_NAME[k as Channel]} curve`}${ch ? ' (changed)' : ''}`,
+    onclick: () => { S.toneRgb = k !== 'tone'; if (S.toneRgb) S.rgb = k as Channel; renderEditor(); },
+  }, name, ch ? '*' : '')));
+  const hp = helpParts('Tone Curve', [
+    'Tone: the camera\'s tone curve for this film, five points: Blacks and Whites (the curve\'s two ends) and Shadows, Midtones and Highlights between them. + brightens that part of the picture, − darkens it; Shadows − and Highlights + together give more contrast, the other way round a softer, flatter look. Blacks + lifts the darkest tones (faded blacks), Whites − tones the lightest down.',
+    'R, G, B: a curve each for red, green and blue, 5 points from black (0 %) to white (100 %), −7 to +7 each. Raise a colour\'s points to add that colour where those points are; lower them to take it away (above the diagonal the picture moves toward the colour, below it toward its opposite). For example, blue up at the shadows and down at the highlights gives cool shadows and warm lights.',
+    'How to use: pick Tone, R, G or B, then drag a point up or down on the curve, or use its slider or ↑ ↓; double-click a point to zero it. Reset clears the whole Tone Curve.',
+    fwLine('Firmware v0.28', 'Blacks and Whites −7 to +7 (±5 on older firmware).'),
+    fwLine('Firmware v0.30', 'R, G, B saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card).'),
+    'On the camera: Picture Mode › Tone Curve (the Highlight & Shadow row): INFO steps Tone, Red, Green and Blue; on each the front dial picks the point (1–5), the rear dial its level. Up to v0.41 the colours had their own RGB row, and INFO stepped the five points through Sh / Hi, Mid and Blk / Wht pages.']);
   return h('div', { class: 'group cam' },
-    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('rgb'), 'RGB curves', hp.q),
-      hasCurves(l) ? h('button', { class: 'link', onclick: () => { delete l.rgb; renderEditor(); changed(); } }, 'Reset') : null),
-    hp.box,
-    chips,
-    h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
+    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, 'Tone Curve', hp.q),
+      toneChanged(l) || hasCurves(l) ? h('button', { class: 'link', onclick: () => { for (const [k] of TONE_KEYS) l.tone[k] = 0; delete l.rgb; renderEditor(); changed(); } }, 'Reset') : null),
+    hp.box, chips,
+    S.toneRgb ? rgbPanel(l, changed) : tonePanel(l, changed));
 }
 
 /** Colour mix (the camera's Mix row; feature/rgb-curves, camera-tested test 6, 2026-11-15): for red, green and blue a
@@ -946,22 +948,32 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     if (!hasMix(l)) delete l.mix;
     return true;
   };
-  // the camera's page (firmware mx_pre / mx_line, rgbpics.py MX_ANG): a 300 x 300 box with its centre cross, a ring r 90,
+  // the camera's page (firmware mx_pre / mx_line, rgbpics.py MX_ANG, mix_wheel): no box, each third tinted toward its colour, three grey lines from the centre to the
+  // outer ring splitting it in thirds between the colours (-30, 90, 210 deg), rings r 63, 98, 133 (Sat -7, 0, +7),
   // red at the top, green lower right, blue lower left (screen y down: -90, 30, 150 deg); each colour's dot at its start
-  // + 5 deg per Hue step (+ = clockwise, toward the next colour) and radius 90 + 4 per Sat step; start marks,
-  // spokes from the centre; the chosen dot r 13 in its bright colour on a white r 16, the others r 8, dim.
-  const S0 = 300, C = 150, R = 90, START = [-90, 30, 150];
+  // + 5 deg per Hue step (+ = clockwise, toward the next colour) and radius 98 + 5 per Sat step; start marks,
+  // white spokes from the centre; the chosen dot r 13 in its bright colour on a white r 16, the others r 8, dim.
+  // Lines in the curve graph's style: rings, splits and marks thin as its grid, spokes the curve's ink.
+  const S0 = 300, C = 150, R = 98, RS = 5, START = [-90, 30, 150];
   const BRIGHT: Record<Channel, string> = { r: '#ff6a2a', g: '#22e83a', b: '#4d7dff' }, DIM: Record<Channel, string> = { r: '#b3470f', g: '#1f8f2a', b: '#2e4f9f' };
   const svg = svgEl('svg', { viewBox: `0 0 ${S0} ${S0}`, width: 200, height: 200, class: 'mix-ring cam-screen', role: 'img', 'aria-label': 'Colour mix, as on the camera: each colour as a dot, turned by its hue, out or in by its saturation' });
-  svg.append(svgEl('rect', { x: 0.5, y: 0.5, width: S0 - 1, height: S0 - 1, fill: '#1e1e1e', stroke: '#8a8a8a', 'stroke-width': 1.5 }),
-    svgEl('line', { x1: C, y1: 0, x2: C, y2: S0, stroke: '#6a6a6a', 'stroke-width': 1 }),
-    svgEl('line', { x1: 0, y1: C, x2: S0, y2: C, stroke: '#6a6a6a', 'stroke-width': 1 }),
-    svgEl('circle', { cx: C, cy: C, r: R, fill: 'none', stroke: '#8a8a8a', 'stroke-width': 3 }));
   const at = (deg: number, r: number) => [C + r * Math.cos((deg * Math.PI) / 180), C + r * Math.sin((deg * Math.PI) / 180)];
-  START.forEach((a) => { const [x1, y1] = at(a, R - 9), [x2, y2] = at(a, R + 9); svg.append(svgEl('line', { x1, y1, x2, y2, stroke: '#8a8a8a', 'stroke-width': 2 })); });
-  const spokes = CHANNELS.map((c) => svgEl('line', { x1: C, y1: C, stroke: BRIGHT[c], 'stroke-width': 1.5, 'stroke-opacity': 0.8 }));
+  const RINGS = [R - 7 * RS, R, R + 7 * RS];   // Sat -7, 0, +7 (firmware MX_RINGS); the splits end at the outer one
+  // each colour's third (its start +- 60 deg) out to the outer ring in its tint (firmware rgbpics.wheel_argb)
+  const THIRD: Record<Channel, string> = { r: '#6b2a2a', g: '#2a6b2a', b: '#2e416b' }, R3 = RINGS[2] + 1.5;
+  START.forEach((a, i) => {
+    const [x1, y1] = at(a - 60, R3), [x2, y2] = at(a + 60, R3);
+    svg.append(svgEl('path', { d: `M${C},${C}L${x1.toFixed(1)},${y1.toFixed(1)}A${R3},${R3} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)}Z`, fill: THIRD[CHANNELS[i]], 'fill-opacity': 0.33 }));
+  });
+  START.forEach((a) => {
+    const [x2, y2] = at(a + 60, RINGS[2]);
+    svg.append(svgEl('line', { x1: C, y1: C, x2, y2, class: 'tc-grid' }));
+  });
+  RINGS.forEach((r) => svg.append(svgEl('circle', { cx: C, cy: C, r, fill: 'none', class: 'tc-grid' })));
+  START.forEach((a) => { const [x1, y1] = at(a, R - 9), [x2, y2] = at(a, R + 9); svg.append(svgEl('line', { x1, y1, x2, y2, class: 'tc-grid' })); });
+  const spokes = CHANNELS.map(() => svgEl('line', { x1: C, y1: C, class: 'mx-spoke' }));
   spokes.forEach((sp) => svg.append(sp));
-  svg.append(svgEl('circle', { cx: C, cy: C, r: 2.5, fill: '#8a8a8a' }));
+  svg.append(svgEl('circle', { cx: C, cy: C, r: 1.5, class: 'mx-centre' }));
   const dots = CHANNELS.map((c) => {
     const g = svgEl('g', { class: 'mx-dot' });
     const ring = svgEl('circle', { r: 16, fill: '#fff' }), pip = svgEl('circle', { r: 8, fill: DIM[c] });
@@ -975,9 +987,8 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
   const syncs: (() => void)[] = [];
   function draw() {
     CHANNELS.forEach((c, i) => {
-      const [x, y] = at(START[i] + 5 * get(c, 0), R + 4 * get(c, 1)), sel = c === ch();
+      const [x, y] = at(START[i] + 5 * get(c, 0), R + RS * get(c, 1)), sel = c === ch();
       spokes[i].setAttribute('x2', x.toFixed(1)); spokes[i].setAttribute('y2', y.toFixed(1));
-      spokes[i].setAttribute('stroke', sel ? BRIGHT[c] : DIM[c]);
       dots[i].g.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
       dots[i].ring.setAttribute('visibility', sel ? 'visible' : 'hidden');
       dots[i].pip.setAttribute('r', sel ? '13' : '8'); dots[i].pip.setAttribute('fill', sel ? BRIGHT[c] : DIM[c]);
@@ -2542,25 +2553,23 @@ function renderOm3Editor(l: Look) {
         }),
       }, l.notes),
       h('span', { id: 'notes-help', class: notesBytes() > NOTE_MAX ? 'help err' : 'help' }, `${notesBytes()} / ${NOTE_MAX} bytes · kept in the looks file (not on the card)`)),
-    mixPanel(l, changed),
-    swapRow(l, changed),
-    rgbPanel(l, changed),
+    wbPanel(l, changed),
+    toneCurvePanel(l, changed),
     hslPanel(l, changed, 'colour'),
     hslPanel(l, changed, 'split'),
-    wbPanel(l, changed),
-    tonePanel(l, changed),
+    mixPanel(l, changed),
+    swapRow(l, changed),
     h('div', { class: 'group cam rows' },
       crow('Contrast', OM3.contrast, () => l.advice.contrast ?? 0, (x) => { l.advice.contrast = x; }, [
         'The camera\'s Contrast for this film, −2 to +2. + makes the picture punchier: on the OM-3 mostly brighter highlights, with slightly deeper shadows; − makes it flatter and softer.',
-        'How to use: drag the slider or use − / +; double-click to zero. For finer control of the tones, use Highlight & Shadow (its five-point curve).']),
+        'How to use: drag the slider or use − / +; double-click to zero. For finer control of the tones, use the Tone Curve.']),
       (() => {
         const { inp, out } = slider(SHARP.lo, SHARP.hi, l.advice.sharpness ?? 0, (x) => { l.advice.sharpness = x; changed(); }, sharpLabel, 'Sharpness');
         return withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Sharpness'), steps(inp), out), 'Sharpness', [
           'The camera\'s sharpening for photos with this film: 0 is its normal, +1 and +2 crisper, −1 to −4 softer, −5 Off (no sharpening, the most film-like).',
           'How to use: drag the slider or use − / +; double-click for 0. The preview shows the change at this size; up close the camera\'s effect is finer.',
           fwLine('Firmware v0.22', 'needed below −2.')]);
-      })()),
-    h('div', { class: 'group cam rows' },
+      })(),
       cseg('Noise Filter', [['off', 'Menu'], ['film', 'Off'], ['fine', 'Low'], ['standard', 'Std'], ['high', 'High']], l.grain,
         (x) => { l.grain = x as Look['grain']; renderEditor(); changed(); }, [
           'The camera\'s noise reduction for photos with this film. Menu keeps whatever the camera\'s menu is set to; Off, Low, Std (Standard) and High override it for this film. Lower settings keep more fine detail and a little noise (more film-like); High smooths more, which helps at high ISO.',
@@ -2571,7 +2580,8 @@ function renderOm3Editor(l: Look) {
       }, [
         'Off leaves the lens\'s own darker corners, as many film cameras did; On lets the camera brighten them as it normally does.',
         'How to use: pick Off or On. The preview shows Off as a typical prime at f/4 (corners about 15 % darker); wide-open apertures and wide lenses darken the corners more.',
-        fwLine('Firmware v0.21', 'needed for the choice; before it every film keeps the camera\'s correction.')]),
+        fwLine('Firmware v0.21', 'needed for the choice; before it every film keeps the camera\'s correction.')])),
+    h('div', { class: 'group cam rows' },
       crow('Shading Effect', OM3.shading, () => l.vignette, (x) => { l.vignette = x; }, [
         'The camera\'s own Shading, −5 to +5: − darkens the edges and corners toward black, + lightens them toward white; the middle of the picture is left alone.',
         'Every level is strong: even 1 takes the corners most of the way, and each step adds a little more (measured on an OM-3).',
@@ -2597,21 +2607,21 @@ function renderOm3Editor(l: Look) {
           else { note.className = 'help'; note.replaceChildren(h('b', {}, 'Not on this photo: '), 'it has no bright lights for the glow to form around.'); }
         };
         afterPreview = show;
-        const { inp, out } = slider(0, OM3.halation, l.halation ?? 0, (x) => { const was = !!l.halation; if (x) l.halation = x; else delete l.halation; changed(); if (was !== !!x) renderEditor(); }, (x) => (x ? `+${x}` : '0'), 'Halation Effect');
+        const { inp, out } = slider(0, OM3.halation, l.halation ?? 0, (x) => { if (x) l.halation = x; else delete l.halation; changed(); }, (x) => (x ? `+${x}` : '0'), 'Halation strength');
         show();
-        // v0.40.3: Halation Radius (by fernandezk26), a row under Halation Effect; like Grain Size, no card file has a place
-        // for it, so it is set on the camera (photos carry it in their code)
-        const rz = l.halation_radius ?? 0;
-        const rzRow = l.halation ? cseg('Halation Radius', [['0', 'Bloom'], ['1', 'Tight'], ['2', 'Medium'], ['3', 'Wide']], String(rz), (x) => {
-          if (x === '0') delete l.halation_radius; else l.halation_radius = Number(x);
+        // v0.40.3: Halation Radius (by fernandezk26); menu-order: one page with the strength on the camera, Bloom (0, the
+        // v0.40 halo) retired: it runs as Medium
+        const rz = l.halation_radius || 2;
+        const rzRow = cseg('Radius', [['1', 'Tight'], ['2', 'Medium'], ['3', 'Wide']], String(rz), (x) => {
+          l.halation_radius = Number(x);
           renderEditor(); changed();
         }, [
-          'How far the glow reaches around a light: Bloom (the soft halo of v0.40, the default), Tight (close to the light), Medium or Wide (furthest). The glow\'s strength is Halation Effect\'s.',
-          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the radius, so films start at Bloom: set Tight, Medium or Wide on the camera\'s Halation Radius row after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
-          fwLine('Firmware v0.40.3', 'needed (Picture Mode › Halation Radius, under Halation Effect).')],
-          rz && !om3Fw41() ? h('p', { class: 'help' }, h('b', {}, 'Set on the camera: '), `the looks file has no place for the radius, so this look starts at Bloom on the camera: set Halation Radius ${['', 'Tight', 'Medium', 'Wide'][rz]} there after loading the looks.`) : null) : null;
-        return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('halo'), 'Halation Effect'), steps(inp), out), 'Halation Effect', [
-          'A red-orange glow around bright lights in darker scenes, as on cinema film, 1 to 5. Like the camera, it fades out in bright daylight photos; pick a night photo with lights (Night street, Blue hour) to see it. Works with or without Glow. How far the glow reaches: Halation Radius, under it.',
+          'How far the glow reaches around a light: Tight (close to the light), Medium or Wide (furthest). Up to v0.41 there was a fourth, Bloom (the soft halo of v0.40); a film set to Bloom now uses Medium.',
+          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the radius: set it on the camera after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
+          fwLine('Firmware v0.40.3', 'needed.')],
+          rz !== 2 && !om3Fw41() ? h('p', { class: 'help' }, h('b', {}, 'Set on the camera: '), `the looks file has no place for the radius: set Radius ${['', 'Tight', 'Medium', 'Wide'][rz]} on the camera after loading the looks.`) : null);
+        return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('halo'), 'Halation'), steps(inp), out), 'Halation', [
+          'A red-orange glow around bright lights in darker scenes, as on cinema film, 1 to 5. Like the camera, it fades out in bright daylight photos; pick a night photo with lights (Night street, Blue hour) to see it. Works with or without Glow. How far the glow reaches: Radius, under it. On the camera both are on the one Halation page: the rear dial the strength, the front dial the radius.',
           'How to use: drag the slider or use − / +; double-click to zero.',
           fwLine('Firmware v0.28', 'needed; saving a photo with Halation takes a little longer.')], note), rzRow];
       })()),
@@ -2622,23 +2632,23 @@ function renderOm3Editor(l: Look) {
           const st = grainStrength(l), sz = l.grain_size ?? 2;
           note.hidden = !st || ((st === 2 || st === 3 || st === 5) && sz === 2) || om3Fw41();   // card grain: CURVES.BIN v2 carries both
           const saved = [0, 2, 2, 3, 5, 5][st];
-          note.replaceChildren(h('b', {}, 'Set on the camera: '), `the looks file keeps grain as 2, 3 or 5 at Medium (Low / Med / High on older firmware), so this look saves as ${saved} Medium. Set ${st !== saved ? `Film Grain ${st}` : ''}${st !== saved && sz !== 2 ? ' and ' : ''}${sz !== 2 ? `Grain Size ${sz === 1 ? 'Fine' : 'Coarse'}` : ''} on the camera after loading the looks.`);
+          note.replaceChildren(h('b', {}, 'Set on the camera: '), `the looks file keeps grain as 2, 3 or 5 at Medium (Low / Med / High on older firmware), so this look saves as ${saved} Medium. Set ${st !== saved ? `Film Grain ${st}` : ''}${st !== saved && sz !== 2 ? ' and ' : ''}${sz !== 2 ? `Size ${sz === 1 ? 'Fine' : 'Coarse'}` : ''} on the camera after loading the looks.`);
         };
-        const { inp, out } = slider(0, 5, grainStrength(l), (x) => { setGrainStrength(l, x); show(); changed(); if (!x !== !sizeRow.isConnected) renderEditor(); }, (x) => (x ? String(x) : 'Off'), 'Film Grain Effect');
-        const sizeRow = cseg('Grain Size', [['1', 'Fine'], ['2', 'Medium'], ['3', 'Coarse']], String(l.grain_size ?? 2), (x) => {
+        const { inp, out } = slider(0, 5, grainStrength(l), (x) => { setGrainStrength(l, x); show(); changed(); }, (x) => (x ? String(x) : 'Off'), 'Film Grain strength');
+        const sizeRow = cseg('Size', [['1', 'Fine'], ['2', 'Medium'], ['3', 'Coarse']], String(l.grain_size ?? 2), (x) => {
           if (x === '2') delete l.grain_size; else l.grain_size = Number(x);
           renderEditor(); changed();
         }, [
           'How big the grain is: Fine, Medium or Coarse.',
-          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the size, so films start at Medium: set Fine or Coarse on the camera\'s Grain Size row after loading the looks.',
+          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the size, so films start at Medium: set Fine or Coarse on the camera after loading the looks.',
           fwLine('Firmware v0.40', 'needed.')]);
         show();
-        return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Film Grain Effect'), steps(inp), out), 'Film Grain Effect', [
+        return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Film Grain'), steps(inp), out), 'Film Grain', [
           'Colour film grain the camera adds as the photo develops: Off, or 1 (light) to 5 (strong). It is the same in the shadows and the highlights, with a little colour speckle, as on colour film. The preview shows it as the photo looks at this size.',
-          'How to use: drag the slider or use − / +; then pick its size on Grain Size.',
+          'How to use: drag the slider or use − / +; then pick its size under it. On the camera both are on the one Film Grain page: the rear dial the strength, the front dial the size.',
           'The looks file holds 2, 3 or 5 (Low / Med / High on firmware before v0.40); with "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries 1 and 4 too. For older firmware set 1 or 4 on the camera after loading the looks.',
           fwLine('Firmware v0.40', 'needed for 1 to 5 and the size.')]),
-          ...(l.film_grain ? [sizeRow] : []), note];
+          sizeRow, note];
       })(),
       ...(() => {
         const note = h('p', {});

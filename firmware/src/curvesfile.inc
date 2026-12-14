@@ -526,7 +526,7 @@ ck_jset:
  mov d3,d0
  ret [d2,d3,a2,a3],20
 
-/* ck_star: `call ck_star,[d3,a2,a3],16` (cv_star, mx_star: the RGB / Mix row's '*' and Reset guide), d0 = k, d1 = 0
+/* ck_star: `call ck_star,[d3,a2,a3],16` (b5_star, mx_star: the H&S / Mix row's '*' and Reset guide), d0 = k, d1 = 0
  * the curves, 1 the mix -> d2 1 when that part of COLOR k is its film's built-in. Uses d0, d1, a0, a1, MDR. */
 ck_star:
  mov d0,d3

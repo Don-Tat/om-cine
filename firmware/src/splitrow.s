@@ -39,6 +39,7 @@ sp_upd:                           /* 1 while the camera asks "changed?" for this
  * Reset guide follows the tints (sp_isdef). */
 sp_case:
  mov ST_IT,d0
+sp_case1:                         /* menu-order: the row pages' case too, d0 = the row (rowpages.s) */
  movhu d0,(hb_item)
  add -4,sp                        /* our call's slot (the screen update's own (0,sp) stays, as pu_hook) */
  call sp_sync,[d2,d3,a2,a3],20
@@ -129,6 +130,17 @@ sp_sync:
  cmp EMAGIC,d0
  bne 9f
  movbu (AXIS,a2),d0
+ MO_ROW d2, 6f                   /* menu-order: the row pages: page 6 with st_bal (rowpages.s) */
+ cmp 6,d0
+ bne 51f
+ movbu (st_bal),d1
+ cmp 0,d1
+ bne 9f
+51:
+ mov 6,d0
+ mov 1,d1
+ bra 31f
+6:
  cmp ST_IT,d2
  bne 2f
  cmp 5,d0
@@ -146,6 +158,7 @@ sp_sync:
  clr d0                           /* (the wheel row's editor opens on Saturation anyway, ei_page) */
 3:
  clr d1                           /* w2: arriving on the row or leaving it: not on Balance (stwheel.s) */
+31:
  movbu d1,(st_bal)
  movbu d0,(AXIS,a2)
  call gd_set,[d2,a2],8
@@ -211,6 +224,10 @@ sp_all:
  movbu (AXIS,a2),d0
  cmp 6,d0
  bne 3f
+ movhu (hb_item),d0               /* menu-order: on the row pages their rear dial value (rowpages.s) */
+ MO_ROW d0, 5f
+ jmp mo_set
+5:
  cmp -5,d1
  blt 7f
  cmp 5,d1
@@ -240,6 +257,7 @@ sp_all:
 7:
  mov 1,d0
 8:
+sp_all8:
  mov (sp_sv),d1
  mov (sp_sv + 4),a0
  mov (sp_sv + 8),a1

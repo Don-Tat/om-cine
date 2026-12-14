@@ -5,7 +5,7 @@ are copied.
 - Slider rows (46 x 46, the stock "S" icon's size): the words "Blk" / "Wht" / "A-B" / "G-M" in the place of the
   Sharpness row's "S", so the camera draws its own value ("-2") next to them.
 - Choice rows (100 x 76, the stock "COLOR / 1" cell picture's size): two lines, the setting's short name over its
-  value: "Vignette" Off / On, "Noise" Off / Low / Std / High.
+  value. The Corrections row: an icon (corr_icon).
 Output: OSD type-11 streams, patched into the firmware by build.py (in PICTURES order; ids 0x7f80 + index).
 usage: mkicons.py [--preview PNG]"""
 import argparse
@@ -20,15 +20,14 @@ CW, CH = 100, 76                   # choice-row cell picture
 # (lines, width, height): one line = (text, cap height px, baseline row)
 PICTURES = [
     ([('Blk', 18, 30), ('Wht', 18, 60)], CW, CH), ([], 8, 2), ([], 8, 2), ([], W, H),  # v0.28 the Blacks / Whites grid row's left cell before it is drawn with its values (was the Blk / Wht slider icons); A-B unused (the WB grid row shows the camera's WB± picture); borders b1c: the Border row's icon in G-M's place (border_icon)
-    ([('Vignette', 15, 30), ('Off', 18, 60)], CW, CH), ([('Vignette', 15, 30), ('On', 18, 60)], CW, CH),
-    ([('Noise', 15, 30), ('Off', 18, 60)], CW, CH), ([('Noise', 15, 30), ('Low', 18, 60)], CW, CH),
-    ([('Noise', 15, 30), ('Std', 18, 60)], CW, CH), ([('Noise', 15, 30), ('High', 18, 60)], CW, CH),
+    ([], CW, CH), ([], 8, 2),     # menu-order: the Corrections row's cell for both values (corr_icon), then unused (were "Vignette" Off / On)
+    ([], 8, 2), ([], 8, 2), ([], 8, 2), ([], 8, 2),   # unused since menu-order (were the Noise Filter row's "Noise" Off / Low / Std / High)
     ([('HSL', 26, 44)], 82, 62),   # v0.24 film test 7 (owner): the Color row's cell, stock "Color / Vivid" (82 x 62)
     ([('Glow', 20, 33)], W, H),    # v0.25: the Glow (+) / Clarity (-) slider's icon (owner: named for the + side)
     ([('Halo', 20, 33)], W, H), ([('Bal', 20, 33)], W, H),  # v0.28: the Halation and Tone Balance sliders' icons (Frame Off / On's places)
     ([('Grain', 20, 33)], W, H),   # better grain g2 (id 0x7f78): the Film Grain strength slider's icon (grain_icon)
-    ([], 82, 62), ([], 82, 62), ([], 82, 62), ([], 82, 62),   # Halation Radius (ids IC_RZ0..): its row's left cells (r4: radius_cell, the Grain Size pictures' size)
-    ([], 100, 76), ([], 100, 76), ([], 100, 76), ([], 100, 76),  # r4: its strip cells (ids IC_RZS..; were the words in the camera's font)
+    ([], 82, 62), ([], 82, 62), ([], 82, 62), ([], 82, 62),   # Channel Swap Off / R-G / G-B / R-B (ids IC_RZ0..; Halation Radius's left cells until menu-order)
+    ([], 82, 62), ([], 82, 62), ([], 8, 2), ([], 8, 2),       # Channel Swap GBR / BRG (ids IC_RZS, + 1), then unused (Halation Radius's strip cells until menu-order)
     ([], 82, 62),                  # the Split toning row's cell (id IC_SP): split_icon
 ]
 STYLE = {10: (0.88, (0.20, 0.40, 0.60))}   # width, coverage thresholds (as the FILM cells, matched to the stock lettering)
@@ -622,78 +621,66 @@ def grain_icon():
     return px
 
 
-RZ_KINDS = ('Bloom', 'Tight', 'Med', 'Wide')
-RZ_REACH = {'Tight': 3.0, 'Med': 5.5, 'Wide': 9.5}   # the orange ring's width past the light (px at the left patch's scale)
+SWAPS = (('Off', 'RGB'), ('R-G', 'GRB'), ('G-B', 'RBG'), ('R-B', 'BGR'), ('GBR', 'GBR'), ('BRG', 'BRG'))   # swaprow.s sw_perms
+SWAP_COL = {'R': 122, 'G': 40, 'B': 53}
 
 
-def radius_patch(kind, pw, ph, s=1.0):
-    """Halation Radius (r4, owner-approved preview 2026-11-20: "Yes, build them"): a small night patch, pw x ph, in a
-    white 2 px frame with rounded corners, a white light in the middle. Bloom: a soft haze (a larger white centre, pale
-    tones, a dithered warm edge); Tight / Med / Wide: a crisp light with a thin / medium / wide orange ring (the
-    Halation icon's oranges). Drawn from scratch."""
-    import math
-    px = np.full((ph, pw), 10, dtype=np.uint8)
-    px[2:ph - 2, 2:pw - 2] = 7
-    for (y, x) in ((0, 0), (0, pw - 1), (ph - 1, 0), (ph - 1, pw - 1)):
-        px[y, x] = 0
-    cx, cy, core = pw / 2, ph / 2, 2.6 * s
-    for y in range(2, ph - 2):
-        for x in range(2, pw - 2):
-            r = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
-            if r <= core:
-                px[y, x] = 10
-                continue
-            if kind == 'Bloom':
-                if r <= core + 1.2 * s:
-                    c = 10
-                elif r <= core + 2.6 * s:
-                    c = 98
-                elif r <= core + 4.0 * s:
-                    c = 99
-                else:
-                    t = (r - core - 4.0 * s) / (7.5 * s)
-                    if t >= 1.0:
-                        continue
-                    pair = ((46, 34), (34, 55), (55, 17), (17, 18), (18, 7))[min(4, int(t * 5))]
-                    c = pair[(x + y) % 2]
-            else:
-                t = (r - core) / (RZ_REACH[kind] * s)
-                if r <= core + 0.9:
-                    c = 98
-                elif t < 0.45:
-                    c = 34
-                elif t < 0.70:
-                    c = 55
-                elif t < 0.88:
-                    c = 17
-                elif t < 1.0:
-                    c = 18
-                else:
-                    continue
-            px[y, x] = c
-    return px
-
-
-def radius_cell(kind, strip=False):
-    """the row's cell, as the camera's Grain Size pictures: left column 82 x 62 (patch 36 x 30, the word cap 19,
-    baseline 54), strip 100 x 76 (patch 42 x 31, cap 23, baseline 64); the word in our lettering with its own 2 px dark
-    edge, as Grain Size's words (r5, owner: "it should match the camera and grain"; r4 put a second ring round the
-    word too, a black box behind it), and a 2 px dark edge round the patch"""
-    w, h, pw, ph, py, cap, base = (100, 76, 42, 31, 5, 23, 64) if strip else (82, 62, 36, 30, 2, 19, 54)
-    px = picture([(kind, cap, base)], w, h, *STYLE.get(10, ()))
-    p = radius_patch(kind, pw, ph, s=pw / 36)
-    x0 = (w - pw) // 2
-    pm = np.zeros(px.shape, bool)
-    pm[py:py + ph, x0:x0 + pw] = p > 0
-    px[pm] = p[p > 0]
-    ring = ndimage.binary_dilation(pm, structure=np.ones((3, 3)), iterations=2) & (px == 0)
+def swap_cell(k):
+    """Channel Swap's left cell (menu-order, 82 x 62, as radius_cell's): a white two-way arrow over three squares, red,
+    green and blue in the order the swap gives the photo's channels, a 2 px dark edge round them; the value's word
+    below (cap 19, baseline 54)"""
+    word, order = SWAPS[k]
+    w, h = 82, 62
+    px = picture([(word, 19, 54)], w, h, *STYLE.get(10, ()))
+    S = 4
+    im = Image.new('L', (w * S, 14 * S), 0); d = ImageDraw.Draw(im)
+    x0, x1, y = 25 * S, 57 * S, 7 * S
+    d.rectangle((x0 + 5 * S, y - 1 * S, x1 - 5 * S, y + 1 * S), fill=255)
+    d.polygon([(x0, y), (x0 + 7 * S, y - 5 * S), (x0 + 7 * S, y + 5 * S)], fill=255)
+    d.polygon([(x1, y), (x1 - 7 * S, y - 5 * S), (x1 - 7 * S, y + 5 * S)], fill=255)
+    arrow = np.array(im.resize((w, 14), Image.LANCZOS)) > 110
+    icon = np.zeros(px.shape, dtype=np.uint8)
+    icon[3:17][arrow] = 10
+    for i, c in enumerate(order):
+        icon[20:31, 23 + 13 * i:23 + 13 * i + 10] = SWAP_COL[c]
+    m = icon > 0
+    px[m] = icon[m]
+    ring = ndimage.binary_dilation(m, structure=np.ones((3, 3)), iterations=2) & ~m & (px == 0)
     px[ring] = 7
     return px
 
 
-CUSTOM = {3: border_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
-CUSTOM.update({15 + i: (lambda k=k: radius_cell(k)) for i, k in enumerate(RZ_KINDS)})            # r4: ids IC_RZ0 + i
-CUSTOM.update({19 + i: (lambda k=k: radius_cell(k, strip=True)) for i, k in enumerate(RZ_KINDS)})  # r4: ids IC_RZS + i
+def corr_icon():
+    """the Corrections row's left cell (menu-order, 100 x 76, both values): a photo's frame, grey: its left half
+    darker to the corners (the vignette) and specked (the noise), its right half clean (both corrected); a 2 px dark edge round
+    it"""
+    w, h, S = CW, CH, 4
+    x0, y0, x1, y1 = 26, 17, 74, 59
+    yy, xx = np.mgrid[0:h, 0:w]
+    rr = np.hypot((xx - 50) / 24, (yy - 38) / 21)
+    px = np.zeros((h, w), dtype=np.uint8)
+    inside = (xx > x0 + 2) & (xx < x1 - 2) & (yy > y0 + 2) & (yy < y1 - 2)
+    px[inside] = 11
+    left = xx < 50                                # the left half as shot, the right half corrected
+    px[inside & left & (rr > 0.9)] = 12
+    px[inside & left & (rr > 1.1)] = 7
+    rng = np.random.default_rng(5)
+    for _ in range(30):
+        x, y = rng.integers(x0 + 6, 49), rng.integers(y0 + 6, y1 - 6)
+        px[y:y + 2, x:x + 2] = (7, 10)[int(rng.integers(2))]
+    im = Image.new('L', (w * S, h * S), 0)
+    ImageDraw.Draw(im).rounded_rectangle((x0 * S, y0 * S, x1 * S, y1 * S), radius=4 * S, outline=255, width=3 * S)
+    frame = np.array(im.resize((w, h), Image.BOX)).astype(float) / 255
+    f = quant(frame)
+    m = (f != 0) & ~inside
+    px[m] = f[m]
+    ring = ndimage.binary_dilation(px > 0, structure=np.ones((3, 3)), iterations=2) & (px == 0) & ~inside
+    px[ring] = 7
+    return px
+
+
+CUSTOM = {3: border_icon, 4: corr_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
+CUSTOM.update({k: (lambda i=i: swap_cell(i)) for i, k in enumerate((15, 16, 17, 18, 19, 20))})   # menu-order: ids IC_RZ0 + 0..3, IC_RZS + 0..1
 
 
 def streams():

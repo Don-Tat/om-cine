@@ -273,7 +273,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
       }
     }
   }
-  const hal = om3 && look.halation ? om3Halation(img, w, h, look.halation, look.halation_radius ?? 0) : null;
+  const hal = om3 && look.halation ? om3Halation(img, w, h, look.halation, look.halation_radius || 2) : null;   // menu-order: Bloom (0) runs as Medium, as the camera
   if (!opt.quiet) lastHalation = hal;   // OM-3 v0.28: after the Soft Focus blend, as the camera
   // 6. OM-3 Shading and Border (the camera's passes on the finished photo); grain (E-P7: Olympus xorshift32 luma grain)
   if (om3 && look.vignette) om3Shading(img, w, h, look.vignette);

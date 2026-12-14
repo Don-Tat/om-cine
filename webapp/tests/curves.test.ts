@@ -4,13 +4,13 @@ import { blankLook } from '../src/pack';
 import { renderLook } from '../src/preview';
 import { bendSplit } from '../src/split';
 
-// research/rgbcurves/model.py (feature/rgb-curves, test 4) d_at at these inputs, for these 5-point curves
+// research/rgbcurves/model.py (feature/rgb-curves, test 4; Catmull-Rom since menu-order) d_at at these inputs, for these 5-point curves
 const TS = [0, 1, 512, 1024, 1500, 2048, 2600, 3072, 3600, 4000, 4095];
 const CASES: Record<string, [number[], number[]]> = {
   flat: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
-  black7: [[7, 0, 0, 0, 0], [336, 335, 126, 0, 0, 0, 0, 0, 0, 0, 0]],
-  mid7: [[0, 0, 7, 0, 0], [0, 0, 0, 0, 150, 336, 148, 0, 0, 0, 0]],
-  ramp: [[0, 2, 3, 4, 5], [0, 0, 52, 96, 120, 144, 169, 192, 216, 235, 239]],
+  black7: [[7, 0, 0, 0, 0], [336, 335, 147, 0, -23, 0, 0, 0, 0, 0, 0]],
+  mid7: [[0, 0, 7, 0, 0], [0, 0, -21, 0, 172, 336, 170, 0, -21, -2, 0]],
+  ramp: [[0, 2, 3, 4, 5], [0, 0, 51, 96, 121, 144, 169, 192, 216, 235, 239]],
   zig: [[-7, 7, -7, 7, -7], [-336, -336, 84, 336, 35, -336, 39, 336, 70, -268, -336]],
   sc: [[0, -3, 0, 3, 0], [0, -1, -90, -144, -97, 0, 96, 144, 87, 14, 0]],
 };

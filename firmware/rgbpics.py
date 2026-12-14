@@ -6,13 +6,12 @@ The page is the camera's Highlight & Shadow page in a mode of ours; its header l
 are on layers whose palettes have true colours (7 dark edge, 10 white, 11 / 12 soft, 122 red, 40 green, 53 blue: an
 om-emu stripe test of the left column showed 105 and 125 not blue, as the owner saw on the camera in test 1);
 the curves themselves are drawn by the firmware at run time (cv_draw) on the curve layer.
-- 38 x 30 header labels (the size of the camera's "Sh" / "Hi"): "R", "G", "B" in their colours, "Pt".
-- "Color [INFO]" guide (in place of "Mid [INFO]"), at most 160 px wide (checked in om-emu: the guide button is 180 px).
-- the row's left cell (100 x 76, as our other choice rows): "RGB", each letter in its colour.
+- 38 x 30 header label (the size of the camera's "Sh" / "Hi"): "Pt".
 - a 2 x 2 clear picture (the camera's curve halves while our page shows).
 - colour menu test 7 (spec section 4): white "Sat", "Hue", "Level" header labels, the colour's name ("Red", "Green",
   "Blue") for the header's middle; the "Mix" row cell; clear pictures for the header's middle and RGB's right sign.
-  And mixtables(): the Mix page's circle tables (editor's colourmix.inc).
+  menu-order: the pages' titled guides, the curve pages' graph, the Mix page's wheel; and mixtables(): the Mix page's
+  direction tables (editor's colourmix.inc).
 usage: rgbpics.py [--preview PNG]     (build.py imports streams())"""
 import argparse, os, sys
 import numpy as np
@@ -49,14 +48,6 @@ def letters(parts, w, h, cap, base, gap=1, maxw=None, sx=1.0):
 
 def label(parts):
     return letters(parts, 38, 30, 23, 26)
-
-
-def guide(word='Color'):
-    """the RGB curves / Color Mix pages' "Color [INFO]" (in place of the camera's "Mid [INFO]"). v0.41-a6 (owner, a5 on
-    the camera: "All the info icons look different. the text and icon need to all be the same"; option B, "lets go with
-    B"): drawn as the H&S row's "Sh/Hi [INFO]" / "B/W [INFO]" and the bars' hints (guide5: info_key, the word at
-    mkguides' size a pixel heavier); before: mkguides.build, its bold key and larger word."""
-    return guide5(word)
 
 
 def info_key():
@@ -116,6 +107,29 @@ def guide5(word):
     return g
 
 
+TITLE_H, GUIDE_H = 70, 50      # menu-order: the curve pages' guide with "Curves" over it (rgbcurves.inc CV_GD*)
+TITLE_BASE = 35                # the title's baseline in its TITLE_H rows (screen y 493)
+
+
+def titled(word, g):
+    """menu-order: guide g (50 rows) under a title in the camera's title style (card/mkrowpage.py: regular weight, 34
+    rows with its ascenders, its baseline 35 rows below the top, screen y 493 as the camera's "Sharpness"), both
+    centred: the guide's object is grown TITLE_H rows up on the curve pages, its frame (another object) left as is"""
+    import mkrowpage
+    t = np.zeros((TITLE_H, 300), dtype=np.uint8)
+    mkrowpage.put_text(t, word, mkrowpage.TITLE_CAP, 10, TITLE_BASE)
+    cols = np.nonzero(t.any(axis=0))[0]
+    t = t[:, cols.min():cols.max() + 1]
+    w = max(g.shape[1], t.shape[1])
+    w += (w - g.shape[1]) % 2                     # the guide keeps its place: both margins equal
+    out = np.zeros((TITLE_H + GUIDE_H, w), dtype=np.uint8)
+    x = (w - t.shape[1]) // 2
+    out[:TITLE_H, x:x + t.shape[1]] = t
+    x = (w - g.shape[1]) // 2
+    out[TITLE_H:, x:x + g.shape[1]] = g
+    return out
+
+
 ORANGE = 34                   # colour menu (test 7): the cells' red-orange (the left column's 34, as the page's red dot)
 
 
@@ -131,26 +145,6 @@ def _line(px, pts, c, wd):
         n = int(max(abs(x1 - x0), abs(y1 - y0)) * 3) + 1
         for i in range(n + 1):
             _disc(px, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, wd / 2, c)
-
-
-def _bez(p0, p1, p2, p3, n=40):
-    return [tuple(((1 - t) ** 3) * a + 3 * ((1 - t) ** 2) * t * b + 3 * (1 - t) * t * t * cc + t ** 3 * d
-                  for a, b, cc, d in zip(p0, p1, p2, p3)) for t in (i / n for i in range(n + 1))]
-
-
-def cell():
-    """the RGB row's cell (colour menu, test 7): a small picture of its page, the curve box (white outline) with a
-    red-orange curve bowed up, a green straight one and a blue one bowed down (the list shows x 9..90)"""
-    px = np.zeros((76, 100), dtype=np.uint8)
-    x0, y0, s = 24, 12, 52
-    px[y0 - 2:y0 + s + 2, x0 - 2:x0 + s + 2] = 7
-    px[y0:y0 + s, x0:x0 + s] = 10
-    px[y0 + 3:y0 + s - 3, x0 + 3:x0 + s - 3] = 0
-    a, b = (x0 + 2, y0 + s - 2), (x0 + s - 2, y0 + 2)
-    _line(px, _bez(a, (x0 + 16, y0 + 29), (x0 + 29, y0 + 11), b), ORANGE, 2.6)
-    _line(px, [a, b], GREEN, 2.6)
-    _line(px, _bez(a, (x0 + 23, y0 + 41), (x0 + 36, y0 + 23), b), BLUE, 2.6)
-    return px
 
 
 def small_label(t, fill, cap=17, maxw=30):
@@ -175,43 +169,6 @@ def name_label(t, fill, cap=20):
     return a
 
 
-def wide_label(t, fill, w):
-    """five-point curve test 4 (owner: the selected "Sh" / "Hi" / "Mid" are larger; "have the black/white do the
-    same"): "Blk" / "Wht" at the camera's own selected size (om-emu: its "Sh" and "Mid" are 24 px tall, rows 3..26 of
-    the 30, 3 px stems), in a box of their own width (the header's objects are moved and resized by b5_lk)"""
-    a = letters([(t, fill)], w, 30, 24, 27, maxw=w - 4)
-    cols = np.nonzero(a.any(axis=0))[0]
-    assert cols.min() >= 0 and cols.max() <= w - 1 and not a[29].any(), (t, cols.min(), cols.max())
-    return a
-
-
-FIVE = (('Blk', 2, 46), ('Sh', 6, 38), ('Mid', 1, 50), ('Hi', 6, 38), ('Wht', 2, 46))   # name, its label's x and box
-
-
-def five_item(n, v, fill=WHITE):
-    """five-point curve test 3 (owner: "I want it to look like" the first mock-up, five values in one line): a value
-    the page is not on, its name and number in one 80 x 30 picture (one header slot; curve5.inc b5_lk shows it in a
-    spare object of the header, which the camera greys). Laid out as the camera's own slot: the name's box, then a
-    13 px sign and a 16 px digit."""
-    name, lx, lw = FIVE[n]
-    px = np.zeros((30, 80), dtype=np.uint8)
-    px[:, lx:lx + lw] = letters([(name, fill)], lw, 30, 20, 26, maxw=lw - 6, sx=0.92)
-    sign = '\u00b1' if v == 0 else '+' if v > 0 else '\u2212'
-    px[:, lx + lw:lx + lw + 13] = letters([(sign, fill)], 13, 30, 15, 23, maxw=10)
-    px[:, lx + lw + 13:lx + lw + 29] = letters([(str(abs(v)), fill)], 16, 30, 21, 26, maxw=13)
-    return px
-
-
-def five_items():
-    """the 75 pictures of five_item, name by name, each -7..+7 (curve5.inc b5_cmp)"""
-    return [(f'{FIVE[n][0]} {v:+d}', five_item(n, v)) for n in range(5) for v in range(-7, 8)]
-
-
-def five_streams():
-    return [(name, a.shape[1], a.shape[0], mkicons.encode11(bytes(a.flatten().tolist()), a.shape[1], a.shape[0]))
-            for name, a in five_items()]
-
-
 MID_CX = 38.5                 # test 11: the header's middle (x 693.5) less the middle label box's left edge (x 655)
 
 
@@ -233,21 +190,58 @@ def mixcell():
     return px
 
 
+TINT0 = 32                    # menu-order: the RGB pages' tints, palette entries TINT0 (above the diagonal) and TINT0 + 1,
+                              # set for the page's colour at run time (rgbcurves.inc cv_tset); build.py writes red's
+TINTS = ((0xff3030, 0x30ffff), (0x30ff30, 0xff30ff), (0x3c78ff, 0xffff30))   # R, G, B: toward the colour, its complement
+GRAPH_ARGB = 0x99282828       # the camera graph's grey (curve layer entry GREY), the tints' base and alpha
+TALPHA = 0x50                 # each tint the camera's graph grey moved this far (of 255) toward its colour
+GRAPH_W, GRAPH_IN = 304, 2    # the camera's graph: 304 x 304 at (542, 148), a 2 px outline round the 300 x 300 inside
+GRID, GREY = 20, 19           # its outline and grid lines' entry, its inside's (om-emu: luma 102 and 29)
+
+
+def tint_argb():
+    """the graph's tints (ARGB), above / below the diagonal, for R, G, B (the graph's grey moved TALPHA toward each
+    colour, its alpha kept) and the Tone page (the grey itself)"""
+    g = GRAPH_ARGB
+    return [(g & 0xff000000) | sum(((g >> k & 255) + (((rgb >> k) & 255) - (g >> k & 255)) * TALPHA // 255) << k
+                                   for k in (0, 8, 16)) for pair in TINTS for rgb in pair] + [g, g]
+
+
+def rgb_graph():
+    """menu-order: the curve pages' graph, shown in place of the camera's grey one (picture 4145, rgbcurves.inc): the
+    camera graph's outline and grid lines every 75 px; inside, above the diagonal entry TINT0, below TINT0 + 1, set for
+    the page (cv_tset): the colour's tints, the Tone page's grey. One picture for the four pages. The curve picture
+    draws the diagonal and the curve over it."""
+    px = np.full((GRAPH_W, GRAPH_W), GRID, dtype=np.uint8)
+    y, x = np.mgrid[0:300, 0:300]
+    inner = np.where(x + y < 299, TINT0, TINT0 + 1).astype(np.uint8)
+    inner[[75, 150, 225], :] = GRID
+    inner[:, [75, 150, 225]] = GRID
+    px[GRAPH_IN:GRAPH_IN + 300, GRAPH_IN:GRAPH_IN + 300] = inner
+    return px
+
+
 def pictures():
     """(name, palette index array) in the order of the firmware's cv_pic table. Colour menu (test 7, spec section 4):
-    entries 7..12 are the header's white "Sat", "Hue", "Level" and the middle slot's "R", "G", "B" (v0.30).
+    entries 7..12 are the header's white "Sat", "Hue", "Level" and the middle slot's "R", "G", "B" (v0.30). Entries
+    1..3, 5 and 6 (the old "R" / "G" / "B" labels, "Color [INFO]" guide and RGB row cell) are retired.
     """
+    gone = ('retired', np.zeros((2, 2), dtype=np.uint8))   # menu-order: an entry nothing asks for, kept for the numbering
     return [('blank', np.zeros((2, 2), dtype=np.uint8)),
-            ('R', label([('R', RED)])), ('G', label([('G', GREEN)])), ('B', label([('B', BLUE)])),
-            ('Pt', label([('Pt', WHITE)])), ('guide', guide()), ('cell', cell())] + \
+            gone, gone, gone, ('Pt', label([('Pt', WHITE)])), gone, gone] + \
            [('Sat', small_label('Sat', WHITE)), ('Hue', small_label('Hue', WHITE)),
             ('Level', small_label('Level', WHITE, cap=14, maxw=30))] + \
            [(n + ' mid', name_label(n, c)) for n, c in (('R', RED), ('G', GREEN), ('B', BLUE))] + \
            [('Mix cell', mixcell())] + \
            [('clear 50 x 34', np.zeros((34, 50), dtype=np.uint8))] + \
            [('clear 14 x 30', np.zeros((30, 14), dtype=np.uint8))] + \
-           [('Blk', wide_label('Blk', WHITE, 40)), ('Wht', wide_label('Wht', WHITE, 50)),
-            ('guide Sh/Hi', guide5('Sh/Hi')), ('guide B/W', guide5('B/W'))]   # five-point curve (curve5.inc): 16..19
+           [('guide Tone', titled('Curves', guide5('Tone')))] + \
+           [('graph', rgb_graph())] + \
+           [('guide ' + n, titled('Curves', guide5(n))) for n in ('Red', 'Green', 'Blue')] + \
+           [('Mix guide ' + n, titled('Color Mix', guide5(n))) for n in ('Red', 'Green', 'Blue')] + \
+           [('Mix wheel', mix_wheel())]
+    # 16 the Tone page's guide, 17 the curve pages' graph, 18..20 the RGB pages' guides, 21..23 the Mix
+    # page's (menu-order: each names its page's colour, as "Tone"), 24 the Mix page's wheel
 
 
 def streams():
@@ -260,27 +254,49 @@ def streams():
 
 MX_ANG = (-90, 30, 150)      # the Mix page: red at the top; clockwise yellow, green, cyan, blue, purple (screen y down)
 MX_DEG = 5                    # degrees a hue step
-MXR = 90                      # the ring's radius (editor's MXR); centre 150, 150
+MXR = 98                      # the ring's radius (editor's MXR); centre 150, 150 (menu-order: was 90)
+MX_RS = 5                     # the radius a strength step (editor's MXR + MXRS s; menu-order: was 4, the wheel
+                              # as tall as the curve graph: the +7 ring at 133, the chosen dot (16) to the box's edge)
+MX_RINGS = (MXR - 7 * MX_RS, MXR, MXR + 7 * MX_RS)   # menu-order: strength -7, 0, +7
+
+
+WHEEL0 = 34                   # menu-order: the Mix wheel's thirds, curve layer entries WHEEL0 + R / G / B (build.py)
+WHEEL_ALPHA = 0x55            # the thirds' alpha: more see-through than the graph's 0x99, so the dim dots stand out
+
+
+def wheel_argb():
+    """the Mix wheel's thirds (ARGB), R, G, B: the RGB graph's tint toward each colour, at WHEEL_ALPHA"""
+    return [WHEEL_ALPHA << 24 | t & 0xffffff for t in tint_argb()[0:6:2]]
+
+
+def mix_wheel():
+    """menu-order: the Mix page's wheel, shown in the graph's place (picture 4145, rgbcurves.inc): on the graph's 304 x
+    304, centre (152, 152), each colour's third (MX_ANG +- 60) out to the outer ring in its tint (as the RGB graph's
+    toward it), three 1 px grey rings as the curve grid (strength -7, 0, +7), the splits between the colours to the outer ring, each colour's
+    start mark and the centre. The spokes and dots are drawn live over it (colourmix.inc mx_line)."""
+    import math
+    c0 = GRAPH_IN + 150
+    y, x = np.mgrid[0:GRAPH_W, 0:GRAPH_W] + 0.5 - c0
+    d, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
+    third = np.argmin([np.abs((a - m + 180) % 360 - 180) for m in MX_ANG], axis=0)
+    px = np.where(d <= MX_RINGS[-1] + 1.5, WHEEL0 + third, 0).astype(np.uint8)
+    for r in MX_RINGS:
+        px[np.abs(d - r) <= 0.5] = GRID
+    pt = lambda ang, r: (c0 + r * math.cos(math.radians(ang)), c0 + r * math.sin(math.radians(ang)))
+    for m in MX_ANG:
+        _line(px, [pt(m + 60, 0), pt(m + 60, MX_RINGS[-1])], GRID, 1.2)   # the split after colour m: 1 to 2 px, the centre on a pixel corner
+        _line(px, [pt(m, MXR - 9), pt(m, MXR + 9)], GRID, 1.2)            # its start mark
+    px[c0 - 1:c0 + 2, c0 - 1:c0 + 2] = GRID
+    return px
 
 
 def mixtables():
     import math
     ux = [round(1024 * math.cos(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-7, 8)]
     uy = [round(1024 * math.sin(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-7, 8)]
-    ro, ri = [], []
-    for dy in range(MXR + 3):
-        o = (MXR + 1.5) ** 2 - dy * dy
-        ro.append(int(math.floor(math.sqrt(o))) if o > 0 else 0)
-        i = (MXR - 1.5) ** 2 - dy * dy
-        ri.append(max(1, int(math.ceil(math.sqrt(i)))) if i > 0 else 0)
-    tk = []
-    for j in range(3):
-        c, sn = math.cos(math.radians(MX_ANG[j])), math.sin(math.radians(MX_ANG[j]))
-        tk += [round(150 + (MXR - 9) * c), round(150 + (MXR - 9) * sn), round(150 + (MXR + 9) * c), round(150 + (MXR + 9) * sn)]
-    assert max(ro) < 256 and len(ux) == 45
+    assert len(ux) == 45 and MX_RINGS[-1] + 2 < 150
     return [' .balign 4', 'mx_ux:', ' .short ' + ', '.join(map(str, ux)), 'mx_uy:', ' .short ' + ', '.join(map(str, uy)),
-            ' .balign 4', 'mx_tk:', ' .long ' + ', '.join(map(str, tk)),
-            'mx_ro:', ' .byte ' + ', '.join(map(str, ro)), 'mx_ri:', ' .byte ' + ', '.join(map(str, ri)), ' .balign 4']
+            ' .balign 4']
 
 
 if __name__ == '__main__':

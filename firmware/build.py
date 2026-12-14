@@ -170,8 +170,21 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # bar, the bar's bottom edge where it was, as w2 / w3's taller picture (the frame stays 400 x 64, as then;
         # camera-shown in w2). v0.41-a3: the hint at the camera's guide size, 50 rows (mkhbar.PAD): 400 x 114 at y 464.
         # The camera's own 175 x 50 guides, centred, sit 25 px higher than in v0.41-alpha.
-        0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 514, 400, 64, 157, 514, 400, 64)),
-        0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 400, 114, 157, 464, 400, 114)),
+        # feature/menu-order: the frame the camera's slider band (its own slider screen's ground, picture 10957, 900 x 90)
+        # in the band's box (viewfinder 800 x 90, rear 900 x 90 at y 510), under the row pages, the wheel and Split
+        # toning bars. The camera reads the frame's picture from its layout only (no lookup through cv_ic: camera test 3).
+        0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 0, 510, 800, 90, 0, 510, 900, 90)),
+        **{0x61451d60 + 16 * i: (struct.pack('<H', stock), struct.pack('<H', 10957)) for i, stock in enumerate((10172, 10173, 10172))},
+        # feature/menu-order: 680 px wide (viewfinder x 116..796 of its 800, rear 157..837), for the row pages
+        # (Halation, Film Grain, Corrections, Glow / Clarity); the two bars take mkhbar.W (676) px at the left (mkhbar.PW: clear after them). 120 rows: mkhbar.BOT clear
+        # ones under the bars, for those pages' padding (the camera centres the picture in the widget).
+        0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 680, 120, 157, 464, 680, 120)),
+        # camera test 5 of #152 (owner, 2026-12-13: the Curves title "cut at first", whole after another row and back):
+        # the H&S screen's guide picture widget (object 967; its frame 966 at 0x6146692c stays) is copied from here
+        # when Picture Mode opens, so its first draw had the stock 50 rows. 120 rows at y 458 (rgbcurves.inc CV_GD1):
+        # the title and its guide (rgbpics.titled) fit from the first draw. On the camera's own H&S page (a COLOR
+        # without a film) cv_gbk puts the live object back to 50 rows at y 528 at its curve's draw.
+        0x6146693c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 310, 458, 180, 120, 360, 458, 180, 120)),
         # #114 fix114-2 (owner, 2026-11-27: "skip them in art bracketing"): the ART BKT Setting list without COLOR 1-4.
         # Table 0x60380070 = the list's 48 picture-mode codes (Pop Art I 0x19c .. Underwater 0x361); its two list
         # records {0xb6 / 0xb7, table, count} at 0x6163faec / 0x6163faf8 are its only users. The four COLOR codes
@@ -326,10 +339,14 @@ def build(defaults, testfile, out):
     (out / 'wheel.inc').write_text('.balign 4\nwl_tab:\n' + db(bytes(wl)) + ' .balign 4\nfl_sagd:\n' + db(sagd) + ' .balign 4\n')
     import mkbars                                 # the H / S / L bar and the Split toning bar: one pool (hbar.s, stwheel.s)
     bars = mkbars.inc()
-    assert mkbars.Hb.PH == 114 and mkbars.Hb.PAD == 50  # the picture widget's 400 x 114 at y 464 (DATA, 0x61451e50)
-    assert int(bars.split('.set HB_WORST, ')[1].split()[0]) < 13312  # hbar.s HB_BUF (the two bars share its buffers)
-    assert int(bars.split('.set ST_WORST, ')[1].split()[0]) < 13312
+    assert (mkbars.Hb.PW, mkbars.Hb.PH, mkbars.Hb.PAD) == (680, 120, 50)  # the picture widget's 680 x 120 at y 464 (DATA, 0x61451e50)
+    assert int(bars.split('.set HB_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (the two bars share its buffers)
+    assert int(bars.split('.set ST_WORST, ')[1].split()[0]) <= 16384
     (out / 'bars.inc').write_text(bars)
+    import mkrowpage                              # menu-order: the row pages (rowpages.s)
+    page = mkrowpage.inc()
+    assert int(page.split('.set PG_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (its buffers, as the bars')
+    (out / 'rowpage.inc').write_text(page)
     (out / 'wheeldef.inc').write_text(f'.set XL_N, {len(mklabels.LABELS)}\n.set WLL, {len(wl)}\n.set XL_W0, {w0}\n.set SAS, {len(sagd)}\n'
                                       + f'.set XL_BLANK, {w0 + len(wls) - 2}\n.set XL_MK8, {8 * (len(wls) - 1)}\n'
                                       + ''.join(f'.set XL_{t.upper()}, {mklabels.LABELS.index(t)}\n' for t in ('Sat', 'Lum', 'Hue', 'Tint')))
@@ -378,18 +395,13 @@ def build(defaults, testfile, out):
     import rgbpics                                # rgb-curves: the page's pictures (firmware/rgbpics.py; editor's cv_ent)
     rp = rgbpics.streams()
     rg = ['.balign 4', 'cv_ent:', ' .long ' + ', '.join(f'cvp_d{i}' for i in range(len(rp)))]
-    rg5 = [' .balign 4']                          # five-point curve: entries 16.. (descriptor and stream) in .ext15
+    rg5 = [' .balign 4']                          # the Tone page's guide: entry 16 (descriptor and stream) in .ext15
     for i, (name, w, h, st) in enumerate(rp):
         (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, cvp_s{i} + 0x40000000, 0'])
     rg2 = []                                      # colour mix: the Mix page's pictures (7..) live with its code (ext12)
     for i, (name, w, h, st) in enumerate(rp):
         (rg if i < 7 else rg2 if i < 16 else rg5).extend([' .balign 4', f'cvp_s{i}:', db(st).rstrip('\n')])
-    f5 = rgbpics.five_streams()                   # five-point curve test 3: the header's greyed values (b5_cmp)
-    rg5 += [' .balign 4', 'b5_cmp:', ' .long ' + ', '.join(f'b5c_d{i}' for i in range(len(f5)))]
-    for i, (name, w, h, st) in enumerate(f5):
-        rg5 += [f'b5c_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, b5c_s{i} + 0x40000000, 0']
-    for i, (name, w, h, st) in enumerate(f5):
-        rg5 += [' .balign 4', f'b5c_s{i}:', db(st).rstrip('\n')]
+    rg += [' .balign 4', 'cv_tint:', ' .long ' + ', '.join(f'{x:#010x}' for x in rgbpics.tint_argb())]   # menu-order: cv_tset's
     (out / 'curve5pics.inc').write_text('\n'.join(rg5) + '\n')
     (out / 'rgbpics.inc').write_text('\n'.join(rg) + '\n')
     (out / 'rgbpics2.inc').write_text('\n'.join(rg2) + '\n')
@@ -552,8 +564,7 @@ def build(defaults, testfile, out):
     for a, c in ((0x611d040d, 0x611d0422), (0x611d0846, 0x611d0859)):
         assert bytes(m[o(a):o(a) + 6]) == b'\xfc\xdc' + struct.pack('<I', IT) and bytes(m[o(c):o(c) + 2]) == b'\xa5\x11', hex(a)
         struct.pack_into('<I', m, o(a) + 2, sy['it_tab'])
-        m[o(c) + 1] = 34                         # Channel Swap: + SW_IT
-        #                         # v0.25: + Glow / Clarity, Frame; v0.28 + Halation, Tone Balance; rgb-curves + RG_IT; + MX_IT; better grain g2 + GS_IT, SZ_IT; Halation Radius + RZ_IT
+        m[o(c) + 1] = 27                         # menu-order: the stock 17 + our 10 (NR, VF, AB, GL, FR, HL, GS, MX, SW, ST)
     # v0.24 film list: item 111's option lists (title / left column / strip, 48 x 12 B) -> fl_l0..2 (the stock 48, then
     # the films, written by editor.s), and setting 901's value table entry (COLOR 1-4) -> fl_rec, 4 + 20 records
     e = struct.unpack_from('<10I', m, o(sy['it_tab']))
@@ -578,9 +589,8 @@ def build(defaults, testfile, out):
     struct.pack_into('<I', m, o(0x611c3c09), sy['fl_rtab'])
     assert bytes(m[o(0x611c3cae):o(0x611c3cb0)]) == b'\xa5\x08'
     m[o(0x611c3caf)] = 8 + 20
-    NR_IT, VF_IT, BK_IT, WH_IT, AB_IT, GM_IT, GL_IT, FR_IT, HL_IT, TB_IT = 5394, 5389, 5386, 5385, 5384, 5383, 5382, 5381, 5380, 5379
-    GS_IT, SZ_IT = 5388, 5387                     # better grain g2: the Film Grain slider, the Grain Size choice row
-    RZ_IT = 5376                                  # Halation Radius: its choice row (editor.s, hrrow.s)
+    NR_IT, VF_IT, AB_IT, GL_IT, FR_IT, HL_IT = 5394, 5389, 5384, 5382, 5381, 5380
+    GS_IT = 5388                                  # better grain g2: the Film Grain slider
     SW_IT = 5374                                  # Channel Swap: the Channel Swap row (swaprow.s)
     assert sy['SW_IT'] == SW_IT
     def sw_add(base, n, item, target):
@@ -613,23 +623,28 @@ def build(defaults, testfile, out):
         m[o(am) + 1] = 0x1f
         assert bytes(m[o(ae):o(ae) + 2]) == b'\xfc\xd8' and struct.unpack_from('<I', m, o(ae) + 2)[0] == old + 128, hex(ae)
         struct.pack_into('<I', m, o(ae) + 2, new + 256)
+    MO_SLIDER = (0x6155124c, sy['sw13_tab'])   # menu-order: the left column's cells, the row's '*'
     for base, n in ((0x61536a2c, 32), (0x61536b2c, 32), (0x61536c2c, 32), (0x61536d2c, 32), (0x61536f2c, 32),
                     (0x615510cc, 32), (sy['sw11_tab'], 32), (0x6155124c, 32), (sy['sw13_tab'], 32)):
         tg = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 5394]
         assert len(tg) == 1, hex(base)
-        for item, pre in ((NR_IT, 'nr'), (VF_IT, 'vf'), (AB_IT, 'wg'), (BK_IT, 'bw'), (SZ_IT, 'sz'), (RZ_IT, 'rz'), (SW_IT, 'sw')):   # v0.25: AB_IT = the WB grid row; v0.28 BK_IT the Blacks / Whites grid row (borders: FR_IT is a slider now)
+        for item, pre in ((NR_IT, 'nr'), (VF_IT, 'vf'), (AB_IT, 'wg'), (SW_IT, 'sw')):   # v0.25: AB_IT = the WB grid row (borders: FR_IT is a slider now)
+            if item == VF_IT and base not in MO_SLIDER:             # menu-order: the Corrections page's panel is the wheel's (below)
+                continue
             t = sy[pre + '_' + OWN[base]] if base in OWN else sy['lc_' + pre] if base == 0x6155124c else tg[0]
             sw_add(base, n, item, t)
-        # Blacks / Whites: slider rows, as item 7's case (key 1) except the bar object's id (f2c) and the left column
+        # slider rows, as item 7's case (key 1) except the bar object's id (f2c) and the left column
         t7 = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 1]
         assert len(t7) == 1, hex(base)
-        for item, pre in ((GL_IT, 'gl'), (HL_IT, 'hl'), (FR_IT, 'fr'), (GS_IT, 'gs')):   # Channel Swap: no TB_IT (not in Picture Mode since p4; its slot -> SW_IT, as Film Rolls did)   # v0.28 + Halation, Tone Balance (Blacks / Whites: the grid row); borders + Border (Frame's old row)
+        for item, pre in ((GL_IT, 'gl'), (HL_IT, 'hl'), (FR_IT, 'fr'), (GS_IT, 'gs')):   # v0.28 + Halation; borders + Border (Frame's old row)
             t = sy[pre + '_f'] if base == 0x61536f2c else t7[0]     # left column: item 7's slider cell
+            if item in (HL_IT, GS_IT, GL_IT) and base not in MO_SLIDER:   # menu-order: their panel is the wheel's (below)
+                continue
             sw_add(base, n, item, t)
-    # rgb-curves: the RGB row = the H&S row (item 5398, key 5392) in every switch that has it, except the column update's
-    # case (cv_case marks our page; H&S's own case -> cv_hs), the left cell (lc_rg, our "RGB" cell) and the row's
-    # "changed?" (cv_star: its '*' and Reset guide from our curves)
-    RG_IT, MX_IT = 5378, 5377
+    # colour mix: the Mix row = the H&S row (item 5398, key 5392) in every switch that has it, except the column update's
+    # case (mx_case marks our page; H&S's own case -> cv_hs), the left cell (lc_mx, our "Mix" cell) and the row's
+    # "changed?" (mx_star: its '*' and Reset guide from our mix)
+    MX_IT = 5377
     # colour mix: the camera functions mx_go calls, by name (a label of ours with the same name would win silently)
     assert (sy['mx_mul'], sy['mx_row'], sy['MX_BACK'], sy['MX_RET']) == (0x60514290, 0x605144ef, 0x6051485f, 0x605196fb)
     for base, n in ((0x61536a2c, 32), (0x61536b2c, 32), (0x61536c2c, 32), (0x61536d2c, 32), (0x61536f2c, 32),
@@ -641,19 +656,15 @@ def build(defaults, testfile, out):
         if base == 0x615510cc:
             assert ht == 0x611d04e5 and sy['HS_CASE'] == ht, hex(ht)
             struct.pack_into('<I', m, o(base) + 8 * hi + 4, sy['cv_hs'])
-            sw_add(base, n, RG_IT, sy['cv_case'])
-            sw_add(base, n, MX_IT, sy['mx_case'])                       # colour mix: the Mix row the same way
+            sw_add(base, n, MX_IT, sy['mx_case'])
         elif base == 0x6155124c:
-            sw_add(base, n, RG_IT, sy['lc_rg'])
             sw_add(base, n, MX_IT, sy['lc_mx'])
         elif base == sy['sw13_tab']:
             assert ht == 0x611d1ab1 and sy['STAR_END'] == 0x611d1acb, hex(ht)
-            sw_add(base, n, RG_IT, sy['cv_star'])                       # the row's '*' and Reset guide: our curves
             assert sy['HS_STAR'] == ht
             struct.pack_into('<I', m, o(base) + 8 * hi + 4, sy['b5_star'])   # five-point curve: the H&S row's '*' counts Blacks / Whites
             sw_add(base, n, MX_IT, sy['mx_star'])                       # ... and our mix
         else:
-            sw_add(base, n, RG_IT, ht)
             sw_add(base, n, MX_IT, ht)
     # the Split toning row (splitrow.s) = the colour wheel's row (item 5397, key 5391) in every switch that has it,
     # except its "changed?" (sp_star: its '*' and Reset guide from the tints alone)
@@ -675,6 +686,11 @@ def build(defaults, testfile, out):
             struct.pack_into('<I', m, o(base) + 8 * wi + 4, sy['sp_whl'])
             wt = sy['sp_case']
         sw_add(base, n, ST_IT, wt)
+        # menu-order: Halation, Film Grain, Corrections and Glow / Clarity open the wheel's panel as Split toning
+        # (rowpages.s); their left cells and '*' stay their own (MO_SLIDER, above)
+        if base not in MO_SLIDER:
+            for item, case in ((HL_IT, 'mo_case_h'), (GS_IT, 'mo_case_g'), (VF_IT, 'mo_case_v'), (GL_IT, 'mo_case_l')):
+                sw_add(base, n, item, sy[case] if base == 0x615510cc else wt)
     # rgb-curves test 2 (owner: "the line isn't blue"): the Picture Mode curve layer's palette (record 0x614a63e0 ->
     # 0x614a5fe0, read when Picture Mode opens; a 32-colour OSD plane) has no blue. Its fillers 27..31 are 0x01010101;
     # 31 fills whole screens, 27..30 changed nothing on 29 screens (om-emu, each made magenta). 29 / 30 -> blue (and
@@ -685,6 +701,25 @@ def build(defaults, testfile, out):
         for j in (i, i + 128):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
+    # menu-order: the RGB pages' graph tints (rgbpics.rgb_graph): per colour R / G / B, one above the diagonal toward
+    # the colour, one below toward its complement. As translucent as the camera's own graph (its grey, entry 19,
+    # 0x99282828, which the Tone page shows): each tint is that grey moved toward its colour, with the grey's alpha.
+    # Fillers 32 / 33 (and copies): one graph picture for the four curve pages, its two tints set for the colour (cv_tset).
+    import rgbpics
+    GRAPH = struct.unpack_from('<I', m, o(PAL) + 4 * rgbpics.GREY)[0]
+    assert GRAPH == 0x99282828, hex(GRAPH)
+    assert GRAPH == rgbpics.GRAPH_ARGB
+    for side, argb in enumerate(rgbpics.tint_argb()[:2]):   # red's; the page's colour's at run time (cv_tset)
+        i = rgbpics.TINT0 + side
+        for j in (i, i + 128):
+            assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
+            struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
+    assert sy['CV_PALT'] == PAL + 4 * rgbpics.TINT0 and sy['CV_TINT0'] == rgbpics.TINT0
+    for c in range(3):   # menu-order: the Mix wheel's thirds (rgbpics.mix_wheel), each colour's tint, more see-through
+        i = rgbpics.WHEEL0 + c
+        for j in (i, i + 128):
+            assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
+            struct.pack_into('<I', m, o(PAL) + 4 * j, rgbpics.wheel_argb()[c])
     # wheel-hsl-view h3: the H / S / L bar writes its colours into the guide plane's palette (GUI layer 1, palette 62:
     # record 0x614a6bf0 -> 0x614a67f0) at run time (hbar.s hb_spal), at entries 108..120, which nothing else uses
     # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.

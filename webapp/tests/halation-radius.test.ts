@@ -37,5 +37,6 @@ describe('Halation Radius', () => {
     const tight = red(1), medium = red(2), wide = red(3);   // Medium is tuned to Bloom's edge glow (GAIN)
     expect(wide).toBeGreaterThan(medium);
     expect(medium).toBeGreaterThan(tight);
+    expect(red(0)).toBe(medium);                             // menu-order: Bloom (no radius) retired, runs as Medium
   });
 });

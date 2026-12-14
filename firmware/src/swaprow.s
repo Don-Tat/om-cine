@@ -10,7 +10,7 @@
  * ST_SWT .. ST_SWS + 5. Code in .ext16 (section 4's GX5-proven gap). Debug log: NOW's "Channel Swap on COLOR 1-4". */
  .section .ext16,"ax"
  .balign 4
-sw_tab:                           /* picture mode -> the row's bar id (as rz_tab) */
+sw_tab:                           /* picture mode -> the row's bar id (as nr_tab) */
  .long 54, SWB, 55, SWB + 1, 56, SWB + 2, 64, SWB + 3
 sw_title:
  .short 4, ST_SWT
@@ -22,13 +22,14 @@ sw_l0:                            /* the title with its value */
  OPT 3, 4, ST_SW0 + 3
  OPT 4, 4, ST_SW0 + 4
  OPT 5, 4, ST_SW0 + 5
-sw_l1:                            /* the left column: the words (type 4) */
- OPT 0, 4, ST_SWS
- OPT 1, 4, ST_SWS + 1
- OPT 2, 4, ST_SWS + 2
- OPT 3, 4, ST_SWS + 3
- OPT 4, 4, ST_SWS + 4
- OPT 5, 4, ST_SWS + 5
+sw_l1:                            /* the left column: an icon over the word (menu-order; mkicons swap_cell, type 3: the
+                                   * pictures that were Halation Radius's, its row out of the list) */
+ OPT 0, 3, IC_RZ0
+ OPT 1, 3, IC_RZ0 + 1
+ OPT 2, 3, IC_RZ0 + 2
+ OPT 3, 3, IC_RZ0 + 3
+ OPT 4, 3, IC_RZS
+ OPT 5, 3, IC_RZS + 1
 sw_l2:                            /* the strip: the same words */
  OPT 0, 4, ST_SWS
  OPT 1, 4, ST_SWS + 1
@@ -86,13 +87,13 @@ sw_lc:
  mov 4,d2
  jmp lc_back
 
-/* Row-switch cases (build.py sw_add, as Halation Radius's): the choice row's id is ours, SWB + k. */
+/* Row-switch cases (build.py sw_add, as Noise Filter's): the choice row's id is ours, SWB + k. */
  CHC sw_a, SWB, cha_back
  CHC sw_b, SWB, chb_back
  CHC sw_c, SWB, chc_back
  CHC sw_d, SWB, chd_back
  CHC sw_f, SWB, chf_back
-lc_sw:                            /* row switch 0x6155124c (the left column's cell): as lc_rz */
+lc_sw:                            /* row switch 0x6155124c (the left column's cell): as lc_nr */
  mov SW_IT,d2
  jmp lc_go
 

@@ -4,8 +4,8 @@
 Each channel has 5 points at input 0 / 25 / 50 / 75 / 100 % of the gamma tables' 12-bit output (X below; test 4,
 owner's choice: on the page grid's quarter lines), each an offset of -7..+7 steps of STEP (48 = 1.2 % of full scale).
 They are kept as 6 values, as tests 1..2b had 6 points (0 / 10 / 25 / 50 / 75 / 100 %): the points are values
-0, 2, 3, 4, 5 (PTS), value 1 (the old 10 % point) is unused and always 0. The curve's delta D(t) is a monotone-preserving
-cubic (Hermite, tangents by the harmonic mean, as Fritsch-Butland), evaluated on every table entry t (0..4095):
+0, 2, 3, 4, 5 (PTS), value 1 (the old 10 % point) is unused and always 0. The curve's delta D(t) is a cubic
+(Hermite, Catmull-Rom tangents: the mean of the two slopes; until menu-order their harmonic mean, as Fritsch-Butland), evaluated on every table entry t (0..4095):
 t' = t + D(t), then st_run's clamp and running max. All zero = stock (no work). Firmware and this model must agree
 bit for bit (integer ops, truncating division as the CPU's `div`, arithmetic shifts as `asr`).
 
@@ -25,10 +25,7 @@ def prm(v):
     """a channel's 6 kept values (offsets -7..7; value 1 unused) -> (Y[5], A[4], B[4]) as the firmware's block"""
     Y = [max(-7, min(7, v[j])) * STEP for j in PTS]
     d = [tdiv((Y[i + 1] - Y[i]) << 12, H[i]) for i in range(4)]
-    m = [d[0]] + [0] * 3 + [d[3]]
-    for i in range(1, 4):
-        a, b = d[i - 1], d[i]
-        m[i] = 0 if a == 0 or b == 0 or (a < 0) != (b < 0) else tdiv(2 * a * b, a + b)
+    m = [d[0]] + [(d[i - 1] + d[i]) >> 1 for i in range(1, 4)] + [d[3]]
     A = [(H[i] * m[i]) >> 12 for i in range(4)]
     B = [(H[i] * m[i + 1]) >> 12 for i in range(4)]
     return Y, A, B

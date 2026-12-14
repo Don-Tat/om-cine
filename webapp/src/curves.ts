@@ -1,6 +1,6 @@
 // Per-film R / G / B tone curves (Caduceus for OM-3, branch feature/rgb-curves, camera-tested test 4, 2026-11-15).
 // Each channel has 5 points at 0 / 25 / 50 / 75 / 100 % of the camera's 12-bit gamma output, each an offset of
-// -7..+7 steps of 48 (1.2 % of full scale). The camera bends its R, G and B gamma tables by a monotone cubic through
+// -7..+7 steps of 48 (1.2 % of full scale). The camera bends its R, G and B gamma tables by a cubic (Catmull-Rom) through
 // the points (firmware cv_prm / cv_d in st_run, in the same pass as split toning); this is the same integer maths as
 // research/rgbcurves/model.py, bit for bit. Not in LOOKS.BIN or the photo code yet: set on the camera's RGB row.
 import type { Look } from './pack';
@@ -22,11 +22,7 @@ export const hasCurves = (l: Look) => !!l.rgb && CHANNELS.some((c) => !curveIsFl
 function prm(v: number[]) {
   const Y = v.map((x) => Math.max(-CURVE_MAX, Math.min(CURVE_MAX, x)) * CURVE_STEP);
   const d = [0, 1, 2, 3].map((i) => tdiv((Y[i + 1] - Y[i]) * 4096, H[i]));
-  const m = [d[0], 0, 0, 0, d[3]];
-  for (let i = 1; i < 4; i++) {
-    const a = d[i - 1], b = d[i];
-    m[i] = a === 0 || b === 0 || (a < 0) !== (b < 0) ? 0 : tdiv(2 * a * b, a + b);
-  }
+  const m = [d[0], (d[0] + d[1]) >> 1, (d[1] + d[2]) >> 1, (d[2] + d[3]) >> 1, d[3]];   // Catmull-Rom tangents
   return { Y, A: [0, 1, 2, 3].map((i) => (H[i] * m[i]) >> 12), B: [0, 1, 2, 3].map((i) => (H[i] * m[i + 1]) >> 12) };
 }
 

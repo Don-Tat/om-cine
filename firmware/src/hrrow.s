@@ -11,84 +11,11 @@
  * the row's own count G != 0 (ck_kset / ck_jset, rz_def); the whole-profile reset clears G (gs_zk).
  * The capture (xblock xb_gs) passes the radius to hl_sel with the strength. Debug log: NOW's "Halation Radius on
  * COLOR 1-4". Photo code: byte 63 bits 2..3 (ex_rz).
- * The row's tables and helpers are here in .ext14 (the GX4-proven reserve after the debug log), with the item table
- * and the two re-hashed row switches moved here from the full .ext11. */
+ * Its helpers are here in .ext14 (the GX4-proven reserve after the debug log), with the item table and the two
+ * re-hashed row switches moved here from the full .ext11. The choice row itself was retired in menu-order: the
+ * Halation page sets the radius. */
  .section .ext14,"ax"
  .balign 4
-rz_tab:                           /* picture mode -> the row's bar id (as sz_tab) */
- .long 54, RZB, 55, RZB + 1, 56, RZB + 2, 64, RZB + 3
-rz_title:
- .short 4, ST_RZT
- .long 0x6154b480
-rz_l0:                            /* the title with its value */
- OPT 0, 4, ST_RZ0
- OPT 1, 4, ST_RZ0 + 1
- OPT 2, 4, ST_RZ0 + 2
- OPT 3, 4, ST_RZ0 + 3
-rz_l1:                            /* the left column: Bloom / Tight / Med / Wide (mkicons PICTURES[15..18]; r4: pictures as the
-                                     Grain Size row's, 82 x 62) */
- OPT 0, 3, IC_RZ0
- OPT 1, 3, IC_RZ0 + 1
- OPT 2, 3, IC_RZ0 + 2
- OPT 3, 3, IC_RZ0 + 3
-rz_l2:                            /* the strip: r4, pictures (mkicons PICTURES[19..22], 100 x 76, as Grain Size's strip; were the
-                                     words ST_RZS + r in the camera's font) */
- OPT 0, 3, IC_RZS
- OPT 1, 3, IC_RZS + 1
- OPT 2, 3, IC_RZS + 2
- OPT 3, 3, IC_RZS + 3
- .section .ext15,"ax"              /* split-tone row: the strings moved to .ext15 (it_tab grew by one entry; .ext14 was full) */
- .balign 4
-rz_strs:
- .long rzt_str, rz0_str, rz1_str, rz2_str, rz3_str, rzs0_str, rzs1_str, rzs2_str, rzs3_str
- .balign 2
-rzt_str:                           /* "Halation Radius"; the title */
- .short 72, 97, 108, 97, 116, 105, 111, 110, 32, 82, 97, 100, 105, 117, 115, 0
-rz0_str:                           /* "Halation Radius: Bloom"; the title with its value */
- .short 72, 97, 108, 97, 116, 105, 111, 110, 32, 82, 97, 100, 105, 117, 115, 58, 32, 66, 108, 111, 111, 109, 0
-rz1_str:                           /* "Halation Radius: Tight" */
- .short 72, 97, 108, 97, 116, 105, 111, 110, 32, 82, 97, 100, 105, 117, 115, 58, 32, 84, 105, 103, 104, 116, 0
-rz2_str:                           /* "Halation Radius: Medium" */
- .short 72, 97, 108, 97, 116, 105, 111, 110, 32, 82, 97, 100, 105, 117, 115, 58, 32, 77, 101, 100, 105, 117, 109, 0
-rz3_str:                           /* "Halation Radius: Wide" */
- .short 72, 97, 108, 97, 116, 105, 111, 110, 32, 82, 97, 100, 105, 117, 115, 58, 32, 87, 105, 100, 101, 0
-rzs0_str:                           /* "Bloom"; the strip */
- .short 66, 108, 111, 111, 109, 0
-rzs1_str:                           /* "Tight" */
- .short 84, 105, 103, 104, 116, 0
-rzs2_str:                           /* "Med"; "Medium" is too wide for a cell (as Grain Size) */
- .short 77, 101, 100, 0
-rzs3_str:                           /* "Wide" */
- .short 87, 105, 100, 101, 0
- .balign 2
- .section .ext14,"ax"
-
-/* rz_str <- jmp from st_get (its frame: ret [d2],8), d0 = ST_RZT .. ST_RZS + 3 -> a0 the UTF-16 string. */
-rz_str:
- mov d0,d2
- add -ST_RZT,d2
- asl2 d2
- mov rz_strs,a0
- add d2,a0
- mov (a0),a0
- ret [d2],8
-
-/* rz_lc <- jmp from gr_lc (the left column's item -> setting id lookup, same frame), d0 = RZ_IT: rz_tab, 4 entries. */
-rz_lc:
- mov rz_tab,a3
- mov 4,d2
- jmp lc_back
-
-/* Row-switch cases (build.py sw_add, as Grain Size's): the choice row's id is ours, RZB + k. */
- CHC rz_a, RZB, cha_back
- CHC rz_b, RZB, chb_back
- CHC rz_c, RZB, chc_back
- CHC rz_d, RZB, chd_back
- CHC rz_f, RZB, chf_back
-lc_rz:                            /* row switch 0x6155124c (the left column's cell): as lc_sz */
- mov RZ_IT,d2
- jmp lc_go
-
 /* rz_eff: `call rz_eff,[d2,d3,a2],16`, a0 = COLOR k's slot (P + 32 + 64k) -> d0 its radius 0 Bloom, 1 Tight, 2 Medium,
  * 3 Wide (0 also when there is no settings block). Uses d0, d1, a0, a1 (keeps a3). Also the block's xb_gs (RZ_EFF). */
 rz_eff:
@@ -249,8 +176,8 @@ lg_rzn:
  ret [d2,d3,a2,a3],24
 lg_rz0:
  .asciz "\r\nHalation Radius on COLOR 1-4: "
-lg_rzw:
- .ascii "Bloom\000Tight\000Medium\000Wide\000"
+lg_rzw:                           /* menu-order: 0 (as built) is Medium, Bloom retired */
+ .ascii "Medium\000Tight\000Medium\000Wide\000"
  .balign 4
 
  .balign 8

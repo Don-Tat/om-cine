@@ -28,24 +28,31 @@ import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
 
-W, H = 400, 64
-BG = 72                               # the bar's ground: palette 0x11282828, almost clear (the camera shows the live
-                                      # view through it, h2 photo)
-SWW, TW, SLW = 40, 50, 70             # swatch, text, slider widths; 40 + 3 * (50 + 70) = 400
+W, H = 676, 64                        # menu-order: across the camera's slider band (was 400)
+BG = 0                                # the bar's ground: clear, over the camera's slider band (menu-order; was palette
+                                      # 72, 0x11282828, almost clear)
+SWW, TW, SLW = 40, 56, 156            # swatch, text, slider widths; 40 + 3 * (56 + 156) = 676
 SW_Y0, SW_Y1 = 13, 50                 # the swatch box's rows: outline 13 / 50, white 14 / 49, colour 15..48 (34 x 34)
 SL_Y0, SL_Y1 = 14, 49                 # the slider's outline rows; its gradient rows 15..48 (as the swatch's colour)
-GX0, GW = 2, 64                       # the gradient's first column in the slider part and its width
+GX0, GW = 2, 150                      # the gradient's first column in the slider part and its width
 CAP = 20                              # the value's cap height (rows 22..41)
 MID2 = H - 1                          # twice the middle row line (31.5): every part is symmetric about it
 HUE = [60, 35, 15, 355, 320, 280, 235, 205, 180, 155, 120, 85]   # docs/PHOTO_TO_LOOK.md, slices 0..11
 DEG = 5.5                             # degrees of hue a step; + turns toward the next slice (lower HSV hue)
 FIELD_OF_AXIS = {2: 0, 0: 1, 1: 2}    # the editor's page (P+AXIS: 2 Hue, 0 Saturation, 1 Luminance) -> its field
 PAD = 50                              # rows over the bar (w2 / w3 had 136 clear ones, w4..v0.41-alpha none, v0.41-a2 24):
-PH = H + PAD                          # the INFO hint (hint_rows), the camera's guide height (v0.41-a3); the Split toning
+BOT = 6                               # menu-order: clear rows under the bar, for the Halation and Film Grain pages'
+                                      # padding (more do not fit HB_BUF there); the picture is centred in its
+                                      # widget, so the bar stays where it was
+PH = H + PAD + BOT                    # the INFO hint (hint_rows), the camera's guide height (v0.41-a3); the Split toning
                                       # bar leaves them clear (entry 0), so both bars stay where they were
+PW = 680                              # the picture's width (feature/menu-order): the row pages (Halation, Film Grain, Corrections, Glow / Clarity)
+                                      # take it whole; this bar takes W px at the left, clear (entry 0) after
 HINT = 'H/S/L'                        # the hint: INFO steps the page H -> S -> L (sp_inf, hb_next)
+HINT_R = 400                          # the hint's right limit (see hint_layout)
+HINT_X = 22                           # the hint's left margin: its ink at screen x 181, as the row pages' titles
 KEYW = 66                             # the guide's INFO key part (rgbpics.info_key: the key and its rim)
-GHDR = bytes([(PH - 1) & 255, ((PH - 1) >> 8 & 3) | (((W - 1) & 15) << 4), ((W - 1) >> 4) & 63, 11])
+GHDR = bytes([(PH - 1) & 255, ((PH - 1) >> 8 & 3) | (((PW - 1) & 15) << 4), ((PW - 1) >> 4) & 63, 11])
 GREY, BLACK, WHITE = 64, 7, 10        # palette 62: 0xff808080, 0xff000000, 0xfffefefe
 SLOT0, NSLOT = 108, 13                # palette 62's unused entries 108..120 (stock 0x01010101)
 FREE_STOCK = 0x01010101
@@ -189,6 +196,7 @@ def row_parts(c, h, s, l, axis, y, P):
 
 
 def row_tokens(row):
+    row = [int(v) for v in row]           # plain ints: numpy's per-item reads made this the card build's slowest step
     toks = []; i = 0
     while i < len(row):
         v = int(row[i]); r = 1
@@ -243,11 +251,13 @@ def hint_key():
 
 def hint_layout(word):
     """the hint over a bar as hbar.s's hint_rows puts it together, row by row: a clear part (entry 0) of `left` px,
-    the word part, the key part, a clear part of `right` px; the word and key centred over the three fields (x 40..399).
+    the word part, the key part, a clear part of `right` px; left-aligned with the row pages' titles (screen x 181)
+    and ending before HINT_R, clear of the wheel's right-hand dial labels.
     -> (left, word part, key part, right)"""
     wp, k = guide_word(word), hint_key()
-    left = 40 + (W - 40 - wp.shape[1] - KEYW) // 2
-    right = W - left - wp.shape[1] - KEYW
+    left = HINT_X
+    assert left + wp.shape[1] + KEYW <= HINT_R
+    right = PW - left - wp.shape[1] - KEYW
     assert left > 0 and right > 0
     return left, wp, k, right
 
@@ -259,11 +269,21 @@ def hint_rows(word=None):
     return np.hstack([np.zeros((PAD, left), dtype=np.uint8), wp, k, np.zeros((PAD, right), dtype=np.uint8)])
 
 
+def pad_tokens():
+    """a bar row's clear part after its W px, to the picture's width"""
+    return row_tokens(np.zeros(PW - W, dtype=np.uint8))
+
+
 def hint_tokens(word=None):
     """the hint's tokens as hint_rows (hbar.s) puts them out: each row's four parts in turn."""
     left, wp, k, right = hint_layout(word or HINT)
     cl, cr = row_tokens(np.zeros(left, dtype=np.uint8)), row_tokens(np.zeros(right, dtype=np.uint8))
     return [t for y in range(PAD) for t in cl + row_tokens(wp[y]) + row_tokens(k[y]) + cr]
+
+
+def bottom_tokens():
+    """the BOT clear rows under the bar, each one PW-wide clear part (hbar.s bar_bot)"""
+    return row_tokens(np.zeros(PW, dtype=np.uint8)) * BOT
 
 
 def stream(c, h, s, l, axis, P=None):
@@ -273,7 +293,8 @@ def stream(c, h, s, l, axis, P=None):
     toks = hint_tokens()
     for y in range(H):
         for p in row_parts(c, h, s, l, axis, y, P): toks += row_tokens(p)
-    return pack(toks)
+        toks += pad_tokens()
+    return pack(toks + bottom_tokens())
 
 
 def render(c, h, s, l, axis, P=None):
@@ -312,6 +333,7 @@ def inc(P=None):
         for f in range(3):
             n += max(L(P['text'][f][a][v][y]) for a in (0, 1) for v in range(11))
             n += gmax[1 + f] if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
+        n += len(pad_tokens())
     worst = len(pack([0] * (n + len(hint_tokens()))))
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     return (f'.set HB_WORST, {worst}\n.set HB_HDR, {int.from_bytes(GHDR, "little"):#x}\n.set HB_H, {H}\n.set HB_PH, {PH}\n.set HB_PAD, {PAD}\n'

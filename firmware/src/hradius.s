@@ -36,7 +36,8 @@
 
 /* hl_sel: `call hl_sel,[d2,d3,a2,a3],124`, as hl_run (a0 = buffer record), d0 = strength | radius << 8 (the
  * capture passes each COLOR's Halation Radius, rz_eff). Radius 0 there: hr_rad's (0 in a release; the emulator checks
- * and the fixed-radius test builds set it); still 0: v0.40's hl_run with the strength alone. */
+ * and the fixed-radius test builds set it); still 0: Medium (menu-order: Bloom
+ * retired; hl_run is hr_run's fallback). */
  .globl hl_sel
 hl_sel:
  mov d0,d1
@@ -48,7 +49,7 @@ hl_sel:
  movbu (hr_rad),d1
  cmp 0,d1
  bne 1f
- jmp hl_run
+ mov 2,d1                         /* menu-order: Bloom retired, a film as built gets Medium (hl_run stays hr_run's fallback) */
 1:
  jmp hr_run
 
