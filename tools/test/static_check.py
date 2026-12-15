@@ -176,6 +176,9 @@ def card_layout_problems(rel, out):
     return probs
 
 
+SD_SUMS_PREFIX = 'sd/'   # SHA256SUMS paths of a release's SD card build, when the folder holds both (from v0.42)
+
+
 def release_rebuild(build, stock, all_releases=False):
     if hashlib.sha256(pathlib.Path(stock).read_bytes()).hexdigest() == MAIN_SHA:
         raise Skip('--stock must be the official .BIN file, not the decoded block')
@@ -189,34 +192,42 @@ def release_rebuild(build, stock, all_releases=False):
     if not rels:
         raise Skip('no release folders')
     fails = []
-    newest = rels[-1:] + ([rels[-1] + '-sd'] if rels[-1] + '-sd' in rels else [])   # with its SD card release
+    newest = rels[-1:] + ([rels[-1] + '-sd'] if rels[-1] + '-sd' in rels else [])   # with its SD card release (to v0.41.1)
     for rel in rels if all_releases else newest:
-        want = next((l.split()[0] for l in (RELEASES / rel / 'SHA256SUMS').read_text().splitlines()
-                     if len(l.split()) > 1 and l.split()[1] == PACKAGE_PATH), None)
-        if not want:
-            fails.append(f'{rel}: SHA256SUMS has no {PACKAGE_PATH} line')
-            continue
-        t0 = time.time()
-        with tempfile.TemporaryDirectory() as tmp:
-            r = subprocess.run([py, str(PATCH_PY), '--release', rel, '--stock', str(stock), '--out', str(pathlib.Path(tmp) / 'SD card files')],
-                               capture_output=True, text=True, timeout=RELEASE_TIMEOUT_S)
-            pkg = pathlib.Path(tmp) / 'SD card files' / PACKAGE_PATH
-            got = hashlib.sha256(pkg.read_bytes()).hexdigest() if pkg.is_file() else None
-            if r.returncode == 0:
-                fails += card_layout_problems(rel, pathlib.Path(tmp) / 'SD card files')
-            if r.returncode == 0 and (RELEASES / rel / 'sd.json').is_file():   # an SD card release: its card code too
-                sums = {l.split()[1]: l.split()[0] for l in (RELEASES / rel / 'SHA256SUMS').read_text().splitlines()
-                        if len(l.split()) > 1}
-                for n in ('OM3MOD/CORE.BIN', 'OM3MOD/CADUCEUS.BIN', 'OM3MOD/SDFULL.BIN'):
-                    f = pathlib.Path(tmp) / 'SD card files' / n
-                    h = hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None
-                    if h != sums.get(n):
-                        fails.append(f'{rel}: patch.py made {n} {h}, SHA256SUMS says {sums.get(n)}')
-        took = time.time() - t0
-        print(f'  {rel}: {"match" if got == want else "MISMATCH"} in {took:.1f} s')
-        if got != want:
-            fails.append(f'{rel}: patch.py made {got or "no package (" + (r.stdout + r.stderr).strip()[-200:] + ")"}, '
-                         f'SHA256SUMS says {want}')
+        sums = {l.split()[1]: l.split()[0] for l in (RELEASES / rel / 'SHA256SUMS').read_text().splitlines()
+                if len(l.split()) > 1}
+        # Each build the folder holds: (its SHA256SUMS path prefix, SD card build?). A vX-sd folder (to v0.41.1) is the
+        # SD card build alone, plain paths; from v0.42 a vX folder with sd.json holds both, the SD build's under sd/.
+        if rel.endswith('-sd'):
+            builds = [('', True)]
+        else:
+            builds = [('', False)] + ([(SD_SUMS_PREFIX, True)] if (RELEASES / rel / 'sd.json').is_file() else [])
+        for prefix, sd in builds:
+            name = rel + (' (SD card build)' if prefix else '')
+            want = sums.get(prefix + PACKAGE_PATH)
+            if not want:
+                fails.append(f'{name}: SHA256SUMS has no {prefix}{PACKAGE_PATH} line')
+                continue
+            t0 = time.time()
+            with tempfile.TemporaryDirectory() as tmp:
+                r = subprocess.run([py, str(PATCH_PY), '--release', rel, '--stock', str(stock), '--out',
+                                    str(pathlib.Path(tmp) / 'SD card files')] + (['--sd'] if sd else []),
+                                   capture_output=True, text=True, timeout=RELEASE_TIMEOUT_S)
+                pkg = pathlib.Path(tmp) / 'SD card files' / PACKAGE_PATH
+                got = hashlib.sha256(pkg.read_bytes()).hexdigest() if pkg.is_file() else None
+                if r.returncode == 0:
+                    fails += card_layout_problems(rel, pathlib.Path(tmp) / 'SD card files')
+                if r.returncode == 0 and sd:                   # the SD card build: its card code too
+                    for n in ('OM3MOD/CORE.BIN', 'OM3MOD/CADUCEUS.BIN', 'OM3MOD/SDFULL.BIN'):
+                        f = pathlib.Path(tmp) / 'SD card files' / n
+                        h = hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None
+                        if h != sums.get(prefix + n):
+                            fails.append(f'{name}: patch.py made {n} {h}, SHA256SUMS says {sums.get(prefix + n)}')
+            took = time.time() - t0
+            print(f'  {name}: {"match" if got == want else "MISMATCH"} in {took:.1f} s')
+            if got != want:
+                fails.append(f'{name}: patch.py made {got or "no package (" + (r.stdout + r.stderr).strip()[-200:] + ")"}, '
+                             f'SHA256SUMS says {want}')
     return fails
 
 

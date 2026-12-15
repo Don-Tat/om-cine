@@ -19,8 +19,8 @@ and next to it, in "Keep on your computer", never for the card:
   README.txt             what these are and how to go back to stock
 Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 
---sd (when the release folder has sd.json; a release folder named vX-sd, from v0.41.1-sd, is an SD card release
-and makes only this): the SD card build instead. The firmware is the
+--sd (when the release folder has sd.json: from v0.42 each release holds both builds, and without --sd the wizard
+asks which; v0.41.1-sd, a folder of its own, makes only this): the SD card build instead. The firmware is the
 official one plus a small loader only (firmware/sdcard/loader.s); Caduceus itself comes from the card at each
 switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch, and
 OM3MOD/SDFULL.BIN). It starts about a second and a half after switch-on. Without the card the camera runs as stock.
@@ -466,7 +466,7 @@ def main():
     ap.add_argument('--release', choices=rels, help='version to make (default: the newest, ' + rels[-1] + ')')
     ap.add_argument('--out', default=str(ROOT / 'SD card files'))
     ap.add_argument('--card', help='an SD card (its top folder): copy DCOLYMP and OM3MOD onto it after building')
-    ap.add_argument('--sd', action='store_true', help='the SD card build (an SD card release, vX-sd): only a small loader is flashed')
+    ap.add_argument('--sd', action='store_true', help='the SD card build (a release with sd.json): only a small loader is flashed')
     a = ap.parse_args()
     rel = a.release
     if not rel:
@@ -491,7 +491,7 @@ def main():
     if rel.endswith('-sd'):                        # an SD card release (releases/vX-sd: sd.json + the release's
         a.sd = True                                # patch.json): the SD card build only, no question
     if a.sd and not sd:
-        print(f'Stopped: {rel} has no SD card build (choose an SD card release, for example v0.41.1-sd).')
+        print(f'Stopped: {rel} has no SD card build (choose a release that has one, for example v0.41.1-sd).')
         return 1
     if sd and not a.sd and sys.stdin.isatty():
         print('Which build?')

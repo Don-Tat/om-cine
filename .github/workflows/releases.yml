@@ -3,6 +3,7 @@
 # kit for developers). A new release also gets caduceus-om3-vX-install.zip (tools/mkinstallzip.py), the small download for users.
 # A folder may hold COMMIT (a commit SHA) to tag an earlier commit; otherwise the release tags this push.
 # A folder named vX-sd is the SD card release of vX (sd.json + vX's patch.json): its own page, never marked Latest.
+# (Up to v0.41.1-sd. From v0.42 a vX folder holds both builds, sd.json included: one page, one install zip.)
 # A test version (a name with -alpha, -beta or -rc, also its -sd) is published as a pre-release, never marked Latest.
 name: Releases
 on:

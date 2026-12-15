@@ -81,6 +81,8 @@ the launchers never copy them to the card.
 
 **From v0.42 on, test versions come from `main` too:** each has its folder here like a full release and is
 published by the same Action as a pre-release (any name with `-alpha`, `-beta` or `-rc`), never marked Latest. The
-`try/...` branches above were the old way.
+`try/...` branches above were the old way. **From v0.42 each version is one release with both builds:** the SD card
+build's `sd.json` sits in the same folder (its checksums under `sd/` in `SHA256SUMS`), and the install zip's launcher
+asks which build. v0.41.1-sd, a folder of its own, was the last separate SD card release.
 
 See [CHANGELOG.md](../CHANGELOG.md) for the full history.

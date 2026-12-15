@@ -96,7 +96,10 @@ Test versions (alpha, beta, rc) and full releases are made the same way, from `m
 owner's camera test, then a `releases/vX` folder pushed to `main` (owner's OK), which tags that commit and publishes
 the release. A name with `-alpha`, `-beta` or `-rc` is published as a pre-release, never "Latest"; the README "Latest"
 line and the install guide stay on the last full release. A fix for an old release without the newer features: a short
-branch from that release's tag, only then.
+branch from that release's tag, only then. **One release per version, both builds (owner, 2026-12-15, crombach's
+suggestion in #181):** from v0.42 the SD card build is in the same `releases/vX` folder (its `sd.json`; its checksums in
+`SHA256SUMS` under `sd/`, e.g. `sd/DCOLYMP/E1479999.BIN`), one release page and one install zip whose launcher asks
+which build. No more `vX-sd` folders (v0.41.1-sd was the last).
 
 `tools/mkpatch.py` makes `releases/vX/patch.json` from a build; `firmware/patch.py --release vX` must rebuild the
 camera-tested package byte for byte (`SHA256SUMS`). Update `CHANGELOG.md` (its section and a row in the "At a glance" table), `releases/README.md`, `README.md` (the
