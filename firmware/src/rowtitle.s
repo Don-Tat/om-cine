@@ -34,6 +34,15 @@
  * Elsewhere (every other picture of every screen): a few compares and the stock instructions. */
 /* RT_DT, RT_PD, RT_PE, RT_BACK, RT_FONT, RT_FMODE, RT_FREST: editor.ld */
 .set RT_SCRH, 600                  /* the screen's height (rear and viewfinder) */
+/* The camera's own pictures we draw (its picture table: the word at (RT_PICTAB) + 4 id -> the descriptor; read at run
+ * time, never copied; docs/DESIGN.md B16), as on its slider pages (Contrast, om-emu draw log): */
+.set RT_PICTAB, 0x60379740         /* the camera's picture table (pointer) */
+.set RT_ID_DIAL, 10321             /* the rear dial's sign, 50 x 36 */
+.set RT_ID_FDIAL, 10320            /* the front dial's */
+.set RT_ID_D0, 12960               /* the value's digits 0..9, 22 x 38 */
+.set RT_ID_PM, 12970               /* its signs: "±", "+", "−", 16 x 38 */
+.set RT_ID_PLUS, 12971
+.set RT_ID_MINUS, 12972
 .set RT_LIFT, 72                   /* rows the clip's top is lifted for what is drawn over the object (titles at 446) */
 .set RT_XSPLIT, 30                 /* the page object's x: the viewfinder's 5 below this, the rear's 55 above (build.py) */
 .set RT_FONTID, 1                  /* the camera's slider titles' font (their text object's +128) */
@@ -59,6 +68,12 @@ rt_ctop:                          /* the clip's top, while rt_text / rt_pic draw
 rt_font:                          /* the gc's font before rt_text's */
  .long 0
 rt_cxy:                           /* the clip's x1, y1 (one word), while rt_text / rt_pic draw */
+ .long 0
+rt_cx2:                           /* the clip's x2, y2 (one word), while rt_pic draws with rt_edge */
+ .long 0
+rt_edge:                          /* rt_pic: 0, or the clip's x2 for its next draw (the screen's right edge) */
+ .long 0
+rt_v:                             /* rt_items: the value (-5..+5) while its pictures are drawn */
  .long 0
 rt_mode:                          /* the gc's +52 (draw mode) before rt_text's 2 */
  .long 0
@@ -186,11 +201,31 @@ rt_draw:
  mov (a0),a1
  cmp 0,a1
  beq 13f
- movhu (8,a0),d2
- movhu (10,a0),d3
+ movhu (4,a0),d0                  /* its x; below 0: from the screen's right edge (a one-slider page's dial sign, at
+                                   * the camera's place: rear x 840, 59 from the edge; the viewfinder 740; camera-tested),
+                                   * the clip's right then out to that edge as rt_band's */
+ exth d0
+ cmp 0,d0
+ bge 12f
+ mov 799,d1
+ cmp RT_XSPLIT,d2
+ blt 11f
+ mov 899,d1
+11:
+ mov d1,(rt_edge)
+ add d1,d0
+ sub d2,d0
+12:
  movhu (6,a0),d1
  exth d1
- movhu (4,a0),d0
+ mov a1,d2                        /* below 0x10000: a camera picture's id (the dial sign) */
+ cmp 0x10000,d2
+ bcc 14f
+ call rt_cpic,[d2,d3,a2,a3],32
+ bra 13f
+14:
+ movhu (8,a0),d2
+ movhu (10,a0),d3
  call rt_pic,[d2,d3,a2,a3],32
 13:
  call rt_items,[d2,d3,a2,a3],32
@@ -319,11 +354,19 @@ rt_lift:
  retf [],0
 
 /* rt_pic: `call rt_pic,[d2,d3,a2,a3],32`: a2 the gc, a1 -> -> a picture's descriptor, d0 / d1 its corner in the object,
- * d2 / d3 its width / height: the camera's picture draw, the clip's top lifted RT_LIFT rows for it, then put back. */
+ * d2 / d3 its width / height: the camera's picture draw, the clip's top lifted RT_LIFT rows for it (and its right to
+ * rt_edge when set; rt_edge cleared after), then put back. */
 rt_pic:
  mov d0,(rt_box)                  /* the corner, while the clip is lifted */
  mov d1,(rt_box + 4)
  call rt_lift,[],0
+ mov (rt_edge),d0                 /* rt_edge: the clip's right out to it, for this draw only */
+ cmp 0,d0
+ beq 1f
+ mov (28,a2),d1
+ mov d1,(rt_cx2)
+ movhu d0,(28,a2)
+1:
  mov (rt_box),d0
  mov (rt_box + 4),d1
  mov d2,(4,sp)
@@ -334,6 +377,35 @@ rt_pic:
  call RT_PD,[d2,d3,a2,a3],40
  mov (rt_cxy),d0
  mov d0,(24,a2)
+ mov (rt_edge),d0
+ cmp 0,d0
+ beq 2f
+ mov (rt_cx2),d0
+ mov d0,(28,a2)
+ clr d0
+ mov d0,(rt_edge)
+2:
+ ret [d2,d3,a2,a3],32
+
+/* rt_cpic: `call rt_cpic,[d2,d3,a2,a3],32`: a2 the gc, d0 / d1 the corner in the object, d2 a camera picture's id:
+ * rt_pic with the camera's own descriptor (its width and height from it). A missing table or entry: nothing drawn
+ * (rt_edge cleared as rt_pic would). */
+rt_cpic:
+ mov (RT_PICTAB),a1
+ cmp 0,a1
+ beq 9f
+ asl2 d2
+ add d2,a1
+ mov (a1),a0
+ cmp 0,a0
+ beq 9f
+ movhu (2,a0),d2
+ movhu (4,a0),d3
+ call rt_pic,[d2,d3,a2,a3],32
+ ret [d2,d3,a2,a3],32
+9:
+ clr d0
+ mov d0,(rt_edge)
  ret [d2,d3,a2,a3],32
 
 /* rt_items: `call rt_items,[d2,d3,a2,a3],32`: a2 the gc; (rt_page) the row page's pg_key: its text items (mkrowpage.py
@@ -357,7 +429,7 @@ rt_items:
  mov (16,sp),a1
  mov (a1),a3                      /* the string, or 0: the value */
  cmp 0,a3
- bne 3f
+ bne 6f
  mov (rt_page),d0                 /* the value: its dial's step (pg_key: rear << 4 | front), at most steps - 1 */
  movbu (13,a1),d1
  cmp 0,d1
@@ -373,6 +445,10 @@ rt_items:
 21:
  movbu (14,a1),d1
  add d1,d0
+ mov d0,d1                        /* -5..+5: the camera's own value pictures, as its slider pages (its font */
+ add 5 - PG_DZ,d1                 /* has no "±"; text would not line up with them) */
+ cmp 11,d1
+ bcs 5f
  asl2 d0
  mov pg_dgs,a0
  add d0,a0
@@ -388,6 +464,7 @@ rt_items:
  add rt_sty,d0
  mov rt_box,d1
  call rt_text,[d2,d3,a2,a3],20
+4:
  mov (16,sp),d0
  add 16,d0
  mov d0,(16,sp)
@@ -395,6 +472,40 @@ rt_items:
  add -1,d0
  mov d0,(20,sp)
  bra 1b
+5:                                /* the value v = d0 - PG_DZ: its sign's picture, then its digit's, at the camera's */
+ add -PG_DZ,d0                    /* places (mkrowpage CAM_VAL_X) */
+ mov d0,(rt_v)
+ mov RT_ID_PM,d2
+ cmp 0,d0
+ beq 51f
+ mov RT_ID_PLUS,d2
+ cmp 0,d0
+ bgt 51f
+ mov RT_ID_MINUS,d2
+51:
+ mov PG_SX,d0
+ mov PG_VY,d1
+ call rt_cpic,[d2,d3,a2,a3],32
+ mov (rt_v),d0
+ cmp 0,d0
+ bge 52f
+ not d0
+ inc d0
+52:
+ mov RT_ID_D0,d2
+ add d0,d2
+ mov PG_DX,d0
+ mov PG_VY,d1
+ call rt_cpic,[d2,d3,a2,a3],32
+ bra 4b
+6:                                /* a string, or below 0x10000 a camera picture's id (a row's dial sign) */
+ mov a3,d2
+ cmp 0x10000,d2
+ bcc 3b
+ movhu (4,a1),d0
+ movhu (6,a1),d1
+ call rt_cpic,[d2,d3,a2,a3],32
+ bra 4b
 9:
  ret [d2,d3,a2,a3],32
 

@@ -1050,10 +1050,10 @@ CONTRAST_CLICKS = (f's1 wait wait ok wait ok wait ' + PM_DOWN('Contrast') + f' m
 BAR_DIAL = lambda moves, off, two, three, one: (
     f'{CONTRAST_CLICKS} {moves} right wait right wait expect:p:{off}={two} main+1 wait expect:p:{off}={three}'
     f' sub+1 wait sub+1 wait expect:p:{off}={one} menu wait wait s1 wait wait poweroff')
-# menu-order: Glow / Clarity is a page of one value, on the rear dial (+ Glow: slot +49 -1 a step); the front dial
-# leaves it
+# menu-order: Glow / Clarity is a page of one value (+ Glow: slot +49 -1 a step). The rear dial steps it, and so does
+# the front dial, as on the camera's own one-slider pages (docs/DESIGN.md A5): Contrast's sub+1 = -1, so +1 -> 0 -> -1
 GLOW_DIAL = (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", "Glow")} main+1 wait main+1 wait expect:p:81=fe main-1 wait '
-             'expect:p:81=ff sub+1 wait expect:p:81=ff menu wait wait s1 wait wait poweroff')
+             'expect:p:81=ff sub+1 wait expect:p:81=00 sub+1 wait expect:p:81=01 menu wait wait s1 wait wait poweroff')
 # menu-order: Halation and Film Grain are pages of two values: the rear dial steps Strength as Contrast's (+1 up), the
 # front dial the Radius / Size as Contrast's (sub+1 down)
 PAGE_DIAL = lambda row, off, two, one: (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", row)} main+1 wait main+1 wait expect:p:{off}={two}'
@@ -1115,9 +1115,26 @@ GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676
 VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 poweroff'   # (the 'g' with its outline)
 # #159 camera-titles-10 (docs/DESIGN.md C10, C11; owner: "Yes, do both"): the knob in the camera's lime, 212, 255, 0
 # (luma ~213; the old 211, 235, 0 was ~201), on Halation and on Glow / Clarity; Glow / Clarity's knob 36 px of lime as
-# the camera's (x 431..466: lime at both ends, where the old 32 px knob had its black edge).
-KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:445,534,208,218 {PM_MOVE("Halation", "Glow")} '
-                  f'expect:pxy:449,555,208,218 expect:pxy:431,555,208,218 expect:pxy:466,555,208,218 poweroff')
+# the camera's, on the camera's own pixels (x 432..467, y 538..573, centred 449.5, 555.5: lime at all four ends, black
+# just left of it), and its dot over the centre (x 447..452).
+KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:416,534,208,218 {PM_MOVE("Halation", "Glow")} '
+                  f'expect:pxy:432,555,208,218 expect:pxy:467,555,208,218 expect:pxy:449,538,208,218 expect:pxy:449,573,208,218 '
+                  f'expect:pxy:431,555,0,40 expect:pxy:452,527,240,255 poweroff')
+# A two-row page's dial signs are the camera's own pictures (docs/DESIGN.md B16): 42 px of ink from x 59, the rear dial's
+# on the top row, the front dial's below (white at points our smaller drawn signs did not reach).
+ROW_DIAL_SIGNS = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:64,525,240,255 '
+                  f'expect:pxy:91,579,240,255 poweroff')
+# The end steps on the line's ends, as the camera's (docs/DESIGN.md A5, B4): Halation's line x 416..786 (y 534, Strength;
+# y 579, Radius). Strength 0 and 5, Radius Tight: the knob's lime on the line's end column, the band's grey just past
+# the knob (where the line went on before: half a step of line past each end knob).
+# A one-slider page's title as the camera's (docs/DESIGN.md A3, B2, B16): Clarity / Glow shows the camera's rear dial
+# sign at the title line's right end (white at x 870, y 478, as Contrast's) and its value as the camera's pictures:
+# at 0 "±" (its lower bar at x 668, y 485), at -1 "−" in the same cell (its bar at y 477, nothing at y 485).
+GLOW_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:pxy:870,478,240,255 expect:pxy:668,485,240,255 '
+              'sub+1 wait expect:pxy:668,485,0,40 expect:pxy:668,477,240,255 expect:pxy:870,478,240,255 poweroff')
+SLIDER_ENDS = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:416,534,208,218 expect:pxy:400,534,20,40 '
+               + 'main+1 wait ' * 5 + 'expect:pxy:786,534,208,218 expect:pxy:802,534,20,40 '
+               'sub+1 wait expect:pxy:416,579,208,218 expect:pxy:400,579,20,40 poweroff')
 # #159 camera-titles-6 (owner on camera-titles-5: "the rows are way to close on halation and grain, and they straight up
 # overlap in corrections"; "the tone info on curves and blue info etc on color mix also need to move to the left"; "wb
 # comp should move to the left as well"): Corrections' two rows of text with clear rows between them (y 545..550); the
@@ -2083,6 +2100,9 @@ TESTS = {
     'curve-page-titles-over-the-key': [Boot(CURVE_TITLE_LEFT)],
     'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
     'slider-knob-as-the-cameras': [Boot(KNOB_AS_CAMERA)],
+    'slider-end-knob-on-line-end': [Boot(SLIDER_ENDS)],
+    'row-page-dial-signs-the-cameras-pictures': [Boot(ROW_DIAL_SIGNS)],
+    'glow-title-sign-and-plus-minus-zero': [Boot(GLOW_TITLE)],
     'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
     'row-pages-text-centred-on-the-bars': [Boot(ROWS_ON_BARS)],
     'curve-page-keys-at-the-left': [Boot(KEYS_LEFT)],

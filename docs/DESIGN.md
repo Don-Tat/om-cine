@@ -79,6 +79,8 @@ Status: stock. Camera 2, AF and video tabs: unknown (not captured).
 | **Slider page:** the setting's name, then its value as a picture, left edge fixed. | Value ink from x 666, y 462..491 (glyph cells from x 663: sign 16 wide, digit 22 wide, 38 rows from y 458). "±0", "+1", "−2". | stock |
 | **Choice page:** on arriving at the row, the setting's name ("Gradation"). **After a change, the name plus the choice's full name** ("Gradation High Key", "Film Grain Effect Low"), or the choice's name alone ("B:Blue", "Sunny 5300K", "Portrait"). | | stock |
 | A **dial sign** at the right end. | x 844..885, y 469..486; on slider and choice pages alike. | stock |
+| **One sign, the rear dial's**, though both dials step a slider page's value. | Contrast: the rear dial's sign only. | stock |
+| **Zero is "±0"**, never "0": a picture (A2). | Contrast: "±" x 666..675 (a 10 px plus over a 10 px bar), "0" x 681..698, y 462..491. | stock |
 | **Picture pages have no title** (colour wheel, Highlight & Shadow curve, Color Filter, Color Creator). | | stock |
 
 ### A4. The band
@@ -96,10 +98,11 @@ Status: stock. Camera 2, AF and video tabs: unknown (not captured).
 | Line: black, 4 rows, no step marks. | x 138..761 (624 px), y 553..556. | stock |
 | Knob: lime disc, 2 px black edge. | 36 px of lime (40 with the edge), centre y 555.5. | stock |
 | Knob positions (5 steps, −2..+2): | centres x 139.5, 294.5, 449.5, 604.5, 759.5: 155 px a step, the end steps on the line's ends. Other step counts: unknown. | stock |
+| **The end steps sit on the line's two ends**: no line past the first or the last knob, no space kept at either end. | The line 138..761 runs from the first knob's centre to the last's. | stock |
 | A white dot over the **centre (0)**; it does not move with the value. | White 6 x 6 at x 447..452, y 525..530, 2 px black edge. | stock |
 | "−" left, "+" right; **grey at the end of the range.** | − x 56..93, y 553..556. + x 806..843, y 536..573. Grey 115. | stock |
 | Shading Effect: small pictures at the ends, a small − / + above each. | Pictures x 52..97 and 802..847, y 552..587. | stock |
-| Lower values on the left. ◀▶ and both dials step the value. | om-emu: main dial +1 = +1, sub dial +1 = −1, ▶ = +1, ◀ = −1. Which dial is which on the body: unknown. | stock |
+| Lower values on the left. ◀▶ and **both dials** step the value: a page of one slider answers either dial. | om-emu: main dial +1 = +1, sub dial +1 = −1, ▶ = +1, ◀ = −1. Which dial is which on the body: unknown. | stock |
 
 ### A6. Choice pages (Gradation, Film Grain Effect, Monochrome Color, profile strips, Add Effects, WB)
 
@@ -175,7 +178,8 @@ Status: stock (two states).
 
 ### A14. Keys
 
-▲▼ move between rows. ◀▶ and both dials change the value. INFO switches a page's mode. OK held resets. Status:
+▲▼ move between rows. ◀▶ and both dials change the value (on a slider page, either dial steps its one slider).
+INFO switches a page's mode. OK held resets. Status:
 stock (om-emu) for all but OK held, which is read from the hint.
 
 ### A15. Wording
@@ -191,12 +195,16 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
    menus). **Smaller words are pictures** in the camera's heights: 32 rows in a strip, 24 for a value or label; white
    with a 2 px black edge. (A2)
 2. **Title:** on the title line, centred on the screen's middle, in the camera's box. A slider page adds its value
-   from x 666. A choice page shows the setting's name, and the choice's full name after a change. The dial sign
-   goes at x 844..885. A picture page has no title. (A3)
+   from x 666 as the camera's own value pictures (B16), **zero as "±0"**, never a bare "0". A choice page shows the setting's name, and the
+   choice's full name after a change. The dial sign goes at x 844..885: **one sign, the rear dial's**, on a slider
+   page too, though both dials step it. A picture page has no title. (A3)
 3. **Band:** slider and choice pages get the full-width band, y 510..599. (A4)
 4. **Slider:** line x 138..761, y 553..556, black; knob 36 px of lime 212, 255, 0 with a 2 px black edge, on
    139.5 + 620 k / (n − 1) for step k of n; the white dot over the centre; − and + at x 56..93 and 806..843, grey
-   at the end of the range. One slider per page. (A5)
+   at the end of the range. One slider per page. **The end steps on the line's ends**: the line runs from the first
+   knob's centre to the last's, with no line past either end knob. This holds on every slider of ours, the small
+   two-row ones (C2, C13) too. A slider row's padding is even: its `+` ends about as far from the right edge as its dial
+   sign starts from the left (62 px). (A5)
 5. **Choices:** 112 px cells centred on the screen's middle; the current choice olive 110, 133, 1 the band's full
    height; "<" / ">" when there are more than 7 (6 in the viewfinder). One row of choices per page. (A6)
 6. **Cursor:** the 2 px lime frame with dark olive inside, on the strip or on the column cell, never both. (A7)
@@ -208,17 +216,35 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
 9. **Left column:** one of the three cell kinds; the '*' at the cell's top right only for that row's own change
    (owner's rule, camera-tested 2026-11-14). (A10)
 10. **Disabled** things are grey 115, not hidden. (A5, A12)
-11. **Keys:** ▲▼ rows; ◀▶ and the dials change the value; INFO switches; OK held resets. (A14)
+11. **Keys:** ▲▼ rows; ◀▶ and the dials change the value; INFO switches; OK held resets. **One slider on a page:
+    both dials step it**, the same way as on Contrast (sub dial +1 = −1). Two values on a page (C2): the rear dial the
+    first, the front dial the second. (A5, A14)
 12. **Viewfinder:** every layout rect has its viewfinder copy; centre on x 399.5; lay sliders out as A11; keep
     what matters inside 800 px. (A11)
 13. **Menu rows** as the camera's: 62-row bars 64 apart, name from x 35, value to x 874, the tab's colour for the
     cursor, a drop-down for a value. Use the camera's own menu tables where we can. (A12)
-14. **Words:** the camera's terms; Title Case; short forms in cells, full names in titles. (A15)
+14. **Words:** the camera's terms; Title Case; short forms in cells, full names in titles. A slider whose two ends
+    are two effects is named for them in the slider's order, left end first ("Clarity / Glow"). (A15)
 15. **Space:** a page picture's stream must fit `HB_BUF`, 16,384 B (`firmware/build.py` asserts it). Code space at
     PR #152's build: `.ext11` 49,072 of 65,536 B; `.ext12` 130,144 of 131,072; `.ext13` 81,728 of 81,920; `.ext14`
     15,776 of 16,384; `.ext15` 130,640 of 139,264. Read the build's own SIZE lines before designing: these move
     with every change. So: large words as camera text, small words as small pictures, one stored picture tinted at
     run time, only the moving parts drawn live.
+16. **The camera's own pictures first.** Where the camera has a picture for a thing (a dial sign, a value's sign or
+    digit), draw that picture by its id, at the place the camera draws it, rather than a copy of our own. Read it at
+    run time from the camera's picture table (`(0x60379740)` + 4 × id → its descriptor; `rowtitle.s rt_cpic`); never
+    copy it into the repo or a card file. It then matches the camera's pages pixel for pixel, costs no card space,
+    and lines up with the camera's other values. A slider page's value is always the camera's pictures: the sign in
+    its 16 px cell from x 663, the digit in its 22 px cell from x 679, both 38 rows from y 458, so "±0", "+1" and
+    "−5" share one left edge. Ids on stock 1.1 (om-emu draw log, Contrast):
+
+    | Id | Picture | Size | Where Contrast draws it |
+    |---|---|---|---|
+    | 10320 | front dial's sign (teeth up) | 50 x 36 | our two-row pages' lower row |
+    | 10321 | rear dial's sign (teeth down) | 50 x 36 | x 840, y 459 |
+    | 12960..12969 | value digits 0..9, white with an outline | 22 x 38 | x 679, y 458 |
+    | 12970, 12971, 12972 | value signs "±", "+", "−" | 16 x 38 | x 663, y 458 |
+    | 12900..12959 | the small grey font | | |
 
 ---
 
@@ -233,16 +259,16 @@ camera, and a new page that departs from them needs the owner's word.
 | C1 | Curves, Color Mix | No title; INFO hint centred at the bottom. | A title, left-aligned from a fixed start, with the INFO key under it at the left. | The owner (camera-titles-5 to -9) |
 | C2 | Two values on a page | One slider or one row of choices. | Halation, Film Grain, Corrections: two rows of 45 in the band. | PR #152 |
 | C3 | Corrections' choices | 112 px cells, centred, the cell the band's full height. | Words spread to the band's ends; the box one row high. | The owner (camera-titles-3) |
-| C4 | Dial signs | One, at the title line's right end. | One per row, at its left. | PR #152 |
+| C4 | Dial signs | One, at the title line's right end. | One per row, at its left: the camera's pictures (B16), ink x 59..100, as far from the edge as each row's `+`. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
-| C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Glow / Clarity, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
+| C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Clarity / Glow, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
 | C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars. | PR #152 |
 | C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
 | C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |
 | C10 | Knob colour | 212, 255, 0. | Was 211, 235, 0 ("matched by eye"); 212, 255, 0 since camera-titles-10. | Fixed (owner: "Yes, do both"; emulator only until its camera test) |
-| C11 | Knob size on Glow / Clarity | 36 px of lime. | Was 32 px; 36 since camera-titles-10. | Fixed (as C10) |
-| C13 | Knob size on Halation, Film Grain | 36 px of lime. | 22 px (26 with its edge), on a 3-row line: two sliders share the band's 90 rows. | Follows C2 |
-| C12 | Zero on Glow / Clarity | "±0". | "0" (camera text has no "±"). | A limit of camera text; a picture would match |
+| C11 | Knob size on Clarity / Glow | 36 px of lime. | Was 32 px; 36 since camera-titles-10. | Fixed (as C10) |
+| C13 | Knob size on Halation, Film Grain | 36 px of lime. | 22 px (26 with its edge), on a 3-row line: two sliders share the band's 90 rows. The end steps on the line's ends as B4 (line x 416..666, both rows the same length), since slider-ends. | Follows C2 |
+| C12 | Zero on Clarity / Glow | "±0". | Was "0" (camera text has no "±"); since slider-ends the camera's own value pictures (B16), which line up with "+1" and "−1" as on Contrast. | Fixed (camera-tested) |
 
 ---
 

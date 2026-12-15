@@ -12,7 +12,8 @@
  * Values (rear dial / front dial): Halation Strength slot +30 (0..5) / Radius rz_eff / rz_wr (1 Tight, 0 = 2 Medium,
  * 3 Wide); Film Grain gs_eff / gs_wr (Strength 0..5 / Size 0..2); Vignette Correction slot +52 (0 On, 1 Off) /
  * Noise Filter, our bar NRB + k (-2 Off .. +1 High; read with sget, written with SetValue from the dial's own event,
- * never inside the rear dial's write); Glow / Clarity slot +49 (-5 Glow .. +5 Clarity, shown the other way) / none. */
+ * never inside the rear dial's write); Glow / Clarity slot +49 (-5 Glow .. +5 Clarity, shown the other way) on both
+ * dials, as the camera's own one-slider pages. */
 .section .ext11,"ax"
 .section .ext16,"ax"                /* the pages' tables and pool (~39 KB): section 4's gap (GX5), .ext11 has no room */
  .include "rowpage.inc"           /* PG_*, pg_pal, pg_bd, pg_t, pg_nm, pg_dg, pg_cs, pg_lt, pg_lg, pg_cmap, pg_pool */
@@ -214,8 +215,8 @@ mo_set:
  jmp sp_all8
 
 /* mo_fl / mo_fr <- jmp from st_l / st_r on the Balance footing (every register as at entry): on our rows the front
- * dial steps the Radius / Size / Noise Filter, then ed_l / ed_r (the cursor's step: the readout's refresh); on Split
- * toning's Balance step and Glow / Clarity nothing (d0 = 1). */
+ * dial steps the Radius / Size / Noise Filter, on Glow / Clarity (one slider) its value as the rear dial does, then
+ * ed_l / ed_r (the cursor's step: the readout's refresh); on Split toning's Balance step nothing (d0 = 1). */
 mo_fl:
  mov d0,(mo_sv)
  mov -1,d0
@@ -234,6 +235,8 @@ mo_fd:
  cmp GS_IT,d0
  beq 1f
  cmp VF_IT,d0
+ beq 1f
+ cmp GL_IT,d0
  beq 1f
  mov 1,d0
  rets
@@ -272,6 +275,27 @@ mo_fd:
  movhu (hb_item),d0
  cmp GS_IT,d0
  beq 4f
+ cmp GL_IT,d0
+ bne 13f
+ movbu (49,a0),d0                 /* Glow / Clarity: slot +49 = - the value shown, so the shown value + dir is */
+ extb d0                          /* the slot - dir, -5..+5 */
+ mov (mo_dir),d1
+ sub d1,d0
+ cmp -5,d0
+ bge 14f
+ mov -5,d0
+14:
+ cmp 5,d0
+ ble 15f
+ mov 5,d0
+15:
+ movbu (49,a0),d1                 /* at the end of the range: no write, no save, only the refresh */
+ extb d1
+ cmp d1,d0
+ beq 8f
+ movbu d0,(49,a0)
+ bra 7f
+13:
  call rz_eff,[d2,d3,a2],16        /* 0 (Medium, as built), 1 Tight, 2 Medium, 3 Wide */
  cmp 0,d0
  bne 2f

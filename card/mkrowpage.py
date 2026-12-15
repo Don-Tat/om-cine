@@ -13,12 +13,14 @@ Values: Halation Strength 0..5, Radius 1 Tight, 2 Medium, 3 Wide; Film Grain Str
 
 Each row of the picture is made of parts (rowpages.s pg_join does what stream() does): a title row (680 px) per page,
 or a bar row: its label part (PG_LW: margin, sign, name and value), its scale part (PG_SW) and a clear part to the
-picture's width. The scale is cut into one part per step (SW / n wide), each with and without the knob. The parts are
+picture's width. The scale is cut into one part per step (SL_L / (n - 1) wide, centred on its step: the end steps on
+the line's ends), each with and without the knob. The parts are
 stored once each in a pool of 9-bit tokens (as card/mkbars.py) with their own colour map; the knob's lime is palette
 62's spare entry 108 (mkhbar.SLOT0), written at each draw (pg_pal).
 
 usage: mkrowpage.py OUT.inc [--preview PNG]"""
 import argparse
+import functools
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
@@ -57,8 +59,11 @@ TITLE_BOX = (0, -63, 0, -2)           # its rows (y1, y2) over the page's top (y
 CAMERA_NOTE = True                    # #159 (owner: "the not shown live, can we make that match camera theme more?"):
                                       # the note drawn by the camera too, right-aligned at the page's right edge
 X0 = 4                                # the label part's margin (was 24)
-SIGN = (X0, X0 + 34)                      # the dial sign's columns
-NAME_X = X0 + 44
+# A row's dial sign: the camera's own picture (50 x 36, ink x 4..45, y 10..27), its corner in the page object's columns
+# and its rows from the row's middle (docs/DESIGN.md B16)
+ROW_SIGN_X, ROW_SIGN_DY = 0, -18
+ROW_SIGN_IDS = ('RT_ID_DIAL', 'RT_ID_FDIAL')   # rear, front
+NAME_X = X0 + 54
 NOTE = 'not shown live'
 NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
 GROUND = 52                           # palette 62: 0x99282828, the camera's slider band grey (as the first camera tests
@@ -73,20 +78,28 @@ BAND_TOP = 1                          # the page's row at the camera's band top 
 SLIDER = {False: dict(line_y=24, line=3, knob=11, sign=24, thick=3),
           True: dict(line_y=25, line=4, knob=14, sign=30, thick=3)}
 DEF_R = 2                             # the value-as-built dot's radius (its edge 1.5 more)
-EDGE = 56                             # the scale's - and + parts (the sign and a gap), each side of the steps' cells
+EDGE = 56                             # the scale's line from this column, after the - sign and its gap
+SL_L = 370                            # the small sliders' line, first knob centre to last: the end steps on the line's two
+                                      # ends, as the camera's (docs/DESIGN.md A5, B4); a multiple of 2 and 5 (3 and 6 steps). The + sign's
+                                      # right edge is then as far from the screen's as the dial sign's left edge
 WORD_EDGE = 0                         # the words' cells from the - sign's left to the + sign's right (owner: "the two
                                       # options should be closer to the edge ... as the other sliders")
 KNOB = 11                             # (old name, kept for asserts below)
 # the big slider (Glow / Clarity), as the camera's Contrast on the screen (om-emu, rear): - x 56..93 y 553..556, the line
 # x 138..761 y 553..556, the knob 36 across centred y 555.5, the as-built dot y 525..530, + x 806..843 y 536..573; the page
 # at x 55, its rows from y 510 (row 0 of big() = y 510)
-BIG_X0, BIG_CW = NW + DW + 1, 62     # its cells (knob centres 83.5 + 62 i in the page: the line's 83..706)
+BIG_X0, BIG_CW = NW + DW + 1, 62     # its cells (knob centres 85 + 62 i in the page, as the camera's)
 BIG_LINE = (43, 47, 83, 707)          # rows, columns of the line
-BIG_KY, BIG_KR, BIG_DY = 45.0, 18, 17.5   # the knob's centre row, its lime radius (+2 the edge), the dot's centre row;
-                                      # radius 18: 36 px of lime as the camera's knob (docs/DESIGN.md A5; was 16: C11)
+BIG_KY, BIG_KR = 45.5, 17.6           # the knob's centre row (- 0.5), its lime radius (+2 the edge): 36 px of lime at the
+BIG_DY, BIG_DR = 18.0, 2.6            # camera's pixels (docs/DESIGN.md A5; was 16: C11); the dot's centre row and radius
 SMALL_CAP = 17                        # the small words under the big slider; the notes over the pages: NOTE_CAP
 SMALL_BASE = 82                       # their baseline (row of big())
 BIG_VAL = (587, 667)                  # the big slider's value box on the title line (Contrast's "±0" centred at screen x 682)
+# The camera's own pictures on a one-slider page's title line, as Contrast's (docs/DESIGN.md A3, B16): drawn by
+# rowtitle.s from the camera's picture table by id (RT_ID_*), never copied. Their corners on the rear screen:
+CAM_SIGN_XY = (840, 459)              # the rear dial's sign (50 x 36)
+CAM_VAL_X, CAM_VAL_Y = (663, 679), 458   # the value: its sign's cell (16 x 38), its digit's (22 x 38)
+SCR_R, PAGE_X, PAGE_Y = 899, 55, 509  # the rear screen's last column; the page object's corner on it
 NOTE_H, NOTE_BASE = 30, 24            # the note picture's rows, its baseline row
 NOTE_Y = -43 - 2                      # its top row over the page (baseline at screen y ~490, as the title's 492)
 LINE_Y = 24
@@ -116,7 +129,8 @@ PAGES = (
     # sliders (like contrast)"; asked: "Like Contrast + end words"): one Contrast-sized slider over both bars (kinds
     # 'bigt' / 'bigb', the top and bottom halves of big()), its value on the title line as Contrast's, its ends named
     # under it in small letters with the note between them
-    ('Glow / Clarity', None, (('*bigt', False, 'bigt', 11, 5, DG_S, 0), ('*bigb', False, 'bigb', 11, 5, None, 0))),
+    # renamed Clarity / Glow (was Glow / Clarity): the slider's order, Clarity at its left end, Glow at its right
+    ('Clarity / Glow', None, (('*bigt', False, 'bigt', 11, 5, DG_S, 0), ('*bigb', False, 'bigb', 11, 5, None, 0))),
 )
 NP = len(PAGES)
 assert TH + 2 * BH == PH and BAND_TOP <= TH and all(s['line_y'] + s['knob'] + 2 < BH for s in SLIDER.values())
@@ -183,36 +197,12 @@ def put_text(out, word, cap, x, base_row, bold=False, flat=False):
     return w
 
 
-def sign(out, front):
-    """the dial's sign: a toothed arc band, its teeth up (front dial) or down (rear dial)"""
-    S = 4
-    w, h = SIGN[1] - SIGN[0], 20
-    im = Image.new('L', (w * S, h * S), 0); d = ImageDraw.Draw(im)
-    cx, ro, ri = w * S / 2, 11 * S, 6 * S
-    cy = (h - 3) * S if front else 3 * S
-    a0, a1 = (195, 345) if front else (15, 165)
-    d.pieslice((cx - ro, cy - ro, cx + ro, cy + ro), a0, a1, fill=255)
-    for t in range(5):
-        ang = np.radians(a0 + (a1 - a0) * (t + 0.5) / 5)
-        tx, ty = cx + (ro + 1.5 * S) * np.cos(ang), cy + (ro + 1.5 * S) * np.sin(ang)
-        d.ellipse((tx - 2.5 * S, ty - 2.5 * S, tx + 2.5 * S, ty + 2.5 * S), fill=255)
-    d.ellipse((cx - ri, cy - ri, cx + ri, cy + ri), fill=0)
-    m = np.array(im.resize((w, h), Image.LANCZOS)) > 100
-    y0 = (BH - h) // 2
-    reg = np.zeros(out.shape, dtype=bool); reg[y0:y0 + h, SIGN[0]:SIGN[1]] = m
-    e = edge(reg)
-    put = e != 0
-    out[put] = e[put]
-
-
 def name_part(name, front):
-    """NW x BH: the dial sign (the name is drawn by the camera, rowtitle.s, #159 camera-titles-4); the big slider's halves:
-    their slice of big()"""
+    """NW x BH: ground (the dial sign, the camera's picture, and the name are drawn over it by rowtitle.s); the big
+    slider's halves: their slice of big()"""
     if name in ('*bigt', '*bigb'):
         return big(None)[half(name), :NW]
-    out = np.full((BH, NW), GROUND, dtype=np.uint8)
-    sign(out, front)
-    return out
+    return np.full((BH, NW), GROUND, dtype=np.uint8)
 
 
 def half(kind):
@@ -225,12 +215,12 @@ def big(knob, n=11, dflt=5):
     out = np.full((2 * BH, PW), GROUND, dtype=np.uint8)
     r0, r1, c0, c1 = BIG_LINE
     out[r0:r1, c0:c1] = LINE
-    xs = [BIG_X0 + BIG_CW * i + BIG_CW / 2 - 0.5 for i in range(n)]
+    xs = [BIG_X0 + BIG_CW * i + BIG_CW / 2 + 1.0 for i in range(n)]
     sym = np.zeros(out.shape, dtype=bool)
     sym[r0:r1, 1:39] = True                                    # -  (screen 56..93)
     sym[r0:r1, 751:789] = True                                 # +  (806..843)
-    sym[int(BIG_KY) - 18:int(BIG_KY) + 20, 768:772] = True
-    d = disc(out.shape, xs[dflt], BIG_DY, 2.5)
+    sym[27:65, 768:772] = True                                 # its upright (screen y 536..573)
+    d = disc(out.shape, xs[dflt], BIG_DY, BIG_DR)
     e = edge(sym | d)
     out[e != 0] = e[e != 0]
     if knob is not None:
@@ -271,18 +261,19 @@ def disc(shape, cx, cy, r):
     return np.array(im.resize((shape[1], shape[0]), Image.LANCZOS)) > 127
 
 
+@functools.lru_cache(maxsize=None)
 def scale(n, knob, dflt):
-    """the whole n-step slider (SW x BH) in the camera's Contrast style (SLIDER): - , n cells of cw with a step at each
-    one's centre (so the knob stays in its own cell), + ; the knob on step knob (None: no knob), the as-built dot over
-    step dflt. No step dots, as the camera's."""
+    """the whole n-step slider (SW x BH) in the camera's Contrast style (SLIDER): - , the line, + ; step k's knob centred
+    on the line's column EDGE + k cw, so the end steps sit on the line's ends; the knob on step knob (None: no knob), the
+    as-built dot over step dflt. No step dots, as the camera's."""
     st = SLIDER[n >= 11]
     ly, lt, kr, sw, th = st['line_y'], st['line'], st['knob'], st['sign'], st['thick']
-    cw = (SW - 2 * EDGE) // n
+    cw = cell_w('slider', n)[1]
     out = np.full((BH, SW), GROUND, dtype=np.uint8)
-    xs = [EDGE + cw * i + cw / 2 - 0.5 for i in range(n)]
-    out[ly - lt // 2:ly - lt // 2 + lt, EDGE:EDGE + n * cw] = LINE      # the line, over the steps' cells
+    xs = [EDGE + cw * i + 0.5 for i in range(n)]
+    out[ly - lt // 2:ly - lt // 2 + lt, EDGE:EDGE + SL_L + 1] = LINE   # the line, first knob centre to last
     sym = np.zeros(out.shape, dtype=bool)
-    e2 = EDGE + n * cw + EDGE - 2 - sw                          # the + sign's first column, as far right as the - is left
+    e2 = EDGE + SL_L + 1 + EDGE - 2 - sw                        # the + sign's first column, as far from the line as the -
     t0 = ly - th // 2
     sym[t0:t0 + th, 2:2 + sw] = True                            # -
     sym[t0:t0 + th, e2:e2 + sw] = True                          # +
@@ -294,6 +285,7 @@ def scale(n, knob, dflt):
     if knob is not None:
         out[disc(out.shape, xs[knob], ly - 0.5, kr + 2)] = 7
         out[disc(out.shape, xs[knob], ly - 0.5, kr)] = SLOT0
+    out.flags.writeable = False                                 # cached: shared by every cell cut from it
     return out
 
 
@@ -324,10 +316,28 @@ def word_part(word, sel, cw):
 
 def cell_w(kind, steps):
     if kind == 'slider':
-        return steps, (SW - 2 * EDGE) // steps
+        assert steps >= 2 and SL_L % (steps - 1) == 0, steps
+        return steps, SL_L // (steps - 1)
     if kind in ('bigt', 'bigb'):
         return steps, BIG_CW
     return len(steps), (SW - 2 * WORD_EDGE) // len(steps)
+
+
+@functools.lru_cache(maxsize=None)
+def slider_region(n, knob, dflt):
+    """BH x (PW - NW - DW): a slider bar after its name and value parts: the filler, scale(), the ground to the
+    picture's width. Its cells are cut from it, one step wide, each holding its step's knob (cell 0 from cell0_x)."""
+    out = np.concatenate([np.full((BH, LW - NW - DW), GROUND, dtype=np.uint8), scale(n, knob, dflt),
+                          np.full((BH, PW - LW - SW), GROUND, dtype=np.uint8)], axis=1)
+    out.flags.writeable = False                                 # cached: shared by every cell cut from it
+    return out
+
+
+def cell0_x(n):
+    """a slider's cell 0's first column in slider_region: its step on the cell's middle column, or right of it where the
+    last cell would run past the picture (3 steps: half a step is wider than the room right of the line)"""
+    cw = cell_w('slider', n)[1]
+    return min(LW - NW - DW + EDGE - cw // 2, PW - NW - DW - 1 - n * cw)
 
 
 def cell_part(st, k, sel):
@@ -338,17 +348,17 @@ def cell_part(st, k, sel):
         return word_part(steps[k], sel, cw)
     if kind in ('bigt', 'bigb'):
         return big(k if sel else None, n, dflt)[half(kind), BIG_X0 + k * cw:BIG_X0 + (k + 1) * cw]
-    return scale(n, k if sel else None, dflt)[:, EDGE + k * cw:EDGE + (k + 1) * cw]
+    x = cell0_x(n) + k * cw
+    return slider_region(n, k if sel else None, dflt)[:, x:x + cw]
 
 
 def lead_part(st):
     """the filler after the value, then the slider's - part"""
     if st[0] in ('bigt', 'bigb'):
         return big(None, st[1], st[2])[half(st[0]), NW + DW:BIG_X0]
-    g = np.full((BH, LW - NW - DW), GROUND, dtype=np.uint8)
     if st[0] != 'slider':
-        return g
-    return np.concatenate([g, scale(st[1], None, st[2])[:, :EDGE]], axis=1)
+        return np.full((BH, LW - NW - DW), GROUND, dtype=np.uint8)
+    return slider_region(st[1], None, st[2])[:, :cell0_x(st[1])]
 
 
 def trail_part(st):
@@ -356,8 +366,9 @@ def trail_part(st):
     n, cw = cell_w(st[0], st[1])
     if st[0] in ('bigt', 'bigb'):
         return big(None, st[1], st[2])[half(st[0]), BIG_X0 + n * cw:]
-    x = (EDGE if st[0] == 'slider' else 0) + n * cw
-    tail = scale(st[1], None, st[2])[:, x:] if st[0] == 'slider' else np.full((BH, SW - x), GROUND, dtype=np.uint8)
+    if st[0] == 'slider':
+        return slider_region(st[1], None, st[2])[:, cell0_x(n) + n * cw:]
+    tail = np.full((BH, SW - n * cw), GROUND, dtype=np.uint8)
     return np.concatenate([tail, np.full((BH, PW - LW - SW), GROUND, dtype=np.uint8)], axis=1)
 
 
@@ -409,7 +420,27 @@ def rows(p, v0, v1, P=None):
     return out
 
 
+def check_sliders():
+    """each small slider: its end knobs centred on the line's ends, each knob (with its edge) inside its own cell, the
+    + sign inside the scale, the parts filling the bar to the picture's width"""
+    for kind, n, dflt in sets():
+        if kind != 'slider':
+            continue
+        st = SLIDER[n >= 11]
+        cw, x0, r = cell_w(kind, n)[1], cell0_x(n), st['knob'] + 2
+        off = LW - NW - DW + EDGE - x0                          # the knob's column in its cell
+        assert off > r and cw - off - 1 > r and x0 > 0, n
+        assert EDGE + SL_L + 1 + EDGE - 2 <= SW, n                # the + sign's last column inside the scale
+        assert x0 + n * cw < PW - NW - DW, n
+        for k in (0, n - 1):
+            row = scale(n, k, dflt)[st['line_y']]
+            assert row[EDGE + k * cw] == SLOT0, (n, k)   # the knob's lime over the line's end column
+        line = scale(n, None, dflt)[st['line_y']] == LINE
+        assert line[EDGE] and line[EDGE + SL_L] and not line[EDGE - 1] and not line[EDGE + SL_L + 1], n
+
+
 def pieces():
+    check_sliders()
     return dict(title=[title_part(p) for p in range(NP)], name=[name_part(n, f) for n, f in names()],
                 digit=[digit_part(v) for v in DIGITS], lead=[lead_part(st) for st in sets()],
                 trail=[trail_part(st) for st in sets()],
@@ -462,16 +493,28 @@ TITLE_DX = {}                          # a page's title moved off the screen's m
 HINT_ROWS = (-52, 9)                  # the INFO hints' word box rows (its baseline at screen y 504, as before)
 
 
+def one_slider(p):
+    return any(b[2] in ('bigt', 'bigb') for b in PAGES[p][2])
+
+
 def notes(bw):
-    """pg_nq: per page 12 bytes: .long -> its note picture's descriptor (0: none), .short x, y (its corner in the page
-    object: right-aligned at PW - 1 - NOTE_R, NOTE_Y), w, h; then the pictures"""
+    """pg_nq: per page 12 bytes: .long -> its note picture's descriptor, or a camera picture's id (below 0x10000:
+    RT_ID_DIAL, a one-slider page's dial sign), 0 none; .short x, y (its corner in the page object: the note
+    right-aligned at PW - 1 - NOTE_R, NOTE_Y; the sign at CAM_SIGN_XY, its x < 0 counted from the screen's right edge),
+    w, h (a camera picture: from its own descriptor); then the pictures"""
     out, pics = '.balign 4\npg_nq:\n', ''
     for p in range(NP):
-        if not PAGES[p][1]:
+        if PAGES[p][1]:
+            a = note_pic(PAGES[p][1]); h, w = a.shape
+            x, y = PW - NOTE_R - w, NOTE_Y
+        elif one_slider(p):
+            out += ' .long RT_ID_DIAL\n .short %d, %d, 0, 0\n' % (CAM_SIGN_XY[0] - SCR_R, CAM_SIGN_XY[1] - PAGE_Y)
+            continue
+        else:
             out += ' .long 0\n .short 0, 0, 0, 0\n'
             continue
-        a = note_pic(PAGES[p][1]); h, w = a.shape; d = pack_tile(a)
-        out += ' .long pg_np%d\n .short %d, %d, %d, %d\n' % (p, PW - NOTE_R - w, NOTE_Y, w, h)
+        d = pack_tile(a)
+        out += ' .long pg_np%d\n .short %d, %d, %d, %d\n' % (p, x, y, w, h)
         pics += ('.balign 4\npg_np%d:\n .long pg_nd%d\npg_nd%d:\n .short 14, %d, %d, 8, 0, 0\n .long %d, pg_ns%d + 0x40000000, 0\n'
                  'pg_ns%d:\n' % (p, p, p, w, h, len(d), p, p) + bw(list(d)))
     return out + pics
@@ -479,7 +522,8 @@ def notes(bw):
 
 def text_items(u16):
     """#159 camera-titles-4 (owner: row text in the camera's font, all pages): what rowtitle.s draws over each page,
-    16 B an item: .long the UTF-16 string (0: the bar's value, DIGITS[dg + its step]), .short x1, y1, x2, y2 (the box in
+    16 B an item: .long the UTF-16 string (0: the bar's value, DIGITS[dg + its step]; below 0x10000: a camera picture's
+    id, its corner x1, y1), .short x1, y1, x2, y2 (the box in
     the page object), .byte align (0 left, 1 centred, 2 right), the value's dial (0 rear, 1 front), dg, steps.
     pg_txp: per page its first item, pg_txn its count; pg_dgs: DIGITS' strings; pg_tdx: per page the title's shift."""
     strs, items, first, count = {}, [], [], []
@@ -500,6 +544,7 @@ def text_items(u16):
                 items.append((sid(b[3][1]), LW, y1, LW + SW - EDGE - 1, y2, 2, 0, 0, 0))
                 continue
             name, front, kind, steps, dflt, dg, vi = b
+            items.append((ROW_SIGN_IDS[front], ROW_SIGN_X, (y1 + y2) // 2 + ROW_SIGN_DY, 0, 0, 0, 0, 0, 0))
             items.append((sid(name), NAME_X, y1, NAME_R, y2, 0, 0, 0, 0))
             n, cw = cell_w(kind, steps)
             if dg is not None:
@@ -519,6 +564,9 @@ def text_items(u16):
     out += ''.join('%s:\n' % v + u16(w) for w, v in strs.items())
     out += ''.join('pg_d%d:\n' % i + u16(d) for i, d in enumerate(DIGITS))
     out += '.set RT_HY1, %d\n.set RT_HY2, %d\n' % HINT_ROWS
+    # -5..+5 drawn with the camera's own value pictures (rowtitle.s rt_items): their place in the page object
+    out += ('.set PG_DZ, %d\n.set PG_SX, %d\n.set PG_DX, %d\n.set PG_VY, %d\n'
+            % (DIGITS.index('\u00b10'), CAM_VAL_X[0] - PAGE_X, CAM_VAL_X[1] - PAGE_X, CAM_VAL_Y - PAGE_Y))
     return out
 
 
