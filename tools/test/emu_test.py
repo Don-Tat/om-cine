@@ -1429,6 +1429,10 @@ def SCP_ASPECT(n):
     return 'ok wait' + (' main+1 wait' * n if n > 0 else ' main-1 wait' * -n) + ' ok wait wait'
 
 
+# #184: the full Super Control Panel's Image Aspect cell (rear screen, between the row lines at y 455 / 525) has a label
+FULL_SCP_ASPECT_INK = 'expect:ink:460,460,670,520'
+
+
 # A valid films block in camera memory: BUNDLES.BIN and EDITS.BIN on the card change nothing, their lines as without.
 CARD_FILES_UNUSED_LINES = [
     r"^Films: from the camera's memory; films block in camera memory at power-on: valid",
@@ -2685,6 +2689,17 @@ TESTS = {
     'crop-image-aspect-screen-shows-crop-sizes': [
         Boot(f's1 wait wait {OPEN_IMAGE_ASPECT}' + ' down wait' * 6 + f' {ASPECT_ROW_NAMES} fhash:xpan down wait '
              f'{ASPECT_ROW_NAMES} fhash:w21 expect:fdiff:xpan:w21 menu wait menu wait s1 wait wait poweroff'),
+    ],
+    # #184 (htreguier): with the monitor in its normal position the rear screen shows the full Super Control Panel (no
+    # live view; om-emu: fw_2403 = 1). Its Image Aspect cell (0x611e26e4) has a value -> slot list of its own, so after
+    # a half-press it was empty at 5:4 / XPan / 21:9. Now XPan, 21:9, 5:4 each draw a label in the cell (rear screen
+    # y 457..524 between the rows' lines, the label at x 515..608), and 16:9 after XPan (16:9's slot, borrowed by XPan)
+    # draws a label too, not XPan's.
+    'crop-full-scp-cell-shows-crop-label': [
+        Boot(f'sw:fw_2403=1 wait wait s1 wait wait {FULL_SCP_ASPECT_INK} {PICK_ASPECT(6)} s1 wait wait '
+             f'{FULL_SCP_ASPECT_INK} fhash:xpan {SCP_ASPECT(1)} s1 wait wait {FULL_SCP_ASPECT_INK} {SCP_ASPECT(-2)} s1 '
+             f'wait wait {FULL_SCP_ASPECT_INK} {SCP_ASPECT(-4)} s1 wait wait {FULL_SCP_ASPECT_INK} fhash:w169 '
+             'expect:fdiff:xpan:w169 poweroff', expect=[CROP_NOW(3)]),
     ],
     # better grain g2: Film Grain's Strength steps 0..5 (no step past 5) and keeps the old level byte in step (5 -> High
     # 3, 2 -> Low 1); its Size (menu-order: the same page, the front dial) Medium -> Coarse; both kept over a power-off

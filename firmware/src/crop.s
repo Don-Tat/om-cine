@@ -902,6 +902,9 @@ cr_d8:
  .long 0, 0, 0
 cr_lst:                           /* the SCP strip's picture list (stock 0x615491c0, 5 x 12 B) + 3 entries */
  .space 8 * 12
+cr_spt:                           /* #184: the full Super Control Panel's Image Aspect cell, its value -> label slot
+                                   * list (stock 0x615582b4, 5 x {u32 value, u32 slot}) + 5, 6, 7 (crop.py) */
+ .space 8 * 8
 cr_ml0:                           /* the three Image Aspect menu lists (stock 6 x 12 B) + 3 entries each */
  .space 9 * 12
 cr_ml1:

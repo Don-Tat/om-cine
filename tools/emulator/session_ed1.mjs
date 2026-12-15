@@ -251,6 +251,9 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   // cdial:N (#99) turns the creative dial to om-emu's position N (E147: 0 MONO, 1 COLOR, 2 the standard picture modes
   // (setting 897 = 898), 3 ART, 4 CRT; src/fw/models.mjs creative_dial)
   if (t.startsWith('cdial:')) { s.switch_input('creative_dial', parseInt(t.slice(6), 10)); if (s.camapp) s.camapp.pump(); continue; }
+  // #184 sw:NAME=V sets one of om-emu's switches to bit V (fw_2403 = 1: the monitor in its normal position, where the
+  // rear screen shows the Super Control Panel instead of live view; om-emu starts at the selfie position, A-MONPINS-1)
+  if (t.startsWith('sw:')) { const [n, v] = t.slice(3).split('='); s.switch_input(n, parseInt(v, 10)); if (s.camapp) s.camapp.pump(); continue; }
   if (m) { s.dial_input(m[1], parseInt(m[2], 10)); s.camapp.pump(); }
   else if (t.startsWith('dump:')) {
     const parts = []; for (const [lo, hi] of [[0x60000000, 0x63000000], [0xa2000000, 0xa6000000]]) { for (let a = lo; a < hi; a += 0x100000) parts.push(Buffer.from(rd(a, 0x100000))); }

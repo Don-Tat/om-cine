@@ -202,6 +202,21 @@ def apply(m, o, sy, log=print):
         e = bytearray(ents[0]); struct.pack_into('<IHH', e, 0, v, 3, sy['CR_IC0'] + k); ents.append(e)
     m[o(sy['cr_lst']):o(sy['cr_lst']) + 96] = b''.join(ents)
     put32(0x6154a8dc, sy['cr_lst']); put32(0x6154a8e0, 8)
+    # #184 (htreguier): the full Super Control Panel (the rear screen with no live view, the camera's default with the
+    # monitor closed; om-emu: fw_2403 = 1) draws its Image Aspect cell in 0x611e26e4, which reads 269 through the
+    # settings object (`mov 269,d0; calls (a2)` at 0x611e2702, not one of GV_SITES) and looks the value up in its own
+    # list (0x615582b4, 5 x {value, slot}; `mov 0x615582b4,a1` at 0x611e270d, `mov 5,d1` at 0x611e2713): 5 / 6 / 7
+    # missed it and the cell stayed empty. The LV SCP's cell (0x611d8456, list 0x61553c48) has cr_gvl. Here the list
+    # gets 5 -> 1:1's slot, 6 -> 16:9's, 7 -> 3:2's, as cr_gvl answers, so cr_ic shows our picture in the slot.
+    SPT = 0x615582b4
+    stock = [(1, 1), (2, 2), (9, 3), (4, 4), (3, 5)]
+    assert [struct.unpack_from('<II', m, o(SPT) + 8 * k) for k in range(5)] == stock
+    assert bytes(m[o(0x611e2702):o(0x611e2702) + 5]) == b'\x2c\x0d\x01\xf0\xf2'
+    assert bytes(m[o(0x611e270d):o(0x611e270d) + 8]) == b'\xfc\xdd' + struct.pack('<I', SPT) + b'\x85\x05'
+    slot = dict(stock)
+    rows = stock + [(5, slot[4]), (6, slot[3]), (7, slot[2])]
+    m[o(sy['cr_spt']):o(sy['cr_spt']) + 64] = b''.join(struct.pack('<II', *r) for r in rows)
+    put32(0x611e270f, sy['cr_spt']); m[o(0x611e2714)] = 8
     import mkicons
     at = sy['cr_pay']
     for k, (w, h, st) in enumerate(mkicons.crop_label_streams()):
