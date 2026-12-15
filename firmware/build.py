@@ -205,19 +205,24 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # {table, 48, next id} at 0x61529fd4, the same 48 codes in the same order
         0x61529a5e: (struct.pack('<13H', 0x417, 0x418, 0x419, 0x41a, 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361),
                      struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
-        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44)),
-        # #167 (level.s): the level gauge's two 1-tick widgets (pictures 12105 / 12095, {x, y, w, h} viewfinder then
-        # rear) get the horizon line's box, 680 x 520 round the middle of the picture (viewfinder 400, 300 of its 800 x
-        # 600; rear 450, 300; lv10: tall enough for the line moved by the forward / back tilt and for the portrait
-        # line; lv5..lv9 680 x 224): the camera centres each widget's picture in its box, and redraws the box when the
-        # widget shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
-        0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
-        0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
-        # #167 lv10: the next two widgets on that side (12096 / 12097, the arc lit 2 / 3 ticks) carry the portrait line:
-        # boxes 340 x 520 (level.s HZ_PW x HZ_PH), the picture's own size, round the middle (a narrower picture sits at
-        # one side of its box, om-emu)
-        0x614329d6: (struct.pack('<8h', 378, 402, 26, 52, 428, 402, 26, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520)),
-        0x614329e6: (struct.pack('<8h', 370, 402, 34, 52, 420, 402, 34, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520))}
+        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44))}
+
+# #167 lv17 (owner: "I want the default to still be the om one, users can opt into ours"): the level widgets' four
+# layout records, {address: (stock, the line's)}, are no longer patched in the build: levelmenu.s hzc_bxs writes the
+# line's at run time when Grid Settings > Level Gauge is Caduceus (and the stock ones back for Standard).
+LV_BOXES = {
+    # #167 (level.s): the level gauge's two 1-tick widgets (pictures 12105 / 12095, {x, y, w, h} viewfinder then
+    # rear) get the horizon line's box, 680 x 520 round the middle of the picture (viewfinder 400, 300 of its 800 x
+    # 600; rear 450, 300; lv10: tall enough for the line moved by the forward / back tilt and for the portrait
+    # line; lv5..lv9 680 x 224): the camera centres each widget's picture in its box, and redraws the box when the
+    # widget shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
+    0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+    0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+    # #167 lv10: the next two widgets on that side (12096 / 12097, the arc lit 2 / 3 ticks) carry the portrait line:
+    # boxes 340 x 520 (level.s HZ_PW x HZ_PH), the picture's own size, round the middle (a narrower picture sits at
+    # one side of its box, om-emu)
+    0x614329d6: (struct.pack('<8h', 378, 402, 26, 52, 428, 402, 26, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520)),
+    0x614329e6: (struct.pack('<8h', 370, 402, 34, 52, 420, 402, 34, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520))}
 # wheel-hsl-view h2: handler words in the Picture Mode screen's key state (block 0x61322da0, 16-byte entries
 # {event, GUI code, 1, handler}): Delete's press and release (stock no handler) and INFO's press (stock 0x610b3ddb).
 KEYW = {}   # picture-mode p3: Delete is the camera's again on the colour wheel (h2..p2: 0x61322f1c / 2c hb_kdel /
@@ -1234,7 +1239,7 @@ LV_POPD, LV_POP = 0x6150f7f8, 0x6150acbc
 
 def level_menu_rows(m, o, sy):
     u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
-    LVB, ST, NC, NS = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS']
+    LVB, ST, NC, NS, NG = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS'], sy['LV_NG']
 
     def put(name, data):
         a = sy[name]
@@ -1249,16 +1254,25 @@ def level_menu_rows(m, o, sy):
     rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
     ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Horizontal / Vertical
     rows += struct.pack('<IHHIIIIIII', LVB + 2, 4, S2, LV_COND, ch2, NS, 0, LV_COND, ch2, NS)
+    ch3, S3 = sy['hzc_ch3'], S2 + 1 + NS          # lv14: Level Gauge, its name, then Standard / Caduceus
+    rows += struct.pack('<IHHIIIIIII', LVB + 3, 4, S3, LV_COND, ch3, NG, 0, LV_COND, ch3, NG)
     put('hzc_items', recs + rows)
     put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))
     put('hzc_ch2', b''.join(struct.pack('<IHHI', v, 4, S2 + 1 + v, LV_COND) for v in range(NS)))
+    put('hzc_ch3', b''.join(struct.pack('<IHHI', v, 4, S3 + 1 + v, LV_COND) for v in range(NG)))
+    # lv14: the level widgets' four layout records, the line's then the camera's own (LV_BOXES), for hzc_bxs to switch
+    # at run time
+    recs4 = (0x614329a6, 0x614329c6, 0x614329d6, 0x614329e6)
+    for a in recs4:                                # the build leaves them stock (lv17)
+        assert bytes(m[o(a):o(a) + 16]) == LV_BOXES[a][0], f'{a:#x}: not the stock layout record'
+    put('hzc_box', b''.join(LV_BOXES[a][1] for a in recs4) + b''.join(LV_BOXES[a][0] for a in recs4))
     assert u32(LV_ROWE, 3) == (0x124, LV_ROWS, 4) and struct.unpack_from('<4H', m, o(LV_ROWS)) == (1144, 155, 5336, 5337)
-    put('hzc_ord', struct.pack('<7H', 1144, 155, 5336, 5337, LVB, LVB + 1, LVB + 2))
+    put('hzc_ord', struct.pack('<8H', 1144, 155, 5336, 5337, LVB + 3, LVB, LVB + 1, LVB + 2))   # lv14: Level Gauge first
     assert u32(LV_POPD, 4) == (0x124, LV_POP, 2, 0) and u32(LV_POP, 8) == (14, 1144, 0, 1, 14, 155, 0, 1), 'pop-up list'
-    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(3)))
-    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 5)
-    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 7)
-    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 7)
+    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(4)))
+    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 6)
+    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 8)
+    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 8)
 
 
 def dial_swap_menu(m, o, sy):

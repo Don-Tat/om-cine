@@ -81,14 +81,16 @@ hz_ic:
  * camera's orientation), (16) the buffer. */
 hz_upd:
  mov a0,(16,sp)
+ call hzc_ld,[d2,d3,a2,a3],20     /* lv14: the record (once a power-on), then the gauge's boxes for the choice, before */
+ call hzc_bxs,[d2,d3,a2,a3],20    /* the camera first makes the panel (om-emu: after the updater's first runs) */
  mov (hz_nu),d0                   /* lv3: the debug log's LEVEL line (hz_txt): updates, byte 0 seen, last changes */
  inc d0
  mov d0,(hz_nu)
  movbu (a0),d2                    /* d2 = byte 0 */
  mov d2,d0
- cmp 8,d0
+ cmp 15,d0                        /* lv15: 0 .. 14, 15 = more (lv3..lv14: 0 .. 7, 8 = more) */
  bcs 7f
- mov 8,d0
+ mov 15,d0
 7:
  asl2 d0
  mov hz_hist,a0
@@ -155,37 +157,30 @@ hz_upd:
  or 0x10000,d0
 9:
  mov d0,(20,sp)
- clr d3                           /* lv10: d3 = the mode: 0 landscape (byte 0 2), 1 / 2 portrait (3 / 4: the camera */
- cmp 2,d2                         /* turned anticlockwise / clockwise, seen from behind; om-emu roll +89 / -89) */
- beq 10f
- mov 1,d3
- cmp 3,d2
- beq 10f
- mov 2,d3
- cmp 4,d2
- beq 10f
- cmp 6,d2                         /* lv4: 6 = the landscape gauge while the reading is not stable (om-emu, lv3 log); */
- bcs 80f                          /* lv10: 7 / 8 the same for portrait (om-emu): with the line shown, it stays (the */
- cmp 9,d2                         /* last picture), sent as 2; lv1..lv3 gave that update to the camera's arc and bar */
- bcc 80f                          /* (the flash) */
+ movbu (hzc_rec + 15),d0          /* lv14: Level Gauge > Camera: the camera's own gauges (lv17: 0, the default) */
+ cmp 0,d0
+ beq 80f
+ cmp 2,d2                         /* lv15: no level display (0): the camera's (nothing to do); nor a code past the */
+ bcs 80f                          /* level display's (2 .. 13 seen; om-emu sends one of 15 or more at power-on, with no */
+ cmp 15,d2                        /* level shown: the SD-card test caught the line drawn on it) */
+ bcc 80f
+ movhu (8,sp),d0                  /* lv4: not valid: the line shown stays, else the camera's own */
+ cmp 0,d0
+ bne 11f
  mov (hz_on),d0
  cmp 0,d0
  beq 80f
  bra 5f
-10:
- movhu (8,sp),d0
- cmp 0,d0
- bne 11f
- mov (hz_on),d0                   /* lv4: not valid: the line shown stays, else the camera's own */
- cmp 0,d0
- beq 80f
- bra 5f
 11:
- cmp 0,d3
- bne 12f
- movbu (14,sp),d0
- cmp 0,d0
- bne 80f                          /* landscape display, not landscape */
+ movbu (14,sp),d0                 /* lv15 (owner, lv14: in the viewfinder "if you switch to vertical or look down, the */
+ cmp 6,d0                         /* regular level gauges come back"): the mode from the getter's orientation, not */
+ bcc 80f                          /* from byte 0, whose codes the line took one by one (2, 3, 4, 5, 10, 11; 6..9 while */
+ add d0,d0                        /* unstable) and the camera has more of (lv14's log: 12 facing up, not stable): */
+ mov hz_omd,a0                    /* any level display gets the line. hz_omd: orientation -> mode d3 (0 landscape, 1 */
+ add d0,a0                        /* / 2 portrait), hz_kd (0 upright, 1 upside down, 2 facing up, 3 facing down) */
+ movbu (a0),d3
+ movbu (1,a0),d0
+ movbu d0,(hz_kd)
 12:
  mov (hz_b0),d0
  cmp 0,d0
@@ -209,6 +204,17 @@ hz_upd:
  call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours, lv11: what the line shows (once a power-on) */
  movhu (10,sp),d0                 /* lv10: the forward / back tilt (0.1 degree) */
  exth d0
+ movbu (hz_kd),d1                 /* lv13: upside down, the side reading is the other way round to the screen; facing */
+ cmp 1,d1                         /* up, the forward / back one (the line goes down as it does pointing up) */
+ bne 71f
+ not d2
+ inc d2
+71:
+ cmp 2,d1
+ bne 72f
+ not d0
+ inc d0
+72:
  movbu (hzc_rec + 14),d1          /* lv11 (owner: "choose if you want horziontol leveling, vertical leveling, or */
  cmp 1,d1                         /* both"): Horizontal: no forward / back (the line stays in the middle); Vertical: */
  bne 18f                          /* no side tilt (the line stays flat) */
@@ -219,8 +225,12 @@ hz_upd:
  clr d2
 19:
  mov d0,(hz_pit)
+ movbu (hz_kd),d1                 /* lv13: the mode key: the mode | hz_kd << 4 */
+ asl 4,d1
+ or d3,d1
+ mov d1,a0
  mov (hz_qm),d1                   /* a new picture when the mode changed or either tilt moved 0.2 degree or more */
- cmp d3,d1
+ cmp a0,d1
  bne 2f
  mov (hz_q),d1
  mov d2,d0
@@ -237,7 +247,7 @@ hz_upd:
  cmp -2,d0
  bgt 5f                           /* moved less than 0.2 degree: the picture shown stays */
 2:
- mov d3,(hz_qm)
+ mov a0,(hz_qm)
  mov (hz_pit),d0
  mov d0,(hz_qp)
  mov d0,d1                        /* lv10: P = the line's shift, HZ_PPX px a degree (at most HZ_PMAX), toward the */
@@ -394,11 +404,20 @@ hz_txt:
  LGD
  LGS hz_s2
  clr d2
+ clr d3                           /* lv15: only the codes seen (d3: one printed) */
 1:
- cmp 0,d2
+ mov d2,d0
+ asl2 d0
+ mov hz_hist,a0
+ add d0,a0
+ mov (a0),d0
+ cmp 0,d0
+ beq 3f
+ cmp 0,d3
  beq 2f
  LGS hz_s3
 2:
+ mov 1,d3
  mov d2,d0
  LGD
  LGS hz_s4
@@ -408,8 +427,9 @@ hz_txt:
  add d0,a0
  mov (a0),d0
  LGD
+3:
  inc d2
- cmp 9,d2
+ cmp 16,d2
  bne 1b
  LGS hz_s5
  mov (hz_nb),d0
@@ -426,6 +446,9 @@ hz_txt:
  LGD
  LGS hz_s25                       /* lv11: what the line shows (0 Both, 1 Horizontal, 2 Vertical) */
  movbu (hzc_rec + 14),d0
+ LGD
+ LGS hz_s26                       /* lv14: the gauge (lv17: 0 Camera, 1 Caduceus) */
+ movbu (hzc_rec + 15),d0
  LGD
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
  mov (hz_c),d0
@@ -1014,6 +1037,12 @@ hz_qp:                            /* lv10: its forward / back tilt, its mode (no
  .long 0
 hz_qm:
  .long -1
+hz_kd:                            /* lv13: 0 upright, 1 upside down, 2 facing up, 3 facing down */
+ .byte 0
+hz_omd:                           /* lv15: by the getter's orientation (0 landscape, 1 / 3 portrait, 2 upside down, 4 / 5
+                                   * facing up / down): the mode, hz_kd (lv10: byte 0 3 came with orientation 3) */
+ .byte 0, 0,  2, 0,  0, 1,  1, 0,  0, 2,  0, 3
+ .balign 4
 hz_pit:                           /* lv10: the forward / back tilt now (0.1 degree), the shift (px), the mode */
  .long 0
 hz_P:
@@ -1079,12 +1108,12 @@ hz_lk:
  .long 0xffffffff
 hz_ri:
  .long 0
-hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
- .fill 9, 4, 0
+hz_hist:                          /* updates by byte 0: 0 .. 14, 15 = more (lv15) */
+ .fill 16, 4, 0
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv11): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv17): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -1135,6 +1164,8 @@ hz_s20:
  .asciz "-"
 hz_s25:
  .asciz ", shows "
+hz_s26:
+ .asciz ", gauge "
 hz_s21:
  .asciz "; shown: palette "
 hz_s22:

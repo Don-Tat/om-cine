@@ -225,3 +225,63 @@ layout records in build.py `DATA`.
 - Camera, lv12 (2026-12-15): owner "looks good!" (the names Both / Horizontal / Vertical). Log: 225 updates, 127
   pictures, the longest 7247 us; shows 0 (Both); last reading side 3.2, forward / back -5.4 degrees; no errors. The
   LEVEL line's tag still says lv11 (only the strings changed in lv12).
+- Owner after #178 was merged (2026-12-15): "when the camera is pointing straight down, the old level guage is there
+  instead of the new one". The level display's byte 0 has three more values the line did not take (om-emu E147, the
+  getter's +10 orientation with each): **11 facing down (orientation 5), 10 facing up (4), 5 upside down (2)**, and
+  9 = 5 while the reading is not stable (as 6..8 for 2..4). om-emu switches to 11 between 60 and 70 degrees down.
+  Facing up / down, the getter gives the lens axis's lean from straight down / up, 0.1 degree, at full scale (80
+  degrees down: forward / back 99; with roll 10: side 17; 70 down: 199; up gives the same signs); straight down
+  both read 0. Upside down: side +49 at roll 175, -99 at -170 (the other way round to the screen), forward / back 16
+  at pitch 5 (as landscape). **lv13** (branch `fix/level-down-up`): hz_upd takes 5, 10, 11 as the landscape line
+  (hz_kd 1..3; each needs its own orientation, table hz_kor), side negated upside down, forward / back negated
+  facing up, 9 kept like 6..8; the mode key is the mode | hz_kd << 4. Pointing straight down or up the line is level
+  and green; leaning off it, it turns (side) and moves (forward / back). Tests level-line-pointing-down and
+  level-line-pointing-up-and-upside-down (both caught on the build before). Which way the line should move facing
+  up / down and upside down is a guess from om-emu: camera test pending.
+- **lv14** (owner: "allow me to choose default level gauges or cadiceus level gauges"): Grid Settings' first level row,
+  **Level Gauge**: Caduceus (the line, default) / Camera (the camera's own gauges); record byte 15 (0 in older records),
+  setting id 0x7d93, strings to 0x7d20. Camera: hz_upd hands every update to the camera (as 80f). **The four widgets the
+  line uses (12105, 12095, 12096, 12097) have the line's boxes in the build, and the camera's own arc ticks would draw
+  there (the middle of the screen)**, so hzc_bxs writes the four layout records (0x614329a6 / c6 / d6 / e6, 16 B each)
+  for the choice: from hzc_put when the row changes, and from hz_upd's first call after power-on (hzc_ld then reads M).
+  **The camera reads those records each time it makes the shooting screen's panel** (om-emu, a read watch from
+  power-on on 0x614329ae, code 0x610c9297..0x610c92ba): at the first shooting screen after power-on (after hz_upd's
+  first runs), leaving the menu, leaving playback, and at the eye sensor's switch; never at start-up proper. So the
+  note above ("a write to the RAM copy after start-up changes nothing") holds only until the next panel. om-emu:
+  Camera shows the arc with 1 / 2 / 4 ticks lit in their own places, portrait's own gauges, kept after power-off;
+  Caduceus again shows the line. Tests level-gauge-camera-choice (caught on lv13) and level-gauge-back-to-caduceus.
+  Camera-only: whether the camera's first panel after power-on comes after hz_upd's first run there too.
+- Camera, lv14 (2026-12-15): owner "this is working well" (Level Gauge, pointing down / up / upside down on the rear
+  screen), but **in the viewfinder "if you switch to vertical or look down, the regular level gauges come back"**
+  (landscape works there). om-emu's viewfinder shows the line in every pose, so camera-only. The log: 195 updates (44
+  through the second updater, which om-emu never runs), byte 0 seen 0: 22, 2: 90, 3: 21, 4: 9, 6: 8, 7: 11, 8 or
+  more: 34; its last changes include **byte 0 = 12** (orientation 4, not valid: facing up while unstable, a code
+  om-emu never sent) and 10 with orientation 4. lv3..lv14 took byte 0 codes one by one, so any other code the camera
+  uses (in the viewfinder, or 12 / 13) went to the camera's gauges. **lv15**: the mode comes from the getter's
+  orientation (table hz_omd: 0 landscape, 3 / 1 portrait as byte 0 3 / 4, 2 upside down, 4 / 5 facing up / down)
+  whenever byte 0 is not 0 and the reading is valid; not valid keeps the line shown, as before. The LEVEL line's
+  byte 0 counts go to 14 (15 = more), only the codes seen (om-emu shows a 15 once). Test
+  level-line-for-any-level-display-code (calls hz_upd with byte 0 2, 12, 13, 0; caught on lv14: 12 and 13 stayed the
+  camera's). Not known yet: which codes the camera's viewfinder sends; lv15's log will show them.
+  lv15's first build (3f7864c1) failed 4 of the 10 SD-card tests: 270 bytes of the .ext11..15 block changed against
+  the 256 the test allows for running code, 258 of them hz_buf: **om-emu sends byte 0 = 15 or more once at power-on
+  with no level shown** (lv15's LEVEL line in level-log-line: "15: 1"), and taking any non-zero code drew the line on
+  it (on the camera that could show the line for an update at power-on). Fixed (lv15 as built): only byte 0 2 .. 14;
+  level-line-for-any-level-display-code adds code 255 (stays the camera's).
+- Camera, lv15 (2026-12-15): owner "looks good" (viewfinder and rear, after "the regular level gauges come back" on
+  lv14). Log: byte 0 seen 2: 210, 3: 40, 4: 16, 6: 29, 7: 16, 8: 4, 10: 6, 15: 1: **the camera also sends one code of
+  15 or more**, as om-emu does at power-on, so lv15's 2 .. 14 limit matters on the camera too. 112 of 322 updates came
+  through the second updater; the longest picture 9410 us. The log was taken with Level Gauge on Camera.
+- Camera, lv16 (2026-12-15; PR #186's code with main's #180): owner "looks good". Log: byte 0 seen 2: 258, 3: 19, 6:
+  16, 7: 3, 10: 5, 12: 2 (facing up while unstable, now the line's), 15: 1, 0: 1; 14 of 305 updates through the second
+  updater; the longest picture 8222 us; Level Gauge Caduceus.
+- **lv17** (owner: "I want the default to still be the om one, users can opt into ours"): Level Gauge's values swapped,
+  0 Camera (the default, and older records with byte 15 = 0), 1 Caduceus; the menu lists Camera first. **The build no
+  longer patches the four level widgets' layout records** (build.py LV_BOXES, out of DATA; hooks.json loses the runs
+  0x614329a6:16, 0x614329c6:25, 0x614329e0:15, 0x614329f0:6, reviewed: back to stock): hzc_bxs writes the line's at run
+  time only when Caduceus is chosen. Every level test now turns the line on first through the menu (emu_test LEVEL_ON);
+  level-gauge-camera-by-default (caught on lv16's build) and level-gauge-caduceus-and-back-to-camera replace lv14's two.
+  The owner's own record (Caduceus picked as 0 on lv14..lv16) now reads as Camera.
+- Camera, lv17 (2026-12-15): owner "Looks good, but lets rename camera to something else. that doesnt really fit." Log:
+  gauge 1 (Caduceus), byte 0 seen 2: 113, 6: 2, 15: 1; the longest picture 3578 us. **lv18**: the camera's own choice
+  is named **Standard** (the owner's pick; the OM-3's menus use it for the camera's usual setting); values unchanged.
