@@ -490,7 +490,10 @@ def pack_tile(a):
 
 TITLE_DX = {}                          # a page's title moved off the screen's middle (rear px): Glow / Clarity's, clear of
                                       # its note "* not shown live" in the camera's font
-HINT_ROWS = (-52, 9)                  # the INFO hints' word box rows (its baseline at screen y 504, as before)
+HINT_ROWS = TITLE_BOX[1], TITLE_BOX[3]  # the INFO hints' word box rows: the titles' (docs/DESIGN.md B2; owner: the hints sat
+                                       # closer to the band than the titles). Was (-52, 9), the baseline 11 rows lower
+KEY_DY = -5                           # the INFO key's last row under the word box's last row (as camera-tested: box to
+                                      # row 9, the key to row 4)
 
 
 def one_slider(p):
@@ -634,7 +637,7 @@ def inc(P=None):
             % (BAND_TILE[0], th, len(tile)) + 'rt_bands:\n' + bw(list(tile)))
     key = mkhbar.hint_key_top()
     kt = pack_tile(key)
-    band += ('.set RT_HSL_K, %d\n.set RT_ST_K, %d\n.set RT_KH, %d\n.set RT_KW, %d\n' % (hl[0][0] + hl[0][1].shape[1], hl[1][0] + hl[1][1].shape[1], key.shape[0], key.shape[1]) +
+    band += ('.set RT_HSL_K, %d\n.set RT_ST_K, %d\n.set RT_KH, %d\n.set RT_KW, %d\n.set RT_KY, %d\n' % (hl[0][0] + hl[0][1].shape[1], hl[1][0] + hl[1][1].shape[1], key.shape[0], key.shape[1], HINT_ROWS[1] + KEY_DY - key.shape[0] + 1) +
              '.balign 4\nrt_keyp:\n .long rt_keyd\nrt_keyd:\n .short 14, %d, %d, 8, 0, 0\n .long %d, rt_keys + 0x40000000, 0\n' % (key.shape[1], key.shape[0], len(kt)) +
              'rt_keys:\n' + bw(list(kt)))
     titles = band + text_items(u16) + ('.set PG_CAMT, %d\n.balign 4\npg_tbox:\n .short %s\npg_tptr:\n' % (int(CAMERA_TITLE), ','.join(map(str, TITLE_BOX))) +

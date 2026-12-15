@@ -24,7 +24,8 @@
  *     d1 x / y in the object, a1 -> -> the picture's descriptor, (4,sp) / (8,sp) w / h, (12,sp) 0) with the clip set
  *     to each part in turn, then put back;
  *   - the H / S / L bar (hb_key) and the Split toning bar (st_key): the INFO hint's word ("H/S/L", "Split Tone"),
- *     right-aligned to the INFO key, and the key's top rows (rt_keyd; its last PAD rows are in the picture).
+ *     right-aligned to the INFO key, and the key (rt_keyd), on the titles' line; then the camera's "Reset [OK Hold]"
+ *     again (rt_reset).
  * The H&S screen's guide (object 180 x 120) on our curve pages (cv_on 1..3, the picture 16247 / 16248): "Curves" (Tone,
  * RGB) or "Color Mix" (Mix), where rgbpics.titled had it (its title rows left clear).
  * Every page redraw starts with a whole-screen clear (om-emu's draw log), so nothing drawn here outlives its page.
@@ -43,7 +44,13 @@
 .set RT_ID_PM, 12970               /* its signs: "±", "+", "−", 16 x 38 */
 .set RT_ID_PLUS, 12971
 .set RT_ID_MINUS, 12972
+.set RT_ID_FRAME, 10172            /* the guides' frame, 180 x 50 ("Reset [OK Hold]"'s too) */
+.set RT_RX_R, 604                  /* the wheel screen's Reset guide: its x on the rear screen, in the viewfinder, its y */
+.set RT_RX_V, 524
+.set RT_RY, 528
+.set RT_REC, 4756                  /* the screen's wheel record: +9 the Reset guide's word is on, +10 its frame */
 .set RT_LIFT, 72                   /* rows the clip's top is lifted for what is drawn over the object (titles at 446) */
+.set RT_EVF_DX, 50                 /* the rear screen's object x less the viewfinder's (55 - 5, build.py) */
 .set RT_XSPLIT, 30                 /* the page object's x: the viewfinder's 5 below this, the rear's 55 above (build.py) */
 .set RT_FONTID, 1                  /* the camera's slider titles' font (their text object's +128) */
 
@@ -79,6 +86,10 @@ rt_mode:                          /* the gc's +52 (draw mode) before rt_text's 2
  .long 0
 rt_page:                          /* the row page's pg_key, while its items are drawn */
  .long 0
+rt_scr:                           /* the Picture Mode screen on the wheel's rows (splitrow.s sp_case1, sp_whl), or 0 */
+ .long 0
+rt_rid:                           /* the Reset guide's word as the camera drew it last: its picture's id (0 none), its x */
+ .short 0, 0
 rt_rg:                            /* the band's three parts: x1, y1, x2, y2 each */
  .short 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 rt_sty:                           /* colour 13, 15, 15, align (left, centred, right) / centred, no margins, edge 7: the
@@ -240,11 +251,16 @@ rt_draw:
  mov RT_ST_R,d0
  mov RT_ST_K,d1
 31:
+ cmp RT_XSPLIT,d2                 /* the viewfinder: its object is 50 px further left, where "Split Tone" reaches the */
+ bge 32f                          /* menu; the hint keeps the rear screen's place */
+ add RT_EVF_DX,d0
+ add RT_EVF_DX,d1
+32:
  mov d1,d2                        /* the key's x (d2 / d3 free here) */
  movhu d0,(rt_box + 4)
  add -400,d0
  movhu d0,(rt_box)
- mov RT_HY1,d0                    /* its baseline at screen y 504, as before */
+ mov RT_HY1,d0                    /* the titles' rows (card/mkrowpage.py HINT_ROWS) */
  movhu d0,(rt_box + 2)
  mov RT_HY2,d0
  movhu d0,(rt_box + 6)
@@ -252,15 +268,18 @@ rt_draw:
  mov rt_box,d1
  call rt_text,[d2,d3,a2,a3],20
  mov d2,d0                        /* the key's top rows, over the picture */
- mov -RT_KH,d1
+ mov RT_KY,d1                     /* its top row (card/mkrowpage.py KEY_DY) */
  mov rt_keyp,a1
  mov RT_KW,d2
  mov RT_KH,d3
  call rt_pic,[d2,d3,a2,a3],32
+ call rt_reset,[d2,d3,a2,a3],32
  bra 99f
 50:                               /* the H&S screen's guide on our curve pages */
  cmp 179,d0
  bne 99f
+ cmp 49,d1
+ beq 60f
  cmp 119,d1
  bne 99f
  mov (cv_on),d2
@@ -291,6 +310,31 @@ rt_draw:
 53:
  call rt_text,[d2,d3,a2,a3],20
  bra 99f
+60:                               /* a guide, 180 x 50: the wheel screen's Reset word is noted for rt_reset */
+ movhu (14,a2),d0
+ exth d0
+ cmp -RT_RY,d0
+ bne 99f
+ movhu (12,a2),d0
+ exth d0
+ not d0
+ inc d0
+ cmp RT_RX_R,d0
+ beq 61f
+ cmp RT_RX_V,d0
+ bne 99f
+61:
+ mov (32,sp),a0                   /* the picture, as above */
+ mov (a0),a0
+ mov (20,sp),a1
+ movbu (a1),d1
+ asl 4,d1
+ add d1,a0
+ movhu (12,a0),d1
+ cmp RT_ID_FRAME,d1
+ beq 99f
+ movhu d1,(rt_rid)
+ movhu d0,(rt_rid + 2)
 99:
  mov (rt_sv),d2
  mov (rt_sv + 4),d3
@@ -340,6 +384,43 @@ rt_text:
  mov (rt_cxy),d0
  mov d0,(24,a2)
  ret [d2,d3,a2,a3],20
+
+/* rt_reset: `call rt_reset,[d2,d3,a2,a3],32`, a2 the gc: "Reset [OK Hold]" again, over the bars' picture. The camera draws
+ * it before the wheel screen's frame, which is the band (build.py, 0x61451e40), so the band hid it (camera, 2026-12-15).
+ * Shown as the camera's wheel record says (rt_scr + RT_REC); the frame, then the word, at the camera's own place. */
+rt_reset:
+ mov (rt_scr),a3
+ cmp 0,a3
+ beq 9f
+ add RT_REC,a3
+ movbu (9,a3),d0
+ cmp 0,d0
+ beq 9f
+ movhu (rt_rid),d0
+ cmp 0,d0
+ beq 9f
+ movbu (10,a3),d0
+ cmp 0,d0
+ beq 1f
+ mov RT_ID_FRAME,d2
+ call rt_rpic,[d2,d3,a2,a3],32
+1:
+ movhu (rt_rid),d2
+ call rt_rpic,[d2,d3,a2,a3],32
+9:
+ ret [d2,d3,a2,a3],32
+
+/* rt_rpic: `call rt_rpic,[d2,d3,a2,a3],32`: a2 the gc, d2 a camera picture's id: it at the Reset guide's place */
+rt_rpic:
+ movhu (rt_rid + 2),d0            /* the place in the object: the screen's + the gc's origin */
+ movhu (12,a2),d1
+ exth d1
+ add d1,d0
+ movhu (14,a2),d1
+ exth d1
+ add RT_RY,d1
+ call rt_cpic,[d2,d3,a2,a3],32
+ ret [d2,d3,a2,a3],32
 
 /* rt_lift: `call rt_lift,[],0`, a2 the gc: its clip's x1 to 0 and its y1 RT_LIFT rows up (what is drawn over and left of
  * the object: the titles at y 446, the curve pages' title from x 163), the old x1, y1 kept in rt_cxy; d0 changed. */

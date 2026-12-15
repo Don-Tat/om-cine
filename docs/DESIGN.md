@@ -198,7 +198,12 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
    from x 666 as the camera's own value pictures (B16), **zero as "±0"**, never a bare "0". A choice page shows the setting's name, and the
    choice's full name after a change. The dial sign goes at x 844..885: **one sign, the rear dial's**, on a slider
    page too, though both dials step it. A picture page has no title. (A3)
-3. **Band:** slider and choice pages get the full-width band, y 510..599. (A4)
+   **One title line for every page:** any title-size text over the band (a title, an INFO hint's word, the key beside
+   it) sits in the camera's title box (y 446..507), so its baseline is y 493, 16 rows clear above the band (y 510).
+   Never place such text by hand: use the row pages' box (card/mkrowpage.py TITLE_BOX; the hints take HINT_ROWS from
+   it). Descenders may go below the baseline, as in the camera's own titles.
+3. **Band:** slider and choice pages get the full-width band, y 510..599. What sits in it is centred on its middle,
+   y 554.5. (A4)
 4. **Slider:** line x 138..761, y 553..556, black; knob 36 px of lime 212, 255, 0 with a 2 px black edge, on
    139.5 + 620 k / (n − 1) for step k of n; the white dot over the centre; − and + at x 56..93 and 806..843, grey
    at the end of the range. One slider per page. **The end steps on the line's ends**: the line runs from the first
@@ -262,7 +267,7 @@ camera, and a new page that departs from them needs the owner's word.
 | C4 | Dial signs | One, at the title line's right end. | One per row, at its left: the camera's pictures (B16), ink x 59..100, as far from the edge as each row's `+`. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
 | C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Clarity / Glow, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
-| C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars; the bars 409 px from x 157, ending before the camera's Reset guide (#175). | PR #152, #175 |
+| C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars, on the title line (B2); the bars 409 px from x 157, ending before the camera's Reset guide (#175), which is drawn again over the band (`rt_reset`). | PR #152, #175 |
 | C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
 | C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |
 | C10 | Knob colour | 212, 255, 0. | Was 211, 235, 0 ("matched by eye"); 212, 255, 0 since camera-titles-10. | Fixed (owner: "Yes, do both"; emulator only until its camera test) |
@@ -282,7 +287,7 @@ camera, and a new page that departs from them needs the owner's word.
 | **Do not centre text in a box that starts left of the page object.** Left-align it from inside the object. | The camera cut the first letter of such titles; om-emu did not. | the cut and the fix camera-tested (camera-titles-7, -8 cut; -9 whole); the cause (the box's start left of the object) is analysis |
 | **Never move a camera layout rect without checking every screen that uses it.** | WB Compensation's title rect is also Channel Swap's and the film list's. | camera-tested (camera-titles-6) |
 | **Test the first view after opening Picture Mode.** | The camera copies a page's objects from their template at each opening. | camera-tested (PR #152 SD tests 4-6) |
-| **Leave room for the camera's "Reset [OK Hold]" guide** (rear x 604..783, viewfinder 524..703, y 528..577 on the wheel screen) under any picture of ours in the band. | The camera draws the guide over our picture; om-emu draws our picture over it, so the emulator hides the clash. | camera-tested (#175: v0.42-t1 overlap, rb1 fixed) |
+| **Leave room for the camera's "Reset [OK Hold]" guide** (rear x 604..783, viewfinder 524..703, y 528..577 on the wheel screen) under any picture of ours in the band. | The camera draws the guide, then the band, which can hide it: `rt_reset` (rowtitle.s) draws it again over our H/S/L and Split Tone pictures. On v0.42-t1 the camera showed it over the bars. | camera-tested (#175: v0.42-t1 overlap, rb1 fixed; hidden hint fixed 2026-12-15) |
 | **Do not rely on a hook that only om-emu reaches.** | Our hook at the guide frame's lookup ran in om-emu, never on the camera. | camera-tested (PR #152 SD test 2) |
 | Give each row its real height: two 45-row rows, text centred, a row with a descender on top. | Rows 36 apart touched. This showed in om-emu too: check the emulator shot for it. | camera-tested (camera-titles-5 problem; -7 accepted) |
 | Small-word pictures: stems 1 px heavier than DejaVu Sans Condensed. | Done in commit 9bad1e5 to match the camera's weight. | emulator only (no camera result names it) |
@@ -290,7 +295,7 @@ camera, and a new page that departs from them needs the owner's word.
 
 om-emu differs from the camera in these ways, all camera-tested: it draws the band under our pages; it does not
 clip text at the page object, top or left; it always has font 1 current; it reaches a lookup hook the camera does
-not; it does not draw the colour wheel; it draws our band picture over the camera's Reset guide, the camera the guide over it.
+not; it does not draw the colour wheel.
 
 ---
 

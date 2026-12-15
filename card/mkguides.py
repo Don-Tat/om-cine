@@ -109,11 +109,10 @@ def info_box():
     return img
 
 
-def build(txt, key='info'):
-    """The word, right-aligned 5 px before the INFO key (cols 107..172); key=None: the word alone, centred (picture-mode
-    p3: "Sat. All" while all colours are on, which no key turns off now)."""
-    kx0 = 107 if key else None
-    box = kx0 + 2 if key else W + 2
+def build(txt):
+    """The word, right-aligned 5 px before the INFO key (cols 107..172)."""
+    kx0 = 107
+    box = kx0 + 2
     a, fs, sq = fit(txt)
     a0 = raster(txt[0], fs, sq); base_row = np.nonzero((a0 > 128).any(axis=1))[0].max()
     ink = np.nonzero((a > 40).any(axis=1))[0]
@@ -122,7 +121,7 @@ def build(txt, key='info'):
         tail = np.array(tail.resize((tail.width, DESC), Image.LANCZOS)).astype(int)
         a = np.vstack([a[:base_row + 1], tail, np.zeros((a.shape[0] - base_row - 1 - DESC, a.shape[1]), dtype=int)])
     fill = a > 128; soft = (a > 40) & ~fill
-    lay = np.zeros((H, W), dtype=np.uint8); h, w = fill.shape; x0 = kx0 - 5 - w + 1 if key else (W - w) // 2; shift = 40 - base_row
+    lay = np.zeros((H, W), dtype=np.uint8); h, w = fill.shape; x0 = kx0 - 5 - w + 1; shift = 40 - base_row
     assert x0 >= 2, (txt, w)
     for y in range(h):
         yy = y + shift
@@ -130,7 +129,7 @@ def build(txt, key='info'):
             lay[yy, x0:x0 + w][fill[y]] = 10
             lay[yy, x0:x0 + w][soft[y] & ~fill[y]] = 11
     word = edge(lay == 10, lay == 11); word[:, box - 2:] = 0
-    img = info_box() if key else np.zeros((H, W), dtype=np.uint8); img[:, :box - 2] = word[:, :box - 2]
+    img = info_box(); img[:, :box - 2] = word[:, :box - 2]
     return img
 
 

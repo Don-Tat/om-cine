@@ -53,8 +53,7 @@ def inc():
     clrt = tid(np.zeros(Hb.PW, dtype=np.uint8))          # menu-order: a clear row under the bar (Hb.BOT of them)
     swr = [tid(PH['swatch'][y]) for y in range(H)]
     mk = [tid(PH['mark'][v][y]) for v in range(11) for y in range(H)]
-    hgid = [tid(sw_fill(Hb.SW)), tid(sl_fill(Hb.GH)), tid(sl_fill(Hb.GS)), tid(sl_fill(Hb.GL))]
-    sgid = [tid(sw_fill(St.SWC))] + [tid(sl_fill(g)) for g in St.GRAD]
+    hgid = sgid = [tid(sw_fill(Hb.SW))] + [tid(sl_fill(Hb.GRAD))] * 3   # hsl-swatches: the swatch's entry, the gradients' windows (hvbars.s)
     # v0.41-a4: the two hints (H / S / L bar "H/S/L [INFO]", Split toning bar "Split Tone [INFO]") as parts: per bar
     # a clear left and right part (one pool entry each) and its word's rows; the INFO key's rows shared (hint_rows)
     hk = [tid(r) for r in Hb.hint_key()]
@@ -109,13 +108,28 @@ def inc():
             '.balign 4\n.popsection\n' +
             '.balign 2\nhb_gid:\n' + hw(hgid) + 'st_gid:\n' + hw(sgid) + 'hb_swr:\n' + hw(swr) + 'hb_mk:\n' + hw(mk) +
             'hb_tx:\n' + hw(htx) + 'st_tx:\n' + hw(stx) +
-            'hb_pal:\n' + ''.join(' .byte ' + ','.join(f'{x & 255},{x >> 8 & 255},{x >> 16 & 255}' for x in Hb.argb(c, h)) + '\n'
-                                  for c in range(12) for h in range(-5, 6)) +
-            # v0.41-a5: st_ctab in .ext13 (owner: "yes to split tone"; .ext15 had no room for "Split Tone [INFO]")
-            '.pushsection .ext13,"ax"\n.balign 4\nst_ctab:\n' +
-            ''.join(' .long ' + ','.join(f'{0xff000000 | r << 16 | g << 8 | b:#010x}' for r, g, b in St.role(c)) + '\n'
-                    for c in range(13)) + '.popsection\n' +
+            hv_tables() +
             'bar_cmap:\n' + bw(cols) + 'bar_pool:\n' + bw(list(pool)) + '.balign 4\n')
+
+
+def hv_tables():
+    """hvbars.s's tables: hv_s (per slice, Hue, Saturation: R, G, B before the clamp, s16), hv_dy (per slice and
+    Luminance: the change of all three, s16), hv_tint (Split toning's tint per colour 0..12, RGBA), hv_xy (the
+    sliders' 3 rectangles on the view's surface: corners in quarter pixels, OpenVG's y up), hv_grad (per slider the
+    gradient's x0, y0, x1, y1 in pixels, floats), both for the rear screen and then for the viewfinder, hv_stop (the 11 stops' offsets, floats), hv_f255 (0..255 -> 0..1, floats)."""
+    hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
+    lw = lambda xs: ''.join(' .long ' + ','.join(f'{x:#x}' for x in xs[i:i + 8]) + '\n' for i in range(0, len(xs), 8))
+    xy, grad = [], []
+    for vx, (x, y, w, h) in ((vx, r) for vx in (Hb.VIEW_X, Hb.VIEW_XF) for r in Hb.rects()):   # rear, viewfinder
+        X = vx + Hb.BARX + x; Y = Hb.VIEW_H - (Hb.VIEW_Y + Hb.PAD + y + h)
+        xy += [4 * X, 4 * Y, 4 * (X + w), 4 * Y, 4 * (X + w), 4 * (Y + h), 4 * X, 4 * (Y + h)]
+        grad += [Hb.f32(X), Hb.f32(Y), Hb.f32(X + w), Hb.f32(Y)]
+    tint = [(r << 24 | g << 16 | b << 8 | 0xff) for r, g, b in map(St.tint, range(13))]
+    return (f'.set HV_N, {len(Hb.rects())}\n.set HV_NB, {Hb.NB}\n.set HV_TENTH, {St.TENTH}\n.set HV_SMIN, {Hb.S_SHOWN_MIN + 5}\n.balign 2\n'
+            'hv_s:\n' + hw([v for c in Hb.HV_S for h in c for s in h for v in s]) +
+            'hv_dy:\n' + hw([v for c in Hb.HV_DY for v in c]) +
+            'hv_xy:\n' + hw(xy) + '.balign 4\nhv_tint:\n' + lw(tint) + 'hv_grad:\n' + lw(grad) + 'hv_stop:\n' + lw([Hb.f32(t) for t in Hb.STOPS]) +
+            'hv_f255:\n' + lw(Hb.F255))
 
 
 if __name__ == '__main__':

@@ -470,8 +470,7 @@ WHEEL_PAGE_LABELS = (f'{OPEN_WHEEL} {LABEL_IS("Sat")} info wait {LABEL_IS("Lum")
                      f'info wait {LABEL_IS("Sat")} down wait {LABEL_IS("Tint")} info wait {LABEL_IS("blank")} '   # v0.41-a2: Balance, no "Tint"
                      f'info wait {LABEL_IS("Tint")} up wait {LABEL_IS("Sat")} poweroff')
 # On Saturation, GDESC (a single color) reads "Saturation [INFO]" (wheel-hsl-view: the H / S / L bar in its place) and
-# SDESC (ALL, 175 wide while ours) "Sat. All [INFO]", whether the dial or INFO turned ALL on. Off Saturation, SDESC is
-# the camera's again.
+# SDESC (all colors: never shown, the dial steps over it) stays the camera's.
 GDESC, SDESC = 0xa49ecdf8, 0xa49edf88
 # wheel-hsl-view: on the Color (one colour), Hue and Luminance pages GDESC holds the H / S / L bar of the colour under
 # the cursor, byte for byte as card/mkhbar.py draws it (the page's field framed). Shadows gets its own guide back, and
@@ -484,7 +483,7 @@ HBAR_IS = lambda c, h, s, l, axis: (lambda b: f'expect:mem:{GDESC + 2:x}={U16(mk
 # split-tone bar w7 (2026-11-23): on the Split toning row the guide's descriptor holds card/mkstwheel.py's bar (the
 # H / S / L bar's place and style: S Shadows strength, B Tone Balance, H Highlights strength), byte for byte, for COLOR
 # k's Shadows colour / strength, Highlights colour / strength (strength 0..10), Tone Balance and the page mode (0
-# Shadows, 1 Highlights, 2 Balance); its colours in palette 62's 108..120 (PAL_STRIP). The guide widgets' static
+# Shadows, 1 Highlights, 2 Balance); its colours in hv_buf (HV_ST). The guide widgets' static
 # rectangles: the band's and the bar's (GUIDE_PLACE).
 import mkstwheel  # noqa: E402
 _ST = mkstwheel.pieces()
@@ -505,8 +504,19 @@ PAGE_V = lambda p, v0, v1: (lambda x: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)
                                        f'expect:mem:{GDESC + 12:x}={U32(len(x))} expect:mem:{GDESC:x}+10*={x.hex()}')(
     mkrowpage.stream(p, v0, v1, _PG))
 PAGE_IS = lambda p, s, b: PAGE_V(p, s, b - 1)     # Halation / Film Grain: Strength s, Radius / Size b (1..3)
-PAL_STRIP = lambda sc, ss, hc, hs, mode: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}='
-                                          f'{"".join(U32(x) for x in mkstwheel.argb(sc, ss, hc, hs, mode))}')
+# hsl-swatches: the bars' colours (card/mkhbar.py hsl_colours, card/mkstwheel.py split_colours): the swatch in palette 62's
+# entry HB_SLOT0 (hvbars.s hv_sw; on the screen: its middle, rear (177, 554), differs from the bar's ground at (157,
+# 525), and the camera's swatch beside "Color", its middle (747, 127), is the same), and what hvbars.s paints in the sliders' windows (camera only: om-emu does not run CPU 1's renderer): hv_buf's
+# kind (1 H / S / L, 2 Split toning, 3 its Balance step, 0 nothing), the buffer it goes with (the bar's stream, as in GDESC) and the
+# published stops (card/mkhbar.py hv_body)
+HV_IS = lambda kind, cols, stream: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SW:x}={U32(mkhbar.sw_argb(cols))} '
+                                    f'expect:pxdiff:177,554,157,525 '
+                                    f'expect:mem:{{hv_buf}}={U32(kind)} expect:mem:{{hv_buf}}+4*={stream[:16].hex()} '
+                                    f'expect:mem:{{hv_buf}}+8*={"".join(U32(x) for x in mkhbar.hv_body(cols))}')
+HV_HSL = lambda c, h, s, l, axis: HV_IS(1, mkhbar.hsl_colours(c, h, s, l), mkhbar.stream(c, h, s, l, axis, _HB))
+HV_ST = lambda sc, ss, hc, hs, b, mode, cur=None: HV_IS(3 if mode == 2 else 2, mkstwheel.split_colours(sc, ss, hc, hs, b, mode, cur),
+                                             mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
+HV_OFF = 'expect:mem:{hv_buf}=00000000'
 SHADOWS_GUIDE = len(mkguides.encode11(bytes(mkguides.build('Shadows').flatten()), 175, 50))
 WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait {HBAR_IS(0, 0, 3, 0, 0)} '
                  f'info wait info wait {HBAR_IS(0, 0, 3, 0, 2)} main+1 wait main+1 wait {HBAR_IS(0, 2, 3, 0, 2)} '
@@ -514,14 +524,11 @@ WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} main+1 wait main+1 wait
                  f'down wait {STRIP_IS(0, 0, 0, 0, 0, 0)} '
                  f's1 wait expect:mem:{GDESC + 2:x}={U16(175)}{U16(50)} '
                  f'expect:mem:{GDESC + 12:x}={U32(4022)}{U32(0xa49ebe40)} poweroff')
-# wheel-hsl-view h3: the bar's colours are palette 62's entries 108..120, which hb_spal sets to the colour under the
-# cursor (turned by its Hue) with each new bar: in the palette's table (as card/mkhbar.py's argb) and on the screen
-# (the swatch's middle, rear screen (177, 545), differs from the bar's clear ground at (157, 516); with the entries
-# unset it shows the ground).
-PAL_IS = lambda c, h: f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}={"".join(U32(x) for x in mkhbar.argb(c, h))}'
-SWATCH_SHOWN = 'expect:pxdiff:177,545,157,516'
-WHEEL_BAR_COLOURS = (f'{OPEN_WHEEL} {PAL_IS(0, 0)} {SWATCH_SHOWN} info wait info wait main+1 wait main+1 wait {PAL_IS(0, 2)} '
-                     f'{SWATCH_SHOWN} sub-1 wait {PAL_IS(1, 0)} {SWATCH_SHOWN} poweroff')
+# hsl-swatches: at Saturation -3 the H and L sliders keep their colours (card/mkhbar.py S_SHOWN_MIN)
+HSL_LOW_SAT = f'{OPEN_WHEEL} main-1 wait main-1 wait main-1 wait {HV_HSL(0, 0, -3, 0, 0)} poweroff'
+# hsl-swatches: the bar's colours (hv_buf, HV_HSL) follow the colour under the cursor and its H / S / L, each step
+WHEEL_BAR_COLOURS = (f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 0)} info wait info wait main+1 wait main+1 wait '
+                     f'{HV_HSL(0, 2, 0, 0, 2)} sub-1 wait {HV_HSL(1, 0, 0, 0, 2)} poweroff')
 # feature/picture-mode (owner: "the info button should cycle through the H/S/L"): INFO steps the HSL pages in the
 # bar's order H -> S -> L (P+AXIS 2 Hue -> 0 Saturation -> 1 Luminance -> 2; h4's order, which was Delete's), one
 # colour kept (cursor 2197 = 1). Delete on another Picture Mode row does nothing (the next INFO on the wheel is a
@@ -557,40 +564,36 @@ SPLIT_ROW_DIAL = (f'{OPEN_SPLIT} {TINTS_ARE("00000000")} main+1 wait main+1 wait
 SPLIT_STAR, WHEEL_STAR = STAR_BOX('Split toning'), STAR_BOX('Color wheel')
 SPLIT_ROW_STAR = (f'{OPEN_SPLIT} expect:noink:{SPLIT_STAR} main+1 wait expect:ink:{SPLIT_STAR} up wait '
                   f'expect:noink:{WHEEL_STAR} expect:ink:{SPLIT_STAR} main+1 wait expect:ink:{WHEEL_STAR} poweroff')
-# #175 (htreguier; owner, 2026-12-15: "Shorter bars"): the camera draws "Reset [OK Hold]" (rear x 604..783, y 528..577)
-# over our picture once a value is changed; the H / S / L and Split toning bars end left of it (they reached x 832 and
-# ran under it). om-emu draws the picture over the guide, so the rows of the bar from x 590 to past the old end show
-# nothing: no bar there, on a changed H / S / L page, one colour or all, and a changed Split Tone page.
-RESET_PLACE = '590,514,845,577'
-BARS_CLEAR_RESET = (f'{OPEN_WHEEL} main+1 wait expect:noink:{RESET_PLACE} expect:ink:150,514,560,577 sub+1 wait '
-                    f'expect:noink:{RESET_PLACE} sub-1 wait down wait main+1 wait expect:noink:{RESET_PLACE} '
-                    f'expect:ink:150,514,560,577 poweroff')
+# #175 (htreguier; owner, 2026-12-15: "Shorter bars"): the H / S / L and Split toning bars end left of the camera's
+# "Reset [OK Hold]" (rear x 604..783, y 528..577): nothing beside it, changed or not.
+# hsl-swatches (camera, 2026-12-15): the camera draws the hint before the band, which hid it; rowtitle.s rt_reset draws it
+# again over the bars' picture. Shown on a changed page, gone once the value is back.
+RESET_HINT = '602,526,785,579'
+RESET_BESIDE = 'expect:noink:575,514,601,577 expect:noink:786,514,845,577'
+RESET_ON = f'expect:ink:{RESET_HINT} {RESET_BESIDE}'
+RESET_OFF = f'expect:noink:{RESET_HINT} {RESET_BESIDE}'
+BARS_CLEAR_RESET = (f'{OPEN_WHEEL} {RESET_OFF} main+1 wait {RESET_BESIDE} expect:ink:150,514,560,577 sub+1 wait '
+                    f'{RESET_BESIDE} sub-1 wait down wait main+1 wait {RESET_BESIDE} expect:ink:150,514,560,577 poweroff')
+RESET_OVER_THE_BAND = (f'{OPEN_WHEEL} {RESET_OFF} main+1 wait {RESET_ON} main-1 wait {RESET_OFF} '
+                       f'down wait {RESET_OFF} main+1 wait {RESET_ON} main-1 wait {RESET_OFF} poweroff')
 # picture-mode p3 (owner, p2 on the camera: "lets just remove the delete key. spinning the wheel does it good
-# enough"): Delete does nothing on the colour wheel, on any page, one colour or all. All colours come and go by the
-# front dial on Saturation (cursor 255 past colour 1, then colour 1 and the H / S / L bar again).
-WHEEL_DELETE_NOTHING = (f'{OPEN_WHEEL} delete wait {AXIS_IS(0)} expect:val:2197=1 sub+1 wait expect:val:2197=255 '
-                        f'delete wait {AXIS_IS(0)} expect:val:2197=255 sub-1 wait expect:val:2197=1 {HBAR_IS(0, 0, 0, 0, 0)} '
+# enough"): Delete does nothing on the colour wheel, on any page. The front dial on Saturation steps from colour 1 to 12
+# and back.
+WHEEL_DELETE_NOTHING = (f'{OPEN_WHEEL} delete wait {AXIS_IS(0)} expect:val:2197=1 sub+1 wait expect:val:2197=12 '
+                        f'delete wait {AXIS_IS(0)} expect:val:2197=12 sub-1 wait expect:val:2197=1 {HBAR_IS(0, 0, 0, 0, 0)} '
                         f'info wait {AXIS_IS(1)} delete wait {AXIS_IS(1)} info wait {AXIS_IS(2)} delete wait {AXIS_IS(2)} '
                         f'expect:val:2197=1 poweroff')
-# INFO with all colours on (from the front dial): all colours off, then the next page, Luminance, with one colour.
-WHEEL_INFO_FROM_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:2197=255 info wait {AXIS_IS(1)} expect:val:2197=1 '
-                       f'{HBAR_IS(0, 0, 0, 0, 1)} poweroff')
-# All colours left on from the colour wheel row: on this row the dial's click (12 writes, one a colour) changes no tint;
-# INFO turns all colours off and stays on Shadows, and the dial sets the tint again.
-SPLIT_ROW_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:{2197}=255 down wait {AXIS_IS(5)} main+1 wait '
-                 f'{TINTS_ARE("00000000")} info wait expect:val:{2197}=1 {AXIS_IS(5)} main+1 wait '
-                 f'{TINTS_ARE("00010000")} poweroff')
 # w7: the bar follows the tints and Tone Balance: strength 3 on Shadows' first colour; the front dial to colour 2 and a
 # click there makes it the tint (strength 1); INFO -> Balance: the dial sets Tone Balance (slot +33, P + 65), the
 # tints stay; INFO -> Highlights: strength 2 on colour 2; Tone Balance +1 on the Balance step again; the H / S / L bar is back
-# (its colours, its place) on the colour wheel row. Each bar's colours in palette 62's 108..120.
-SPLIT_STRIP = (f'{OPEN_SPLIT} {STRIP_IS(0, 0, 0, 0, 0, 0)} {PAL_STRIP(0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait '
-               f'{STRIP_IS(0, 3, 0, 0, 0, 0)} {PAL_STRIP(0, 3, 0, 0, 0)} sub-1 wait sub-1 wait main+1 wait '
-               f'{STRIP_IS(2, 1, 0, 0, 0, 0)} info wait {STRIP_IS(2, 1, 0, 0, 0, 2)} {PAL_STRIP(2, 1, 0, 0, 2)} main-1 wait '
+# (its colours, its place) on the colour wheel row. Each bar's colours in hv_buf (HV_ST, HV_HSL).
+SPLIT_STRIP = (f'{OPEN_SPLIT} {STRIP_IS(0, 0, 0, 0, 0, 0)} {HV_ST(0, 0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait '
+               f'{STRIP_IS(0, 3, 0, 0, 0, 0)} {HV_ST(0, 3, 0, 0, 0, 0)} sub-1 wait sub-1 wait main+1 wait '
+               f'{STRIP_IS(2, 1, 0, 0, 0, 0)} info wait {STRIP_IS(2, 1, 0, 0, 0, 2)} {HV_ST(2, 1, 0, 0, 0, 2)} main-1 wait '
                f'{STRIP_IS(2, 1, 0, 0, -1, 2)} expect:p:65=ff {TINTS_ARE("02ff0000")} info wait {STRIP_IS(2, 1, 0, 0, -1, 1)} '
-               f'main+1 wait main+1 wait {STRIP_IS(2, 1, 2, 2, -1, 1)} {PAL_STRIP(2, 1, 2, 2, 1)} info wait info wait main+1 wait '
-               f'info wait {STRIP_IS(2, 1, 2, 2, 0, 1)} up wait {HBAR_IS(2, 0, 0, 0, 0)} {PAL_IS(2, 0)} {GUIDE_PLACE} down wait '
-               f'{STRIP_IS(2, 1, 2, 2, 0, 0)} {PAL_STRIP(2, 1, 2, 2, 0)} poweroff')
+               f'main+1 wait main+1 wait {STRIP_IS(2, 1, 2, 2, -1, 1)} {HV_ST(2, 1, 2, 2, -1, 1)} info wait info wait main+1 wait '
+               f'info wait {STRIP_IS(2, 1, 2, 2, 0, 1)} up wait {HBAR_IS(2, 0, 0, 0, 0)} {HV_HSL(2, 0, 0, 0, 0)} {GUIDE_PLACE} down wait '
+               f'{STRIP_IS(2, 1, 2, 2, 0, 0)} {HV_ST(2, 1, 2, 2, 0, 0)} poweroff')
 # w8 (owner, w7 on the camera): on the Balance step the front dial does nothing (the cursor 2197 + k and the bar stay);
 # when INFO goes to Shadows or Highlights the cursor goes back to that tint's colour (value = slice + 1), when it has one.
 CUR_IS = lambda v: f'expect:val:2197={v}'
@@ -599,15 +602,40 @@ SPLIT_BALANCE_NO_DIAL = (f'{OPEN_SPLIT} sub-1 wait sub-1 wait main+1 wait {CUR_I
 SPLIT_CURSOR_BACK = (f'{OPEN_SPLIT} sub-1 wait sub-1 wait main+1 wait {CUR_IS(3)} info wait info wait {AXIS_IS(6)} {CUR_IS(3)} '
                      f'sub-1 wait sub-1 wait sub-1 wait main+1 wait {CUR_IS(6)} {TINTS_ARE("02ff05ff")} info wait {AXIS_IS(5)} '
                      f'{CUR_IS(3)} info wait {CUR_IS(3)} info wait {AXIS_IS(6)} {CUR_IS(6)} poweroff')
+# The bars' middle is the band's, y 554.5: the swatch box's outline (black, over white) rows 536 and 573, the ground
+# outside them (docs/DESIGN.md B3).
+BAR_CENTRED = ('expect:pxsame:177,535,177,574 expect:pxsame:177,536,177,573 expect:pxsame:177,537,177,572 '
+               'expect:pxdiff:177,535,177,536 expect:pxdiff:177,573,177,574 expect:pxdiff:177,536,177,537')
+# The swatch beside "Color" (the camera's 6 pictures, TSW) shows the bar's swatch on the colour wheel and Split toning
+# rows, on Split toning the colour the dials are on, and is the camera's again after Picture Mode closes.
+TSW = [0xa4cf6ac4 + 284 * i for i in range(6)]
+SWATCHES_SAME = 'expect:pxsame:747,127,177,554'
+TSW_STOCK = ' '.join(f'expect:mem:{d + 12:x}={U32(260)}{U32(d - 260)}' for d in TSW)
+SWATCH_MATCHES = (f'{OPEN_WHEEL} {SWATCHES_SAME} main+1 wait main+1 wait {SWATCHES_SAME} sub-1 wait {SWATCHES_SAME} '
+                  f'sub-1 wait {SWATCHES_SAME} info wait main-1 wait main-1 wait {SWATCHES_SAME} down wait {SWATCHES_SAME} '
+                  f'main+1 wait {SWATCHES_SAME} sub-1 wait sub-1 wait {CUR_IS(5)} {HV_ST(2, 1, 0, 0, 0, 0, 4)} {SWATCHES_SAME} '
+                  f's1 wait wait {TSW_STOCK} poweroff')
+# After INFO put the cursor back on Shadows' colour, the dials work from it: the rear dial changes that tint (it wrote
+# Highlights' colour over it), the front dial steps from its slice.
+SPLIT_DIALS_AFTER_INFO = (f'{OPEN_SPLIT} main+1 wait info wait info wait {AXIS_IS(6)} sub-1 wait sub-1 wait main+1 wait '
+                          f'{TINTS_ARE("00ff02ff")} info wait {AXIS_IS(5)} {CUR_IS(1)} main+1 wait {TINTS_ARE("000102ff")} '
+                          f'sub-1 wait {CUR_IS(2)} main+1 wait {TINTS_ARE("01ff02ff")} info wait info wait {AXIS_IS(6)} '
+                          f'{CUR_IS(3)} main+1 wait {TINTS_ARE("01ff0201")} poweroff')
 # w7 / p4: the camera's own wheel stays on the Split toning row's Shadows and Highlights (as on the colour wheel row),
-# and on its Balance step there is none (owner, w8: "lets make it show nothing on the wheel"): the display update
-# (0x60b1ced8) gets d0 = 0 ("the wheel") on Shadows / Highlights, 1 on Balance and on the rows without a wheel.
+# and on its Balance step too (hv_bg dims it, camera only): the display update
+# (0x60b1ced8) gets d0 = 0 ("the wheel") on the row's three steps, 1 on the rows without a wheel.
 SPLIT_KEEPS_WHEEL = f'{OPEN_WHEEL} down wait main+1 wait info wait main+1 wait info wait info wait up wait poweroff'
 def split_row_keeps_wheel(hits):
     got = [(step, d0) for _, _, step, d0 in hits if step in ('down', 'main+1', 'info', 'up')]
-    want = [('down', 1)] * (_PM_AT['Color wheel'] - 1) + [('down', 0), ('down', 0), ('main+1', 0), ('info', 1),
-                                                           ('main+1', 1), ('info', 0), ('info', 0), ('up', 0)]
+    want = [('down', 1)] * (_PM_AT['Color wheel'] - 1) + [('down', 0), ('down', 0), ('main+1', 0), ('info', 0),
+                                                           ('main+1', 0), ('info', 0), ('info', 0), ('up', 0)]
     return [] if got == want else [f'the display update\'s "no wheel" argument per step: {got}, not {want}']
+# The row pages run on the Balance step's footing (rowpages.s) but ask for no camera wheel: down every row, the
+# display update gets "the wheel" (d0 = 0) on the Color wheel and Split toning rows alone.
+ROWS_NO_WHEEL = 's1 ok ok wait ' + 'down wait ' * (len(PM_ROWS) - 1) + 'poweroff'
+def only_wheel_rows_ask(hits):
+    got = [d0 for _, _, step, d0 in hits if step == 'down']
+    return [] if got.count(0) == 2 else [f'the display update\'s "no wheel" argument per row: {got}, two 0s wanted']
 # p4: Tone Balance set on the Balance step is kept (saved at the half-press, there after a power cycle) and shows
 # on the bar's B field and in P + 65 as before.
 BALANCE_KEPT = (f'{OPEN_SPLIT} info wait main+1 wait main+1 wait expect:p:65=02 {STRIP_IS(0, 0, 0, 0, 2, 2)} '
@@ -668,24 +696,20 @@ SPLIT_ROW_FILM = lambda looks: (
     's1 wait wait ok wait ok wait' + ' right wait' * 7 + ' ' + PM_DOWN('Split toning') +
     f' {AXIS_IS(5)} {TINTS_ARE(looks[32 + 64 * 3 + 53:32 + 64 * 3 + 57].hex())} expect:noink:{SPLIT_STAR} '
     f'main+1 wait expect:ink:{SPLIT_STAR} poweroff')
-_SAT_PICS = mkicons.sat_pictures()
-_, SAT_ALL_GUIDE = (len(mkicons.encode11(bytes(a.flatten().tolist()), 175, 50)) for a in _SAT_PICS[1:])   # wheel-hsl-view: the bar in the Saturation guide's place
 SDESC_STOCK_SIZE = 4471
 SDESC_IS = lambda width, size: f'expect:mem:{SDESC + 2:x}={U16(width)} expect:mem:{SDESC + 12:x}={U32(size)}'
-WHEEL_SAT_GUIDES = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} {SDESC_IS(175, SAT_ALL_GUIDE)} '
-                    f'sub+1 wait expect:val:2197=255 {SDESC_IS(175, SAT_ALL_GUIDE)} sub-1 wait '
-                    f'info wait {SDESC_IS(180, SDESC_STOCK_SIZE)} poweroff')   # h2: all colours from the dial only
-# (picture-mode p3: SAT_ALL_GUIDE is "Sat. All" alone, no key: mkguides.build('Sat. All', None))
+WHEEL_SAT_GUIDES = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} {SDESC_IS(180, SDESC_STOCK_SIZE)} '
+                    f'sub+1 wait expect:val:2197=12 sub-1 wait info wait {SDESC_IS(180, SDESC_STOCK_SIZE)} poweroff')
 # On Hue, ed_get calls the label code (vl_s). Its caller gets a2 back as it was. v0.20..v0.30.3 handed back the call's
 # return address in a2: the call wrote it over ed_get's saved a2.
 WHEEL_READOUT_KEEPS_A2 = f'keep:{{ed_get}}:{{g_ret}}:a2 {OPEN_WHEEL} info wait info wait wait expect:kept poweroff'
 # The same on Shadows: tn_get calls the label code on its readout.
 TONE_READOUT_KEEPS_A2 = (f'keep:{{tn_get}}:{{t_ret}}:a2 {OPEN_SPLIT} wait '
                          f'{LABEL_IS("Tint")} expect:kept poweroff')
-# The front dial puts all colors (cursor 255) between slices 1 and 12. On Saturation it stops there, as stock. On Hue
-# (as on Lum and Tint) it steps over: 1 -> 12 -> 1.
+# The front dial puts all colors (cursor 255) between slices 1 and 12. On every page, Saturation included, it steps
+# over: 1 -> 12 -> 1. There is no "Sat. All".
 CURSOR = 2197                     # COLOR 1's wheel cursor: slice 1..12, 255 = all colors
-WHEEL_DIAL_SKIPS_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:{CURSOR}=255 sub-1 wait expect:val:{CURSOR}=1 '
+WHEEL_DIAL_SKIPS_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:{CURSOR}=12 sub-1 wait expect:val:{CURSOR}=1 '
                         f'info wait info wait {LABEL_IS("Hue")} sub+1 wait expect:val:{CURSOR}=12 '
                         f'sub-1 wait expect:val:{CURSOR}=1 poweroff')
 # Left on Hue, the half-press puts the wheel back on Saturation and the camera's "Vivid" back for the other screens.
@@ -2247,6 +2271,15 @@ TESTS = {
         Boot(f's1 wait wait {OPEN_BORDER} menu wait wait s1 wait wait expect:mem:{EVF_OSD_PLANC:x}=00010000b2000000b2000000 '
              'poweroff', env=(('DEVICE', 'evf'),)),
     ],
+    # hsl-swatches: the viewfinder's GUI is 100 px narrower than the rear screen's: the curve graph and the Color Mix
+    # wheel stay inside their page box (80 px left of the rear's), and the H/S/L and Split Tone hints stay clear of the
+    # left column (the shot is the 800 x 600 GUI x 1.28)
+    'graphs-and-bar-hints-in-the-viewfinder': [
+        Boot('s1 ok ok wait down wait expect:ink:586,568,602,584 expect:noink:990,140,1020,540 '
+             'down wait main+1 wait main+1 wait expect:noink:150,595,200,630 expect:ink:205,595,270,630 '
+             'down wait main+1 wait main+1 wait main+1 wait expect:noink:142,595,178,630 expect:ink:184,595,250,630 '
+             'down wait expect:noink:975,220,1020,550 expect:ink:765,235,805,280 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
     # #127: at viewfinder Styles 1 / 2 OSD1 is not scaled as the grid's layer is, and the band sat 13 px inside the
     # picture (camera 2026-12-09). 16:9 at Style 1: the picture is x 1..1022, y 59..633 (the stock frame line).
     'border-band-viewfinder-style-1-at-the-edges': [
@@ -3457,7 +3490,7 @@ TESTS = {
     'color-wheel-readout-keeps-the-callers-a2': [
         Boot(WHEEL_READOUT_KEEPS_A2),
     ],
-    'color-wheel-front-dial-skips-all-colors-off-saturation': [
+    'color-wheel-front-dial-skips-all-colors': [
         Boot(WHEEL_DIAL_SKIPS_ALL),
     ],
     'color-wheel-tone-readout-keeps-the-callers-a2': [
@@ -3469,17 +3502,30 @@ TESTS = {
     'color-wheel-hsl-bar-sets-its-own-colours': [
         Boot(WHEEL_BAR_COLOURS),
     ],
+    'hsl-bar-stays-colourful-at-low-saturation': [
+        Boot(HSL_LOW_SAT),
+    ],
     'color-wheel-info-steps-hue-saturation-luminance': [
         Boot(WHEEL_INFO_STEPS_HSL),
     ],
     'color-wheel-delete-does-nothing': [
         Boot(WHEEL_DELETE_NOTHING),
     ],
-    'color-wheel-info-from-all-colours-steps-to-luminance': [
-        Boot(WHEEL_INFO_FROM_ALL),
-    ],
     'hsl-and-split-tone-bars-leave-room-for-reset': [
         Boot(BARS_CLEAR_RESET),
+    ],
+    'reset-hint-over-the-band': [
+        Boot(RESET_OVER_THE_BAND),
+    ],
+    # the viewfinder's hint: x 524..703, y 528..577 of its 800 x 600 GUI, x 1.28 on the shot
+    'reset-hint-over-the-band-in-the-viewfinder': [
+        Boot('s1 ok ok wait down wait down wait expect:noink:669,674,902,741 main+1 wait expect:ink:669,674,902,741 '
+             'down wait expect:noink:669,674,902,741 main+1 wait expect:ink:669,674,902,741 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    # hsl-swatches: hv_pub notes viewfinder Styles 1 / 2, where hv_view takes the rear screen's rectangles
+    'bar-gradients-note-the-viewfinder-style': [
+        Boot(f's1 wait wait {OPEN_WHEEL} expect:mem:{{hv_style}}=02000000 poweroff', env=(('DEVICE', 'evf'),)),
+        Boot(f's1 wait wait {EVF_STYLE(1)} {OPEN_WHEEL} expect:mem:{{hv_style}}=01000000 poweroff', env=(('DEVICE', 'evf'),)),
     ],
     'split-tone-row-opens-the-shadows-wheel': [
         Boot(SPLIT_ROW_OPENS),
@@ -3493,9 +3539,6 @@ TESTS = {
     'split-tone-row-star-follows-the-tints': [
         Boot(SPLIT_ROW_STAR),
     ],
-    'split-tone-row-all-colours-leave-the-tints': [
-        Boot(SPLIT_ROW_ALL),
-    ],
     'split-tone-bar-shows-and-sets-the-tints-and-balance': [
         Boot(SPLIT_STRIP),
     ],
@@ -3505,8 +3548,20 @@ TESTS = {
     'split-tone-row-cursor-goes-back-to-the-tint': [
         Boot(SPLIT_CURSOR_BACK),
     ],
+    'color-swatch-matches-the-bar-swatch': [
+        Boot(SWATCH_MATCHES),
+    ],
+    'bars-centred-in-the-band': [
+        Boot(f'{OPEN_WHEEL} {BAR_CENTRED} down wait {BAR_CENTRED} poweroff'),
+    ],
+    'split-tone-dials-work-on-the-colour-info-went-back-to': [
+        Boot(SPLIT_DIALS_AFTER_INFO),
+    ],
     'split-tone-row-wheel-except-on-balance': [
         Boot(SPLIT_KEEPS_WHEEL, watch=('C3D_UPD',), regs=True, hits=split_row_keeps_wheel),
+    ],
+    'row-pages-ask-for-no-camera-wheel': [
+        Boot(ROWS_NO_WHEEL, watch=('C3D_UPD',), regs=True, hits=only_wheel_rows_ask),
     ],
     'split-tone-balance-kept-over-a-power-cycle': [
         Boot(BALANCE_KEPT),
@@ -3531,6 +3586,18 @@ TESTS = {
         Boot(f's1 wait wait ok wait ok wait {PM_DOWN("Contrast")} {PAGE_GROUND("300,580")} poweroff'),
         Boot(f's1 wait wait {OPEN_HALATION} {PAGE_GROUND("395,545")} {PAGE_GROUND("290,560")} {PAGE_CLEAR} '
              f'down wait {PAGE_GROUND("395,545")} {PAGE_CLEAR} poweroff'),
+    ],
+    # hsl-swatches: a row page (its own picture in the bars' buffers) paints no bar colours; the H / S / L bar's come back
+    'colour-bars-not-painted-on-row-pages': [
+        Boot(f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 0)} {PM_MOVE("Color wheel", "Halation")} {HV_OFF} '
+             f'{PM_MOVE("Halation", "Color wheel")} {HV_HSL(0, 0, 0, 0, 0)} poweroff'),
+    ],
+    # hsl-swatches (owner: the H/S/L and Split Tone hints sat closer to the band than the other pages' titles): the
+    # hints' word and INFO key on the titles' line (docs/DESIGN.md B2), Halation's title rows 460..493: ink there, the
+    # rows under their outline and shadow (to 498: the slash, the key) down to the band (y 510) clear
+    'bar-hints-on-the-titles-line': [
+        Boot(f'{OPEN_WHEEL} expect:ink:140,460,400,493 expect:noink:140,500,400,508 down wait '
+             f'expect:ink:140,460,400,493 expect:noink:140,500,158,508 poweroff'),   # under "S" (the "p" descends)
     ],
     'halation-and-grain-page-knobs-lime': [
         Boot(f's1 wait wait {OPEN_HALATION} {PAGE_COLOURS(0)} down wait {PAGE_COLOURS(1)} up wait {PAGE_COLOURS(0)} poweroff'),
@@ -5727,7 +5794,45 @@ def run_xmphook(emu, build, out, card0):
     return XMPHOOK, errors
 
 
-DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+HVVIEW = 'bar-gradients-follow-the-viewfinder'
+DISP_DEVS = 0xa32da62c             # the displays the GUI draws for: 1 rear screen, 2 viewfinder
+
+
+def run_hvview(emu, build, out, card0):
+    """hsl-swatches: the gradients' positions (hvbars.s hv_view, run as the camera's own code) follow the display drawn. The
+    viewfinder's picture sits 50 px left of the rear screen's, so its rectangles and gradient ends do too; not at Styles
+    1 / 2 (hv_style 1), where the rear screen's fit (camera, 2026-12-15)."""
+    d = out / HVVIEW
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    xy, grad, view = sym.get('hv_xy'), sym.get('hv_grad'), sym.get('hv_view')
+    if view is None:
+        return HVVIEW, ['no hv_view: the gradients have one position for both displays']
+    style = sym.get('hv_style')
+    if style is None:
+        return HVVIEW, ['no hv_style: viewfinder Styles 1 / 2 get the Style 3 positions']
+    def case(name, disp, sty):
+        mem = [[f'{style:#x}', f'{sty:02x}000000'], ['B', 'dd'], ['B+1', f'=({view:#x})-B'], ['B+5', '0000'], ['B+7', 'cbcb'], [f'{DISP_DEVS:#x}', f'{disp:02x}000000']]
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'mem': mem, 'regs': {'d3': '0', 'a2': '0'},
+                'read': [[f'{xy:#x}', 96], [f'{grad:#x}', 96]]}
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [case('rear', 1, 0), case('viewfinder', 2, 2), case('style 1 / 2', 2, 1)])
+    if isinstance(res, str):
+        return HVVIEW, [res]
+    errors = []
+    for name, past in (('rear', 0), ('viewfinder', 48), ('style 1 / 2', 0)):
+        got = int(res[name]['regs']['d3'], 16), int(res[name]['regs']['a2'], 16)
+        if got != (xy + past, grad + past):
+            errors.append(f"{name}: tables {got[0]:#x} / {got[1]:#x}, not {xy + past:#x} / {grad + past:#x}")
+    q = struct.unpack('<48h', bytes.fromhex(res['rear']['mem'][0]))
+    g = struct.unpack('<24f', bytes.fromhex(res['rear']['mem'][1]))
+    if [x - 200 if i % 2 == 0 else x for i, x in enumerate(q[:24])] != list(q[24:]):     # quarter pixels
+        errors.append(f'the viewfinder rectangles are not the rear ones 50 px left: {q}')
+    if [x - 50 if i % 2 == 0 else x for i, x in enumerate(g[:12])] != list(g[12:]):
+        errors.append(f'the viewfinder gradient ends are not the rear ones 50 px left: {g}')
+    return HVVIEW, errors
+
+
+DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}

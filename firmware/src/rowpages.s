@@ -552,6 +552,7 @@ pg_rd:
  mov d0,(hb_key)
  mov d0,(st_key)
  call pg_spal,[d2,d3,a2,a3],20
+ call hv_off,[],0                 /* no bar colours on a row page (hvbars.s) */
 9:
  mov (4,sp),d0
  mov (8,sp),d1

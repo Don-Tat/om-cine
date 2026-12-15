@@ -260,6 +260,14 @@
    "addr": "0x6129ba07",
    "len": 5
   },
+  "hook_hvb": {
+   "addr": "0x61050dcf",
+   "len": 7
+  },
+  "hook_hv": {
+   "addr": "0x61050bbb",
+   "len": 5
+  },
   "hook_pmp": {
    "addr": "0x6119a063",
    "len": 8

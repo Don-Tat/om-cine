@@ -1271,6 +1271,16 @@ cv_rsi:
 .section .ext15,"ax"                /* five-point curve: cv_ic and cv_pic moved out of the full .ext12 */
 /* cv_ic <- .hook_ic (the picture lookup, d0 id -> a0 its slot, `retf`): our pictures CVI0.., and while the page is
  * on the curve page's swaps (above); else ar_ic. Uses d1, a0 (cv_pic keeps the rest). */
+/* CV_XY BOX: a0 = the curve object -> d1 = BOX (the rear screen's x, y), or in the viewfinder, where the camera has
+ * the object CV_EVF_DX px further left (464, stock or grown), BOX moved with it. */
+ .macro CV_XY box
+ movhu (8,a0),d1
+ cmp CV_XMID,d1
+ mov \box,d1
+ bge 97f
+ mov \box - CV_EVF_DX,d1
+97:
+ .endm
 /* cv_grow OUT: a0 = an object; the curve object (class, id checked) gets our box (cv_box), else to OUT. Uses d1.
  * Inline: a call would overwrite MDR, which the lookup returns by. */
  .macro cv_grow out
@@ -1280,7 +1290,7 @@ cv_rsi:
  movhu (6,a0),d1
  cmp CV_OBID,d1
  bne \out
- mov CV_BOX1,d1
+ CV_XY CV_BOX1
  mov d1,(8,a0)
  mov CV_BOXW1,d1
  mov d1,(12,a0)
@@ -1499,7 +1509,7 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  movhu (6,a0),d1
  cmp CV_OBID,d1
  bne 9f
- mov CV_BOX0,d1
+ CV_XY CV_BOX0
  mov d1,(8,a0)
  mov CV_BOXW0,d1
  mov d1,(12,a0)
@@ -1514,7 +1524,7 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  jmp ar_ic
 
 /* cv_box (from cv_ic: our curve picture's lookup; d0 the id; d1, a0 free): at the object's own draw (return HS_HDRAW,
- * the object at (16,sp); om-emu: object 3991 at x 544, y 150, 300 x 300, its box clipping the picture, which is
+ * the object at (16,sp); om-emu: object 3991 at x 544 (viewfinder 464), y 150, 300 x 300, its box clipping the picture, which is
  * centred in it) the box CV_PM wider each side, so the end points are drawn whole over the graph's edge. */
 /* cv_gfd: `call cv_gfd,[d2,d3,a2,a3],24` from cv_ic at the guide frame's lookup (CV_GFID), (cv_gmd) = its MDR,
  * (cv_gfo) = (16,sp) there (the frame's object when MDR is HS_HDRAW). The guide picture's object (class CV_OBVT, id
@@ -1997,6 +2007,8 @@ cv_pfw:
  .set CV_OBID, 3991               /* the H&S page's curve object (u16 at +6) */
  .set CV_BOX0, 150 << 16 | 544    /* its x, y (+8, +10) and w, h (+12, +14) as stock, and ours */
  .set CV_BOXW0, 300 << 16 | 300
+ .set CV_EVF_DX, 544 - 464        /* the rear screen's x less the viewfinder's (the layout's two rectangles) */
+ .set CV_XMID, 500                /* between the two, grown or not */
  .set CV_BOX1, (150 - CV_PM) << 16 | (544 - CV_PM)
  .set CV_BOXW1, CV_PW << 16 | CV_PW
  .set CV_PRID, 4145               /* the picture drawn just before it (om-emu), its object CV_PRNX bytes below ours */

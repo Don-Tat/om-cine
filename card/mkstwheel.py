@@ -7,15 +7,13 @@ something that looks very identical to the new HSL wheel ... but instead of HSL 
 Shadow, balance and highlight."
 
 The same 400 x 64 place under the camera's wheel, the same parts as the H / S / L bar (mkhbar's swatch column, slider
-frames, carets, letter style): left to right a swatch of the page's tint colour, then S (Shadows: strength 0..10, grey
-to the shadow tint's colour), B (Balance: Tone Balance -5..+5, dark shadow tint to light highlight tint), H (Highlights:
-strength 0..10, grey to the highlight tint's colour); the page's field white-boxed, carets above and below at the value.
-A tint with strength 0 has no colour: grey.
+frames, carets, letter style): left to right a swatch of the page's tint colour, then S (Shadows: strength 0..10), B
+(Balance: Tone Balance -5..+5), H (Highlights: strength 0..10); the page's field white-boxed, carets above and below at
+the value. A tint with strength 0 has no colour: grey.
 
-Colours: palette 62's entries 108..120 (the bar's slots), written by stwheel.s from st_ctab (per colour, 12 = grey)
-each time it draws a new bar: 108 S colour, 109..111 S 25 / 50 / 75 % over grey, 112 H colour, 113..115 H over grey,
-116 / 117 the dark and middle shadow tint, 118 the swatch (the page's tint colour; grey on Balance), 119 / 120 the
-light highlight tints.
+Colours (hsl-swatches, split_colours): the swatch is palette entry mkhbar.SW, the sliders are windows onto Picture
+Mode's full-colour view where hvbars.s paints gradients, as Lightroom's split toning sliders: S grey to the Shadows tint,
+B the Shadows tint to the Highlights tint, H grey to the Highlights tint.
 
 usage: mkstwheel.py OUT.inc [--preview PNG]"""
 import argparse
@@ -23,17 +21,11 @@ import mkhbar
 import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
-from mkhbar import (hsv, HUE, BG, W, H, TW, GW, GREY, SLOT0, NSLOT, SHOW, CAP, MID2,
+from mkhbar import (hsv, HUE, BG, W, H, TW, CAP, MID2, SW, GRAD,
                     row_tokens, pack, mark_part, swatch_rows, sw_fill, sl_fill, _fit, SWF0, SWF1, SLF0, SLF1)
 
 LETTERS = 'SBH'                           # the fields left to right: Shadows, Balance, Highlights
 FIELD_OF_MODE = {0: 0, 2: 1, 1: 2}        # the page (0 Shadows, 1 Highlights, 2 Balance) -> its field
-SC, S_SL, HC, H_SL = 108, (109, 110, 111), 112, (113, 114, 115)
-B_SL, SWC = (116, 117, GREY, 119, 120), 118
-GS_ = [(GREY, *S_SL, SC)[x * 5 // GW] for x in range(GW)]
-GB_ = [B_SL[x * 5 // GW] for x in range(GW)]
-GH_ = [(GREY, *H_SL, HC)[x * 5 // GW] for x in range(GW)]
-GRAD = (GS_, GB_, GH_)
 NONE = 12                                 # "no tint" (strength 0): grey
 HINT = 'Split Tone'                       # v0.41-a4 / a5 (owner, a3 on the camera: "a title like the added to H/S/L
                                           # wheel to the Split Tone ... something like Split Tone Info"; on a4's "S/B/H":
@@ -41,31 +33,29 @@ HINT = 'Split Tone'                       # v0.41-a4 / a5 (owner, a3 on the came
                                           # .ext13 for the room): "Split Tone [INFO]"
 
 
+GREY = (128, 128, 128)                    # no tint
+TENTH = 6554                              # 1 / 10 x 65536 (hvbars.s hv_mix)
+
+
 def tint(c):
-    return (128, 128, 128) if c == NONE else hsv(HUE[c])
+    return GREY if c == NONE else hsv(HUE[c])
 
 
-def role(c):
-    """colour c (0..11, NONE) -> its 8 colours (r, g, b): full, 25 / 50 / 75 % over grey, dark, middle (the shadow
-    side of Balance), light, lighter (the highlight side)."""
-    t = tint(c)
-    out = [t] + [tuple(round(128 * (1 - k) + x * k) for x in t) for k in (0.25, 0.5, 0.75)]
-    out += [tuple(round(x * 0.42) for x in t), tuple(round(x * 0.72) for x in t)]
-    out += [tuple(round(x + (255 - x) * k) for x in t) for k in (0.3, 0.62)]
-    return out
+def mix(a, b, n):
+    """RGB a to b, step n of 10 (hvbars.s hv_mix): RGBA"""
+    v = [x + (((y - x) * n * TENTH + 32768) >> 16) for x, y in zip(a, b)]
+    return v[0] << 24 | v[1] << 16 | v[2] << 8 | 0xff
 
 
-def colours(sc, ss, hc, hs, mode):
-    """the 13 colours of entries 108..120."""
-    s = role(sc if ss else NONE); h = role(hc if hs else NONE)
-    sw = s[0] if mode == 0 else h[0] if mode == 1 else (128, 128, 128)
-    out = [s[0], *s[1:4], h[0], *h[1:4], s[4], s[5], sw, h[6], h[7]]
-    assert len(out) == NSLOT
-    return out
-
-
-def argb(sc, ss, hc, hs, mode):
-    return [0xff000000 | r << 16 | g << 8 | b for r, g, b in colours(sc, ss, hc, hs, mode)]
+def split_colours(sc, ss, hc, hs, b, mode, cur=None):
+    """the bar's 34 colours (hvbars.s hv_split), as Lightroom's split toning sliders show them (owner: the toned
+    greys looked "very muted, and it is hard to tell what color is being modified"): the swatch (the colour the
+    dials are on, cur, by default the page's tint; Balance: grey), then S grey to the Shadows tint, B the Shadows tint to the Highlights tint, H grey to the Highlights
+    tint, 11 steps each. A tint without strength (the camera's: no colour) is grey."""
+    st = tint(sc if ss else NONE); ht = tint(hc if hs else NONE)
+    r, g, b_ = GREY if mode == 2 else tint((hc if mode else sc) if cur is None else cur)
+    return ([r << 24 | g << 16 | b_ << 8 | 0xff] + [mix(GREY, st, n) for n in range(11)] +
+            [mix(st, ht, n) for n in range(11)] + [mix(GREY, ht, n) for n in range(11)])
 
 
 def word_of(f, v):
@@ -116,11 +106,11 @@ def values(ss, b, hs):
 
 
 def row_parts(ss, hs, b, mode, y, P):
-    parts = [sw_fill(SWC) if SWF0 <= y <= SWF1 else P['swatch'][y]]
+    parts = [sw_fill(SW) if SWF0 <= y <= SWF1 else P['swatch'][y]]
     boxed = FIELD_OF_MODE[mode]
     for f, v in enumerate(values(ss, b, hs)):
         parts.append(P['text'][f][int(boxed == f)][v][y])
-        parts.append(sl_fill(GRAD[f]) if SLF0 <= y <= SLF1 else P['mark'][v][y])
+        parts.append(sl_fill(GRAD) if SLF0 <= y <= SLF1 else P['mark'][v][y])
     return parts
 
 
@@ -146,7 +136,7 @@ def stream(sc, ss, hc, hs, b, mode, P=None):
 def inc(P=None):
     """stwheel.inc for stwheel.s (.ext15), as mkhbar.inc: st_rows / st_tok (each distinct row part), st_swr (the swatch
     column's rows), st_tx (66 text parts: f * 22 + boxed * 11 + v, x H rows), st_mk (11 slider parts, x H rows),
-    st_gid (the swatch's colour row, the three gradient rows); st_ctab: per colour 0..12 its 8 role colours (ARGB)."""
+    st_gid (the swatch's colour row, the three gradient rows)."""
     P = P or pieces()
     rows = {}; toks = []
     def rid(a):
@@ -156,7 +146,7 @@ def inc(P=None):
     swr = [rid(P['swatch'][y]) for y in range(H)]
     tx = [rid(P['text'][f][a][v][y]) for f in range(3) for a in (0, 1) for v in range(11) for y in range(H)]
     mk = [rid(P['mark'][v][y]) for v in range(11) for y in range(H)]
-    gid = [rid(sw_fill(SWC))] + [rid(sl_fill(g)) for g in GRAD]
+    gid = [rid(sw_fill(SW))] + [rid(sl_fill(GRAD))] * 3
     at = 0; rec = []
     for t in toks:
         rec.append(at << 8 | len(t)); at += len(t)
@@ -171,25 +161,20 @@ def inc(P=None):
             n += gmax[1 + f] if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
         n += len(mkhbar.pad_tokens()) + len(mkhbar.padl_tokens())
     worst = len(pack([0] * (n + len(mkhbar.hint_tokens(HINT)))))
-    argb_ = lambda c: [0xff000000 | r << 16 | g << 8 | b for r, g, b in role(c)]
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     return (f'.set ST_WORST, {worst}\n.set ST_NONE, {NONE}\n'
             '.balign 4\nst_rows:\n' + ''.join(f' .long {r}\n' for r in rec) +
             '.balign 2\nst_gid:\n' + hw(gid) + 'st_swr:\n' + hw(swr) + 'st_tx:\n' + hw(tx) + 'st_mk:\n' + hw(mk) +
-            'st_tok:\n' + hw([x for t in toks for x in t]) + '.balign 4\nst_ctab:\n' +
-            ''.join(' .long ' + ','.join(f'{x:#010x}' for x in argb_(c)) + '\n' for c in range(13)))
+            'st_tok:\n' + hw([x for t in toks for x in t]) + '.balign 4\n')
 
 
-def preview(bars, path, scale=3, ground=(96, 110, 120)):
+def preview(bars, path, scale=3):
     """bars: [(sc, ss, hc, hs, b, mode)]."""
     P = pieces()
     sheet = Image.new('RGB', (W * scale, (H + 6) * scale * len(bars)), (40, 40, 40))
     for k, st in enumerate(bars):
-        b = render(*st, P=P)
-        show = {**SHOW, BG: ground, 0: ground, 9: tuple(round(x * 0.47) for x in ground),
-                **{SLOT0 + i: col for i, col in enumerate(colours(*st[:4], st[5]))}}
-        rgb = Image.new('RGB', (W, H)); rgb.putdata([show.get(int(v), (255, 0, 255)) for v in b.flatten()])
-        sheet.paste(rgb.resize((W * scale, H * scale), Image.NEAREST), (0, k * (H + 6) * scale))
+        im = mkhbar.show(render(*st, P=P), split_colours(*st))
+        sheet.paste(im.resize((W * scale, H * scale), Image.NEAREST), (0, k * (H + 6) * scale))
     sheet.save(path)
 
 

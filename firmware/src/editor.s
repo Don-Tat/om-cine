@@ -959,6 +959,7 @@ k_set:
  clr d1
  mov (12,sp),d0
  calls (a2)
+ call st_kf,[d2],8                /* the editor's own copies of the cursor follow (stwheel.s) */
 10:
  jmp k_sall                       /* film test 8: on Saturation, all colours */
 /* k_ad: `call k_ad,[a2],8` from ed_info's frame (as k_cur): (24,sp) <- the ALL state. The code block reads the stock
@@ -2756,9 +2757,7 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set SAT_SG, 8 + ((SLS + 3) & ~3)  /* the block: (0) SLS, (4) SGS, (8) the Saturation label, then the guide, the Hue */
 .set SAT_HL, SAT_SG + ((SGS + 3) & ~3)  /* label, the Luminance label, each 4-aligned (as fl_slab.. in films.inc) */
 .set SAT_LL, SAT_HL + ((HLS + 3) & ~3)
-.set SAT_AG, SAT_LL + ((LLS + 3) & ~3)  /* then #64's "Sat. All [INFO]" guide (SDESC), copied from fl_sagd */
-.set SAS4, (SAS + 3) & ~3
-.set SAT_LEN, SAT_AG + SAS4
+.set SAT_LEN, SAT_LL + ((LLS + 3) & ~3)
 .set EOPEN, 689                   /* P+EOPEN: 1 from the wheel's init to its first INFO (film test 10) */
 .set LDESC, 0xa4cf61f8            /* the wheel's "Color" dial label, 70 x 30 */
 .set LSTOCK_P, 0xa4cf5c70
@@ -2767,7 +2766,6 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set SSTOCK_P, 0xa49ece10
 .set SSTOCK_S, 4471
 .set SDESC_W, 180                 /* SDESC's width, the camera's picture */
-.set SAT_GW, 175                  /* our guide's width (P+SATB) */
 .set CC_SLOT, 2000
 .set CC_BLK, 264 + 8 * CC_SLOT     /* + 2 flag bytes: EDITS.BIN to save, skip one capture (film reset) */
 .set ST_N0, 0x7f30                /* ST_N0 + j: film j's cell label "FILM" over its number in the list (1, 2, ...) */
@@ -7074,10 +7072,7 @@ fl_mk:
  mov d0,(4,a0)
  add 8,a0
  mov fl_slab,a1
- mov SAT_AG - 8,d1
- call ub_cpy,[],0                 /* a0 -> the block + SAT_AG */
- mov fl_sagd,a1                   /* #64: "Sat. All [INFO]" sits in .ext13 (no room in this section) */
- mov SAS4,d1
+ mov SAT_LEN - 8,d1
  call ub_cpy,[],0
  mov LV_BLK,d0                    /* film test 9: the shooting screen's "FILM N" block, no pictures yet */
  call malloc,[],4
@@ -8224,8 +8219,8 @@ e_sall:
 /* ed_l / ed_r <- COLOR1-4 editor records +20 / +24 (stock 0x6122471c / 0x61224c1c: left / right, events 0x9008 /
  * 0x900a, which move the colour cursor; the front dial sends them too; CALLS, d0 event, d1 arg, a0 parent): W_SALL, on
  * Saturation with all colours, nothing (that would leave all colours for the hidden single-colour page) -> d0 1. Else
- * on every page but Saturation, a step that lands on all colours (between slices 1 and 12) takes one step more: all
- * colours means nothing there. The dial reaches all colours only from slices 1 and 12, so only 2197 + k says 255. Anything else: registers as at entry, jmp stock. Frame as ed_info: (4) d1, (8) a1,
+ * on every page, a step that lands on all colours (between slices 1 and 12) takes one step more: there is no all
+ * colours choice. The dial reaches all colours only from slices 1 and 12, so only 2197 + k says 255. Anything else: registers as at entry, jmp stock. Frame as ed_info: (4) d1, (8) a1,
  * (12) 2197 + k, (16) value, (20) d0, (24) a0. */
  .macro EDLR stock
  movm [d2,d3,a2,a3],(sp)
@@ -8265,9 +8260,6 @@ e_sall:
  add 2197,d2
  mov d2,(12,sp)
  PVAL 8f
- movbu (AXIS,a2),d0
- cmp 0,d0
- beq 8f                           /* Saturation: all colours stay one step of the dial, as stock */
  mov 2,d3                         /* steps left: on all colours, one more */
 7:
  mov (24,sp),a0
@@ -8318,8 +8310,7 @@ rs_pos:
  jmp rsp_back
 
 /* gd_s0 <- jmp from gd_set's stock-guide path (its frame, `ret [d2,a2],8`), a0 = GDESC, a2 = P, d0 = page: on
- * Saturation (W_SONE: one colour, the camera's "Color All [INFO]") our "Saturation [INFO]" (P+SATB), and without W_SALL
- * our "Sat. All [INFO]" in SDESC; else the camera's. */
+ * Saturation our "Saturation [INFO]" (P+SATB), else the camera's. */
 gd_s0:
  .if W_SALL && W_SONE
  cmp 0,d0
@@ -8333,37 +8324,16 @@ gd_s0:
  mov d1,(12,a0)
  ret [d2,a2],8
 8:
- .elseif !W_SALL                  /* gd_sel puts SDESC back only without W_SALL */
- cmp 0,d0                         /* #64: "Saturation [INFO]" in this descriptor (one colour), "Sat. All [INFO]" */
- bne 8f                           /* in SDESC (all colours, 175 wide as ours) */
+ .elseif !W_SALL
+ cmp 0,d0
+ bne 8f
  mov (SATB,a2),d1
  cmp 0,d1
  beq 8f
- mov d1,d2
  add SAT_SG,d1
  mov d1,(16,a0)
  mov SGS,d1
  mov d1,(12,a0)
- mov SDESC,a0
- movhu (a0),d1
- cmp 14,d1
- bne 7f
- movhu (2,a0),d1
- cmp SDESC_W,d1
- bne 7f
- movhu (4,a0),d1
- cmp 50,d1
- bne 7f
- mov (16,a0),d1
- cmp SSTOCK_P,d1
- bne 7f                           /* someone else's: leave it */
- add SAT_AG,d2
- mov d2,(16,a0)
- mov SAS,d1
- mov d1,(12,a0)
- mov SAT_GW,d1
- movhu d1,(2,a0)
-7:
  ret [d2,a2],8
 8:
  .endif
@@ -8393,30 +8363,18 @@ gd_sel:
  mov d2,(16,a0)
 13:
  .if !W_SALL
- mov (SATB,a2),d1                 /* #64: our pictures in either guide (gd_s0) -> the camera's, so gd_set takes the */
+ mov (SATB,a2),d1                 /* #64: our picture in the guide (gd_s0) -> the camera's, so gd_set takes the */
  cmp 0,d1                         /* guide as stock again */
  beq 15f
  mov GDESC,a0
  mov (16,a0),d2
  sub d1,d2
  cmp SAT_LEN,d2
- bcc 14f
+ bcc 15f
  mov GSTOCK_S,d2
  mov d2,(12,a0)
  mov GSTOCK_P,d2
  mov d2,(16,a0)
-14:
- mov SDESC,a0
- mov (16,a0),d2
- sub d1,d2
- cmp SAT_LEN,d2
- bcc 15f
- mov SSTOCK_S,d2
- mov d2,(12,a0)
- mov SSTOCK_P,d2
- mov d2,(16,a0)
- mov SDESC_W,d2
- movhu d2,(2,a0)
 15:
  .endif
  .if W_SALL
@@ -24968,6 +24926,7 @@ bb_l:
  .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext11) */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
  .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
+ .include "hvbars.s"              /* hsl-swatches: the two bars' colours painted on Picture Mode's view (ext15, hook at 0x61050bbb) */
  .include "rowtitle.s"            /* #159: the row pages' titles drawn by the camera (DrawText at the picture draw's end; ext16) */
  .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */

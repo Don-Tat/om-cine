@@ -10,10 +10,10 @@
  * 400 x 64 in the guide picture's place under the wheel. build.py's DATA widens the guide's two widgets (frame
  * 0x3c6, picture 0x3c7: rectangles at 0x61451e40 / 0x61451e50) to 400 x 64, between the left column and Reset, on the
  * rear screen and in the viewfinder (the bottom edge where it was). Left to right, all on one middle line: a swatch of
- * the colour under the cursor (turned by its Hue), then H, S and L, each its value and a gradient with carets at the
- * value (H: the neighbouring hues; S: grey to the colour; L: black to the colour to white; S and L in the colour as
- * its Hue turns it). The page's value white-boxed. Its colours: build.py writes card/mkhbar.py's PALETTE into the
- * guide palette's unused entries (108..120, 128..255), so each band is one solid colour.
+ * the colour under the cursor, then H, S and L, each its value and a gradient through its 11 steps' colours with
+ * carets at the value. The page's value white-boxed. Its colours (hsl-swatches): hvbars.s hv_hsl, after each new
+ * picture: the swatch in palette 62's entry HB_SLOT0, the gradients painted on Picture Mode's view behind the
+ * picture's windows.
  *
  * When: the wheel's readout reads 916 + slice through GetValue on every redraw, before the screen's pictures are
  * drawn (om-emu trace, 2026-11-22). ed_get calls hb_rd there, after PVAL (only once the films are in: nothing at
@@ -111,6 +111,8 @@ hb_gsel:
  clr d0                           /* blanks it again on the Split toning row's Balance step). d0 is gd_sel's page */
  add -4,sp
  call sp_mark,[],0
+ clr d0                           /* and the swatch beside "Color" (hvbars.s) */
+ call hv_top,[d2,d3,a2],16
  add 4,sp
  mov d3,d0
  jmp gd_sel
@@ -309,52 +311,13 @@ hb_rd:
  mov -1,d1                        /* the Split toning panel's picture and colours are gone (stwheel.s) */
  mov d1,(st_key)
  mov d1,(pg_key)                  /* the Halation / Film Grain page's too (rowpages.s) */
- call hb_spal,[d2,d3,a2,a3],20    /* the colour's 13 palette entries */
+ call hv_hsl,[d2,d3,a2,a3],48     /* the bar's colours (hvbars.s) */
 9:
  mov (4,sp),d0
  mov (8,sp),d1
  mov (12,sp),a0
  mov (16,sp),a1
  ret [d2,d3,a2,a3],HB_F
-
-/* hb_spal: `call hb_spal,[d2,d3,a2,a3],20`: the colour's 13 colours (hb_pal, slice * 11 + h + 5) into palette 62's
- * entries 108..120: in its table (0x614a67f0, so the camera's own palette loads keep them) and on the screen through
- * GPISetPalette (the call every GUI palette load ends in: calls, a0 = a GUI layer, its (72) -> the layer number 1;
- * d0 = the first entry, d1 = how many, a1 = the colours). Uses d0, d1, a0, a1, mdr. */
-hb_spal:
- movbu (hb_val+4),d0
- mov 11,d1
- mul d1,d0
- movbu (hb_val),d1
- extb d1
- add 5,d1
- add d1,d0
- mov HB_NSLOT * 3,d1               /* picture-mode p1: hb_pal holds 3 bytes a colour (B, G, R), the 0xff added here */
- mul d1,d0
- add hb_pal,d0
- mov d0,a0
- mov HB_PALT,a1
- mov HB_NSLOT,d1
-1:
- movbu (2,a0),d0
- or 0xff00,d0
- asl 8,d0
- movbu (1,a0),d2
- or d2,d0
- asl 8,d0
- movbu (a0),d2
- or d2,d0
- mov d0,(a1)
- add 3,a0
- add 4,a1
- add -1,d1
- bne 1b
- mov HB_SLOT0,d0
- mov HB_NSLOT,d1
- mov hb_lobj,a0
- mov HB_PALT,a1
- calls gpi_setpal
- ret [d2,d3,a2,a3],20
 
 /* hb_clamp: `call hb_clamp,[],0`, d0 = a byte -> d0 = it as signed, -5..5. */
 hb_clamp:
