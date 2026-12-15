@@ -125,8 +125,8 @@ sp_whl:
  jmp WH_CASE
 
 /* sp_sync: `call sp_sync,[d2,d3,a2,a3],20` from sp_case / sp_whl / hb_pu, d0 = Picture Mode's current item: with the
- * films in and the wheel used, on this row a page that is not Shadows / Highlights -> Shadows; on any other row
- * Shadows / Highlights -> Saturation. Then that page's guide picture, and the editor just made
+ * films in and the wheel used, on this row a page that is not Shadows / Highlights -> Shadows; arriving on the colour
+ * wheel row (sp_ed set) -> Hue; on any other row Shadows / Highlights -> Saturation. Then that page's guide picture, and the editor just made
  * (sp_ed) re-reads its 12 values, as after a page change by INFO (k_set). sp_ed is good for one update only.
  * Uses d0, d1, a0, a1. */
 sp_sync:
@@ -156,12 +156,22 @@ sp_sync:
  mov 5,d0
  bra 3f
 2:
+ cmp 5397,d2                      /* fix/hsl-start-on-hue (owner: "it should default to H"): arriving on the colour */
+ bne 22f                          /* wheel row (the editor just made, sp_ed: ei_page put it on Saturation) -> Hue, */
+ mov (sp_ed),d1                   /* the first of the bar's H -> S -> L, from either side (Split toning row too) */
+ cmp 0,d1
+ beq 22f
+ cmp 2,d0
+ beq 9f
+ mov 2,d0
+ bra 3f
+22:
  cmp 5,d0
  beq 21f
  cmp 6,d0
  bne 9f
 21:
- clr d0                           /* (the wheel row's editor opens on Saturation anyway, ei_page) */
+ clr d0                           /* another row: Shadows / Highlights -> Saturation */
 3:
  clr d1                           /* w2: arriving on the row or leaving it: not on Balance (stwheel.s) */
 31:
