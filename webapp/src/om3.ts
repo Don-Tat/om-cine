@@ -27,6 +27,7 @@ import { parseSplit, splitCode, splitFromCode, splitOk, toSteps } from './split'
 //   NAMES.BIN v1: the name pictures for the Film page (./om3names.ts).
 import { ARTS, KELVIN, LOOK_SCHEMA, WB_MODES, blankLook, cloneLook, parseFilmWb, toneIsZero, zeroTone, type Grain, type Look, type Pack } from './pack';
 import { crc32, type Problem } from './format';
+import { parseSwap } from './curves';
 import { CAMERA_FILMS, filmByName, filmLook } from './om3films';
 
 export const COLORS = 4, PER = 5;
@@ -297,7 +298,9 @@ export function lookFromRecord(rec: Uint8Array, name: string, v28 = false, photo
  *  keeps it (bytes 32..43, 24 values -7..7: the R, G, B curves, 6 values each, a curve's 5 points being its values 0,
  *  2, 3, 4, 5, value 1 spare; then the 6 colour mix values) and the grain byte (44: bit 7 = given, bits 0..2 Film
  *  Grain strength 1..5, bits 3..4 Grain Size 0 Fine, 1 Medium, 2 Coarse). The camera writes the code alone into the
- *  UserComment. A longer code (more groups of 4 characters) is read for the bytes known here. PHOTO_RE finds both
+ *  UserComment. From 2026-12-14 the code is "om3.2.<64>" = 48 bytes: byte 45 is the Channel Swap row's value 0..10
+ *  (curves.ts SWAP_NAMES; a 60-character code has none: Off), bytes 46 / 47 spare (0).
+ *  A longer code (more groups of 4 characters) is read for the bytes known here. PHOTO_RE finds both
  *  codes: group 1 = an om3.1 code's 43 characters, group 2 = an om3.2 code's 60 or more. */
 export const PHOTO_RE = /om3\.(?:1\.([A-Za-z0-9_-]{43})|2\.((?:[A-Za-z0-9_-]{4}){15,}))(?![A-Za-z0-9_-])/;
 const PHOTO_X_POINTS = [0, 2, 3, 4, 5];
@@ -339,6 +342,8 @@ export function lookFromPhotoCode(text: string): Look {
       const size = (g >> 3) & 3;
       if (size === 0) l.grain_size = 1; else if (size === 2) l.grain_size = 3;
     }
+    const swap = parseSwap(t[13]);                     // byte 45 (2026-12-14): Channel Swap; absent in a 60-character code
+    if (swap) l.swap = swap;
   }
   return l;
 }
@@ -359,9 +364,10 @@ export function photoCodeOf(l: Look): string {
   const nib = [...Array.from(rec.subarray(0, 64), (v) => v & 15), ...x];
   let bin = ''; for (let k = 0; k < 44; k++) bin += String.fromCharCode((nib[2 * k] << 4) | nib[2 * k + 1]);
   bin += String.fromCharCode(l.film_grain ? 0x80 | (((l.grain_size ?? 2) - 1) & 3) << 3 | grainStrength(l) : 0);
+  bin += String.fromCharCode(parseSwap(l.swap) ?? 0, 0, 0);   // byte 45 Channel Swap 0..10, 46 / 47 spare
   return 'om3.2.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_');
 }
-/** A look's sharing text: "Caduceus FILM n Name om3.2.<60>" (the camera's UserComment up to om3.1; with om3.2 the
+/** A look's sharing text: "Caduceus FILM n Name om3.2.<64>" (the camera's UserComment up to om3.1; with om3.2 the
  *  camera writes the code alone, and the name here is for the person reading the text). */
 export const recipeText = (l: Look, film: number) => `Caduceus FILM ${film} ${l.name.replace(/[^\x20-\x7e]/g, '?')} ${photoCodeOf(l)}`;
 export function encodePhotoCode(rec: Uint8Array): string {

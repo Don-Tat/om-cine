@@ -1,7 +1,7 @@
 # OM-3 photo code: developer kit
 
 **Two codes.** Releases up to v0.40.3 write `om3.1.` + 43 characters. From v0.41 (and the pre-releases from v0.41-beta, 2026-11-24,
-camera-tested) the camera writes `om3.2.` + 60 characters, alone in the UserComment. It adds the RGB curves, the colour mix, the Film Grain strength and the Grain Size to om3.1's 64
+camera-tested) the camera writes `om3.2.` + 60 characters, alone in the UserComment (64 characters from the build after v0.41.1: 4 more, for Channel Swap; camera-tested 2026-12-14). It adds the RGB curves, the colour mix, the Film Grain strength and the Grain Size to om3.1's 64
 values. A reader written for om3.1 does not find it; `om3code.js` here reads both, and om3.1 photos keep working.
 See "om3.2" below.
 
@@ -63,7 +63,9 @@ if (recipe) {
 `decode(code)` gives the same object from a bare code, and `decodeBytes(code)` the 64 raw values. With om3.2 the
 object also has `version` ('om3.1' / 'om3.2'), `halationRadius`, `filmGrain` (0 Off, 1..5), `grainSize` ('Fine' /
 'Medium' / 'Coarse'), `rgbCurves` ({ red: [5 points], green, blue }, -7..7) and `colourMix` ({ red: { hue, strength },
-green, blue }); for an om3.1 code these are flat curves, no mix, the level's strength and Medium. For an om3.2 photo
+green, blue }), `channelSwap` ('Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG', 'B&W', 'B&W Yellow', 'B&W Orange',
+'B&W Red', 'B&W Green') and `blackAndWhite` (true for the five B&W choices); for an om3.1 code these are flat curves,
+no mix, the level's strength, Medium and 'Off'. For an om3.2 photo
 `film` and `name` come from the ImageDescription; from the comment text alone they are null.
 
 ## The code
@@ -118,7 +120,8 @@ Colour wheel (clockwise from 12 o'clock, as on the camera): 0 Yellow, 1 Orange, 
 
 ### om3.2
 
-`om3.2.` followed by 60 characters = 45 bytes in base64url (no padding). The UserComment holds the code alone; the
+`om3.2.` followed by 64 characters = 48 bytes in base64url (no padding); 60 characters = 45 bytes in v0.41 to
+v0.41.1, which end after byte 44. The UserComment holds the code alone; the
 film's number and name are in the ImageDescription (`FILM 9 Velvia 50`).
 
 | Byte | Field | Notes |
@@ -126,6 +129,8 @@ film's number and name are in the ImageDescription (`FILM 9 Velvia 50`).
 | 0–31 | The 64 values of `om3.1`, unchanged | Every rule of the om3.1 code holds for them: its first 43 characters are an om3.1 code's |
 | 32–43 | 24 more values, coded the same way (4 bits each, the first in the high half), all signed −7…7 | A curves slot as the camera keeps it. Values 0–5 the red RGB curve, 6–11 green, 12–17 blue: a curve's 5 points (0 / 25 / 50 / 75 / 100 %) are its values 0, 2, 3, 4, 5; value 1 is spare (0, not read). Values 18–23 the colour mix: hue R, strength R, hue G, strength G, hue B, strength B |
 | 44 | The grain byte, whole | Bit 7 set = given. Bits 0–2: Film Grain strength 1–5 (0 = the level's). Bits 3–4: Grain Size 0 Fine, 1 Medium, 2 Coarse. Bit 7 clear (a film as built), or value 51 = 0 (grain Off): the level's strength (Low 2, Medium 3, High 5) and Medium |
+| 45 | Channel Swap (the 64-character code) | 0 Off, 1 R-G, 2 G-B, 3 R-B (two channels swapped), 4 GBR, 5 BRG (the three turned round), 6 B&W, 7 B&W Yellow, 8 B&W Orange, 9 B&W Red, 10 B&W Green (black and white with that colour filter). Missing (a 60-character code) or above 10: Off. With a B&W choice the camera's spare curve value 1 may hold a number: still not read |
+| 46–47 | Spare | 0 |
 
 A later firmware may write a longer code (more groups of 4 characters): read the bytes you know. To find both codes:
 `om3\.(?:1\.([A-Za-z0-9_-]{43})|2\.((?:[A-Za-z0-9_-]{4}){15,}))(?![A-Za-z0-9_-])`.

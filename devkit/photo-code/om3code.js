@@ -13,6 +13,10 @@
 // (bytes 0..31), then the RGB curves and the colour mix (bytes 32..43, 24 more 4-bit values) and the grain byte (44:
 // Film Grain strength and Grain Size). The film's number and name stay in the EXIF ImageDescription ("FILM 19 Astia
 // 100F"). Everything here reads both codes.
+//
+// Channel Swap (2026-12-14): the om3.2 code is 64 characters = 48 bytes. Byte 45 is the camera's Channel Swap row
+// (CHANNEL_SWAPS: Off, five colour swaps, five black and white choices); bytes 46 / 47 are spare (0). A 60-character
+// code (v0.41 .. v0.41.1) has no Channel Swap: Off.
 
 export const PREFIX = 'om3.1.';
 export const PREFIX2 = 'om3.2.';
@@ -30,6 +34,9 @@ export const GRAIN = ['Off', 'Low', 'Medium', 'High'];
 export const GRAIN_STRENGTH = [0, 2, 3, 5];
 export const GRAIN_SIZES = ['Fine', 'Medium', 'Coarse'];
 export const HALATION_RADII = ['Bloom', 'Tight', 'Medium', 'Wide'];
+/** The Channel Swap row's choices (om3.2 byte 45): two colour channels swapped, the three turned round, or black and
+ *  white with a colour filter as the camera's Monochrome mode has. */
+export const CHANNEL_SWAPS = ['Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG', 'B&W', 'B&W Yellow', 'B&W Orange', 'B&W Red', 'B&W Green'];
 /** v0.28: the camera's WB modes, in its own order (bytes 61 / 62). */
 export const WB_MODES = ['Auto', 'Sunny', 'Shade', 'Cloudy', 'Incandescent', 'Fluorescent', 'Underwater', 'Flash',
   'One-touch 1', 'One-touch 2', 'One-touch 3', 'One-touch 4', 'Custom WB'];
@@ -108,6 +115,8 @@ export function decode(code) {
     grainSize: (g && GRAIN_SIZES[(g >> 3) & 3]) || 'Medium',
     rgbCurves: { red: curve(0), green: curve(6), blue: curve(12) },   // 5 points each (0 / 25 / 50 / 75 / 100 %), -7..7; flat in om3.1
     colourMix: { red: mix(18), green: mix(20), blue: mix(22) },       // hue and strength, -7..7; none in om3.1
+    channelSwap: CHANNEL_SWAPS[b2?.[45] ?? 0] ?? 'Off',               // 'Off' in om3.1 and in a 60-character om3.2 code
+    blackAndWhite: (b2?.[45] ?? 0) >= 6 && (b2?.[45] ?? 0) <= 10,     // true for the five B&W choices
     whiteBalanceMode: mode > 0 && mode < WB_MODES.length   // v0.28: the camera's WB when the photo was taken; null = Auto (or an older photo)
       ? { mode: WB_MODES[mode], kelvin: mode === 12 ? 2000 + 100 * (kv + 60) : null } : null,
     bytes: b,
@@ -144,6 +153,7 @@ export function describe(r) {
   else if (r.filmGrain) lines.push(`Film grain ${r.filmGrain} of 5${r.grainSize !== 'Medium' ? `, ${r.grainSize}` : ''}`);
   for (const c of ['red', 'green', 'blue']) if (r.rgbCurves[c].some(Boolean)) lines.push(`RGB curve ${c}: ${r.rgbCurves[c].map(sg).join(' ')}`);
   for (const c of ['red', 'green', 'blue']) { const m = r.colourMix[c]; if (m.hue || m.strength) lines.push(`Colour mix ${c}: hue ${sg(m.hue)}, strength ${sg(m.strength)}`); }
+  if (r.channelSwap !== 'Off') lines.push(`Channel swap ${r.channelSwap}`);
   if (r.noiseReduction !== 'Camera setting') lines.push(`Noise reduction ${r.noiseReduction}`);
   if (!r.lensShadingCorrection) lines.push('Lens shading correction off');
   if (r.border) lines.push(`Border ${r.border < 0 ? 'black' : 'white'} ${Math.abs(r.border)}`);

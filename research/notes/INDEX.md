@@ -7,8 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (14), menus (53), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (9), video (2)
+Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (16), menus (53), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (9), video (2)
 
+- 2026-12-14 emulator looklab [Photo code om3.2 gains Channel Swap: 64 characters (emulator only, camera test pending)](2026-12-14-photo-code-om3-2-channel-swap.md)
+- 2026-12-14 camera-tested looklab [Photo code om3.2 with Channel Swap: camera test passed](2026-12-14-photo-code-channel-swap-camera-result.md)
 - 2026-12-14 camera-tested menus [The camera's font table read over USB: one font, size 62 (camera-tested)](2026-12-14-camera-font-table-read-over-usb.md)
 - 2026-12-14 camera-tested tone-colour,menus [Black and white test 4 on the camera: the new left cells on the latest main (camera-tested)](2026-12-14-black-and-white-test-4-camera-result.md)
 - 2026-12-13 camera-tested menus [Row pages: the slider band painted by the page (camera-tested), and a first look at camera-drawn titles (#159)](2026-12-13-row-pages-band-and-camera-text.md)

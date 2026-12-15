@@ -47,9 +47,18 @@ for (const f of [ex.om32, ex.om32Built]) {
 }
 check(describe(decode(ex.om32.code)).includes('Film grain 4 of 5, Coarse') && describe(decode(ex.om32.code)).includes('Colour mix blue: hue -5, strength +2')
   && describe(decode(ex.om32.code)).includes('RGB curve red: +1 -2 +3 -4 +5'), 'om3.2 is described');
+// Channel Swap (2026-12-14): the 64-character om3.2 code, byte 45.
+for (const f of ex.om32Swap) {
+  check(findCode(f.comment) === f.code && same(decodeBytes(f.code), f.bytes), `Channel Swap bytes: ${f.note.slice(76)}`);
+  for (const [k, v] of Object.entries(f.expect)) check(same(decode(f.code)[k], v), `Channel Swap ${k}: ${f.note.slice(76)}`);
+}
+check(describe(decode(ex.om32Swap[1].code)).includes('Channel swap B&W Red'), 'Channel Swap is described');
+check(decode(ex.om32.code).channelSwap === 'Off' && !decode(ex.om32.code).blackAndWhite, 'a 60-character om3.2 code: Channel Swap Off');
+check(decode(ex.om32Swap[0].code.slice(0, -4) + 'CwAA').channelSwap === 'Off', 'a Channel Swap value above 10 reads as Off');
+check(same({ ...decode(ex.om32Swap[3].code), code: 0 }, { ...decode(ex.om32.code), code: 0 }), 'the 64-character code reads as the 60-character one otherwise');
 const o1 = decode(ex.films[0].code);
 check(o1.version === 'om3.1' && o1.rgbCurves.red.every((v) => v === 0) && o1.colourMix.green.strength === 0 && o1.grainSize === 'Medium'
-  && o1.filmGrain === [0, 2, 3, 5][o1.bytes[51]] && o1.halationRadius === 'Bloom', 'om3.1: flat curves, no mix, the level\'s grain, Medium');
+  && o1.filmGrain === [0, 2, 3, 5][o1.bytes[51]] && o1.halationRadius === 'Bloom' && o1.channelSwap === 'Off', 'om3.1: flat curves, no mix, the level\'s grain, Medium, no Channel Swap');
 for (const bad of ex.invalid) check(findCode(bad) === null, `invalid "${bad}" rejected`);
 check(readPhoto(new Uint8Array(1000)) === null, 'photo without a code -> null');
 // The real camera photo (OM-3, v0.27): FILM 19 Astia 100F, the default recipe.
@@ -57,6 +66,6 @@ const real = readPhoto(readFileSync(new URL('./sample-film19-astia-100f.jpg', im
 const astia = ex.films.find((f) => f.film === 19);
 check(real && real.film === 19 && real.name === 'Astia 100F' && real.code === astia.code, 'sample photo from the camera');
 
-console.log(fails ? `${fails} failed` : `all passed (${ex.films.length + 7} codes)`);
+console.log(fails ? `${fails} failed` : `all passed (${ex.films.length + 7 + ex.om32Swap.length} codes)`);
 console.log('\nExample:', ex.films[8].comment, '\n ' + describe(readPhoto(ex.films[8].comment)).join('\n '));
 process.exit(fails ? 1 : 0);

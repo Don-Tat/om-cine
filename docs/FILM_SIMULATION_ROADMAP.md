@@ -25,7 +25,7 @@ Efforts are estimates from what we know of the firmware today.
 - **Changes kept per film** (`*` = changed, hold OK = back to as built); each custom mode keeps its own copy.
 - **Live view** shows the look, the whole Border included. Photos only: video keeps the camera's normal look.
 - **Film in the photo:** each JPEG taken on a FILM has the film's name and the whole recipe as a short code in its EXIF
-  (om3.2 from v0.41: the curves, mix and grain too); LookLab opens it as a film ([`docs/PHOTO_CODE.md`](PHOTO_CODE.md)).
+  (om3.2 from v0.41: the curves, mix and grain too; Channel Swap and the B&W choices on `feature/photo-code-4`, camera-tested 2026-12-14); LookLab opens it as a film ([`docs/PHOTO_CODE.md`](PHOTO_CODE.md)).
 - **One films file:** LookLab's Save to card writes `OM3MOD/FILMS.BIN` (films, names, curves, grain, radius, swap,
   ISOs); swapping cards swaps the films.
 - **Creative Dial:** each of the four positions can be set to COLOR and keep its own film.

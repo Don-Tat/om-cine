@@ -90,10 +90,33 @@ describe('om3.2 photo code', () => {
     const l = { ...blankLook('colour', 'Made up'), rgb: { r: [0, 0, 1, 0, 0], g: [-7, 0, 0, 0, 7], b: [2, -2, 2, -2, 2] }, mix: [1, 0, -3, 0, 7, -7] };
     setGrainStrength(l, 1); l.grain_size = 1;
     const code = photoCodeOf(l);
-    expect(code).toMatch(/^om3\.2\.[A-Za-z0-9_-]{60}$/);
+    expect(code).toMatch(/^om3\.2\.[A-Za-z0-9_-]{64}$/);
     const back = lookFromPhotoCode(code);
     for (const k of ['rgb', 'mix', 'film_grain', 'grain_strength', 'grain_size'] as const) expect(back[k]).toEqual(l[k]);
     const plain = lookFromPhotoCode(photoCodeOf(blankLook('colour', 'Plain')));
     expect(plain.rgb).toBeUndefined(); expect(plain.mix).toBeUndefined(); expect(plain.film_grain).toBeUndefined();
+    expect(plain.swap).toBeUndefined();
+  });
+  // Channel Swap (2026-12-14): 64 characters, byte 45 = the row's value. Written by the firmware in om-emu (test
+  // photo-code-om32-carries-channel-swap).
+  it('reads the camera\'s Channel Swap, colour swaps and black and white', () => {
+    const at = (tail: string) => 'om3.2.ARAAEQABHxAAIxDwDw_-8A_wAAIAADEQABDwAAAAAAA' + tail;
+    expect(lookFromPhotoCode(at('AAAAAAAAAAAAAAAAAAwAA')).swap).toBe(3);        // R-B
+    expect(lookFromPhotoCode(at('AAAAAAAAAAAAAAAAABgAA')).swap).toBe(6);        // B&W
+    const red = lookFromPhotoCode(at('DAAAAAAAAAAAAAAAACQAA'));                 // B&W Red: the camera keeps its filter in the spare curve value
+    expect(red.swap).toBe(9); expect(red.rgb).toBeUndefined();
+    expect(lookFromPhotoCode(at('AAAAAAAAAAAAAAAAAAAAA')).swap).toBeUndefined();
+    expect(lookFromPhotoCode(at('AAAAAAAAAAAAAAAAACwAA')).swap).toBeUndefined();   // 11: not a choice
+  });
+  it('a 60-character code (v0.41) has no Channel Swap; the 64-character one reads the same otherwise', () => {
+    expect(lookFromPhotoCode(CAM32).swap).toBeUndefined();
+    expect(lookFromPhotoCode(CAM32 + 'AAAA')).toEqual(lookFromPhotoCode(CAM32));
+  });
+  it('Share writes Channel Swap and reads it back', async () => {
+    const { photoCodeOf } = await import('../src/om3');
+    const { blankLook } = await import('../src/pack');
+    for (let swap = 1; swap <= 10; swap++) expect(lookFromPhotoCode(photoCodeOf({ ...blankLook('colour', 'Made up'), swap })).swap).toBe(swap);
+    const code = photoCodeOf({ ...blankLook('colour', 'Made up'), swap: 9 });
+    expect(code.slice(0, -4)).toBe(photoCodeOf(blankLook('colour', 'Made up')).slice(0, -4));   // only byte 45 differs
   });
 });
