@@ -22,8 +22,10 @@ commands, and keep replies short.
 | `CHANGELOG.md`, `ROADMAP.md` | Released changes; planned features. |
 | `pages/` | The guide pages on GitHub Pages (install, using, faq, roadmap, changelog; style and renderer in `pages/site/`). They read `docs/INSTALL.md`, `docs/USING.md`, `docs/FAQ.md`, `ROADMAP.md` and `CHANGELOG.md` when opened: edit those files, not the pages. The tour is the site's front page: `index.html` at the root, its pictures in `pages/showcase/img/` (made by `research/showcase/make.sh`); LookLab is `looklab/`. |
 
-Branches: `main` = released and safe. `feature/...` = work meant to ship (README banner says its status).
-`experiment/...` = a test that answers a question, not for use.
+Branches (owner, 2026-12-15, from crombach's suggestion in #136): `main` = the newest code; every pull request goes
+to `main`. Released and safe = the newest full release on the Releases page (its tag), not `main`. `feature/...` =
+work meant to ship (README banner says its status). `experiment/...` = a test that answers a question, not for use.
+No long-lived beta branches (`try/...` was the old way, up to v0.41-beta9).
 
 ## Before you start
 
@@ -89,6 +91,12 @@ Branches: `main` = released and safe. `feature/...` = work meant to ship (README
   saved settings there (the build's `BUNDLES.BIN` is a neutral one, for new users only).
 
 ## Releasing
+
+Test versions (alpha, beta, rc) and full releases are made the same way, from `main`: a test build of `main`, the
+owner's camera test, then a `releases/vX` folder pushed to `main` (owner's OK), which tags that commit and publishes
+the release. A name with `-alpha`, `-beta` or `-rc` is published as a pre-release, never "Latest"; the README "Latest"
+line and the install guide stay on the last full release. A fix for an old release without the newer features: a short
+branch from that release's tag, only then.
 
 `tools/mkpatch.py` makes `releases/vX/patch.json` from a build; `firmware/patch.py --release vX` must rebuild the
 camera-tested package byte for byte (`SHA256SUMS`). Update `CHANGELOG.md` (its section and a row in the "At a glance" table), `releases/README.md`, `README.md` (the

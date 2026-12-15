@@ -11,3 +11,4 @@ description: How to make a release of Caduceus for OM-3 or rebuild the published
 - Update `CHANGELOG.md` (section plus "At a glance" row), `releases/README.md`, `README.md` "Latest" line, docs.
 - `webapp/` changed: `make looklab` (rebuilds `looklab/` from `webapp/dist`, removes old asset JS and CSS).
 - A new `releases/vX` folder pushed to `main` publishes a GitHub release (`.github/workflows/releases.yml`). Ask the owner before you push to `main`.
+- Betas come from `main` too (owner, 2026-12-15): no `try/...` branch. Build `main`, the owner camera-tests it, then its `releases/vX-betaN` folder goes to `main`. Names with `-alpha`, `-beta` or `-rc` are published as pre-releases, never "Latest"; for a test version leave the `README.md` "Latest" line and the install guide on the last full release (add its `CHANGELOG.md` section and `releases/README.md` row as usual).

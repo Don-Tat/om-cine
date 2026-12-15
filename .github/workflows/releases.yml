@@ -3,6 +3,7 @@
 # kit for developers). A new release also gets caduceus-om3-vX-install.zip (tools/mkinstallzip.py), the small download for users.
 # A folder may hold COMMIT (a commit SHA) to tag an earlier commit; otherwise the release tags this push.
 # A folder named vX-sd is the SD card release of vX (sd.json + vX's patch.json): its own page, never marked Latest.
+# A test version (a name with -alpha, -beta or -rc, also its -sd) is published as a pre-release, never marked Latest.
 name: Releases
 on:
   push:
@@ -33,10 +34,12 @@ jobs:
             fi
             if python3 tools/mkinstallzip.py "$v" --out "$RUNNER_TEMP"; then files="$files $RUNNER_TEMP/caduceus-om3-$v-install.zip"; else echo "$v: no install zip"; fi
             target=$(cat "$d/COMMIT" 2>/dev/null || echo "$GITHUB_SHA")
+            pre=""
+            if [[ $v =~ -(alpha|beta|rc)[0-9.]*(-sd)?$ ]]; then pre="--prerelease --latest=false"; fi   # a test version
             if [[ $v == *-sd ]]; then        # an SD card release (patch.py makes the SD card build): never "Latest"
-              gh release create "$v" --target "$target" --title "Caduceus for OM-3 ${v%-sd}, SD card release" --latest=false --notes-file "$d/NOTES.md" $files
+              gh release create "$v" --target "$target" --title "Caduceus for OM-3 ${v%-sd}, SD card release" --latest=false $pre --notes-file "$d/NOTES.md" $files
             else
-              gh release create "$v" --target "$target" --title "Caduceus for OM-3 $v" --notes-file "$d/NOTES.md" $files
+              gh release create "$v" --target "$target" --title "Caduceus for OM-3 $v" $pre --notes-file "$d/NOTES.md" $files
             fi
             echo "published $v at $target"
           done
