@@ -963,6 +963,24 @@ PAGE_TO_FILM_3 = 'right wait ' * 6 + 'ok wait wait'
 # own WB screen again with the panel's cursor still on the WB cell.
 ASSIGN_C1 = 'menu wait' + ' right wait' * 7 + ' ok wait ok wait down wait ok wait ok wait menu wait menu wait menu wait wait'
 WB_SCREEN_AGAIN_A_PLUS_1 = 'ok wait ok wait down wait down wait ok wait right wait ok wait wait'
+# #173: a custom mode saved before Caduceus (Assign made before any films are in, so no films of ours: the camera's own
+# Assign, as on stock firmware) keeps its own COLOR values: COLOR 1's saturation (made-up values) written into the
+# camera's settings store before the Assign (ASSIGN_C1 before the first half-press; the store's words at 0x629535a4,
+# the live copy's halves at 0x629599a2, om-emu). Then FILM 1 on COLOR 1 in P, and a power-on into C1 the camera's way: on the camera the first look comes
+# while the mode's code still reads 0 (the dial decides), before the camera recalls C1's own settings (k4, #54). om-emu
+# reports the code at once, so the pokes stand for that state (code 0, dial on C1, a first look due), then the real
+# turn recalls C1's saturation over FILM 1. Without the fix the look at the real code saw the same group and set and
+# put nothing back: COLOR 1 kept C1's red saturation +2 under FILM 1 (Portra 400: -1), so the film showed a '*'.
+C1_OWN_SAT = struct.pack('<12i', 2, 1, 0, -1, -2, -3, 2, 1, 0, -1, -2, -3)
+C1_STOCK_ASSIGN = (f'wait wait wait poke:629535a4={C1_OWN_SAT.hex()} '
+                   f'poke:629599a2={struct.pack("<12h", *struct.unpack("<12i", C1_OWN_SAT)).hex()} {ASSIGN_C1} ')
+POWER_ON_IN_C1_CAMERA_ORDER = (f'poke:{{rc_in}}+18*=00 poke:{UI_MODE_DIAL:x}={MODE_DIAL_C1:02x} poke:{{cm_init}}=00 '
+                               f'poke:{{rc_pend}}=01 wait wait wait mode:{MODE_DIAL_C1} wait wait wait s1 wait wait')
+# #174: the same kind of C1 saved with WB Sunny (setting 1578 = 6, its store word at 0x62953fcc, om-emu; P back on
+# Auto), FILM 1 (WB Auto as built) on COLOR 1 in P, a turn to C1: the camera recalls C1's WB, and the film gets its
+# own back (Auto). Before: the film ran with Sunny, and the next pick away saved Sunny into FILM 1 (a '*' on it).
+WB_STORE = '62953fcc'
+C1_STOCK_ASSIGN_SUNNY = f'wait wait wait poke:{WB_STORE}=06000000 {ASSIGN_C1} poke:{WB_STORE}=00000000 '
 # From the shooting screen: the RGB row, the rear dial once on Red's first point, out.
 OPEN_RGB = f'ok wait ok wait {PM_DOWN("Highlight & Shadow")} {HS_TO_RGB}'
 # borders: Picture Mode's Border row; COLOR 1's slot +50 is P + 82
@@ -1940,6 +1958,18 @@ TESTS = {
     'live-dial-turn-holds-the-label': [
         Boot(BOOT1_ASSIGN_C1),
         Boot(LIVE_TURN_HOLDS_THE_LABEL, expect=[P_FILM_LINE], mode_dial=MODE_DIAL_M),
+    ],
+    # #173: C1 saved on stock firmware: after a power-on in C1 its film is put back once the camera has recalled C1
+    'stock-custom-mode-film-put-back-after-power-on': [
+        Boot(f'{C1_STOCK_ASSIGN}s1 wait wait {PICK_FILM_1} s1 wait wait expect:val:928=-1 '
+             f'{POWER_ON_IN_C1_CAMERA_ORDER} expect:val:928=-1 expect:val:933=0 expect:mem:{{lv_hold}}=00 poweroff',
+             expect=[GROUP_C1_LINE, r'^C1 +Reset +not assigned']),
+    ],
+    # #174: C1 saved on stock firmware with its own WB: a turn to C1 puts the film's own WB back
+    'stock-custom-mode-film-keeps-its-wb-after-a-turn': [
+        Boot(f'{C1_STOCK_ASSIGN_SUNNY}s1 wait wait {PICK_FILM_1} s1 wait wait mode:{MODE_DIAL_C1} wait wait wait '
+             f's1 wait wait expect:mem:{WB_STORE}=00000000 {PICK_NEXT_FILM} s1 wait wait {PICK_FILM_BEFORE} '
+             's1 wait wait poweroff', expect=[GROUP_C1_LINE, NO_FILM_CHANGES, WB_LINE('Auto')]),
     ],
     # #86: set B taken in P, then a turn to C1 (assigned on the first set, Save Settings: Reset): C1's film is made from
     # set B's, no '*'; the next power-on's turn makes it again (the camera brings C1's own settings back each time).
