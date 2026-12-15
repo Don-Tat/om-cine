@@ -262,7 +262,7 @@ camera, and a new page that departs from them needs the owner's word.
 | C4 | Dial signs | One, at the title line's right end. | One per row, at its left: the camera's pictures (B16), ink x 59..100, as far from the edge as each row's `+`. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
 | C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Clarity / Glow, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
-| C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars. | PR #152 |
+| C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars; the bars 409 px from x 157, ending before the camera's Reset guide (#175). | PR #152, #175 |
 | C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
 | C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |
 | C10 | Knob colour | 212, 255, 0. | Was 211, 235, 0 ("matched by eye"); 212, 255, 0 since camera-titles-10. | Fixed (owner: "Yes, do both"; emulator only until its camera test) |
@@ -282,6 +282,7 @@ camera, and a new page that departs from them needs the owner's word.
 | **Do not centre text in a box that starts left of the page object.** Left-align it from inside the object. | The camera cut the first letter of such titles; om-emu did not. | the cut and the fix camera-tested (camera-titles-7, -8 cut; -9 whole); the cause (the box's start left of the object) is analysis |
 | **Never move a camera layout rect without checking every screen that uses it.** | WB Compensation's title rect is also Channel Swap's and the film list's. | camera-tested (camera-titles-6) |
 | **Test the first view after opening Picture Mode.** | The camera copies a page's objects from their template at each opening. | camera-tested (PR #152 SD tests 4-6) |
+| **Leave room for the camera's "Reset [OK Hold]" guide** (rear x 604..783, viewfinder 524..703, y 528..577 on the wheel screen) under any picture of ours in the band. | The camera draws the guide over our picture; om-emu draws our picture over it, so the emulator hides the clash. | camera-tested (#175: v0.42-t1 overlap, rb1 fixed) |
 | **Do not rely on a hook that only om-emu reaches.** | Our hook at the guide frame's lookup ran in om-emu, never on the camera. | camera-tested (PR #152 SD test 2) |
 | Give each row its real height: two 45-row rows, text centred, a row with a descender on top. | Rows 36 apart touched. This showed in om-emu too: check the emulator shot for it. | camera-tested (camera-titles-5 problem; -7 accepted) |
 | Small-word pictures: stems 1 px heavier than DejaVu Sans Condensed. | Done in commit 9bad1e5 to match the camera's weight. | emulator only (no camera result names it) |
@@ -289,7 +290,7 @@ camera, and a new page that departs from them needs the owner's word.
 
 om-emu differs from the camera in these ways, all camera-tested: it draws the band under our pages; it does not
 clip text at the page object, top or left; it always has font 1 current; it reaches a lookup hook the camera does
-not; it does not draw the colour wheel.
+not; it does not draw the colour wheel; it draws our band picture over the camera's Reset guide, the camera the guide over it.
 
 ---
 

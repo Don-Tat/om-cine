@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (70), buttons-dials (26), code-space (21), crop (27), custom-modes (15), debug-log (7), film-rolls (23), films (57), grain (32), halation (20), looklab (18), menus (54), misc (2), performance (12), releases (82), screen-info (12), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (9), video (2)
+Areas: borders (20), bugs (71), buttons-dials (26), code-space (21), crop (27), custom-modes (15), debug-log (7), film-rolls (23), films (57), grain (32), halation (20), looklab (18), menus (55), misc (2), performance (12), releases (82), screen-info (12), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (9), video (2)
 
+- 2026-12-15 camera-tested menus,bugs [#175: the camera's Reset hint ran into the H/S/L and Split Tone bars; the bars end before it now](2026-12-15-175-reset-hint-over-the-colour-bars.md)
 - 2026-12-15 emulator films,custom-modes,bugs [#174: a custom mode's own WB went into the film on screen at a turn (emulator only, camera test pending)](2026-12-15-174-custom-mode-wb-into-the-film.md)
 - 2026-12-15 emulator films,custom-modes,bugs [#173: a custom mode saved on stock firmware lays its own Color Profile values over the films after a power-on (emulator only, camera test pending)](2026-12-15-173-stock-custom-mode-films-after-power-on.md)
 - 2026-12-14 emulator looklab [Photo code om3.2 gains Channel Swap: 64 characters (emulator only, camera test pending)](2026-12-14-photo-code-om3-2-channel-swap.md)

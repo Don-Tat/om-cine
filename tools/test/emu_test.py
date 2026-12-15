@@ -557,6 +557,14 @@ SPLIT_ROW_DIAL = (f'{OPEN_SPLIT} {TINTS_ARE("00000000")} main+1 wait main+1 wait
 SPLIT_STAR, WHEEL_STAR = STAR_BOX('Split toning'), STAR_BOX('Color wheel')
 SPLIT_ROW_STAR = (f'{OPEN_SPLIT} expect:noink:{SPLIT_STAR} main+1 wait expect:ink:{SPLIT_STAR} up wait '
                   f'expect:noink:{WHEEL_STAR} expect:ink:{SPLIT_STAR} main+1 wait expect:ink:{WHEEL_STAR} poweroff')
+# #175 (htreguier; owner, 2026-12-15: "Shorter bars"): the camera draws "Reset [OK Hold]" (rear x 604..783, y 528..577)
+# over our picture once a value is changed; the H / S / L and Split toning bars end left of it (they reached x 832 and
+# ran under it). om-emu draws the picture over the guide, so the rows of the bar from x 590 to past the old end show
+# nothing: no bar there, on a changed H / S / L page, one colour or all, and a changed Split Tone page.
+RESET_PLACE = '590,514,845,577'
+BARS_CLEAR_RESET = (f'{OPEN_WHEEL} main+1 wait expect:noink:{RESET_PLACE} expect:ink:150,514,560,577 sub+1 wait '
+                    f'expect:noink:{RESET_PLACE} sub-1 wait down wait main+1 wait expect:noink:{RESET_PLACE} '
+                    f'expect:ink:150,514,560,577 poweroff')
 # picture-mode p3 (owner, p2 on the camera: "lets just remove the delete key. spinning the wheel does it good
 # enough"): Delete does nothing on the colour wheel, on any page, one colour or all. All colours come and go by the
 # front dial on Saturation (cursor 255 past colour 1, then colour 1 and the H / S / L bar again).
@@ -3469,6 +3477,9 @@ TESTS = {
     ],
     'color-wheel-info-from-all-colours-steps-to-luminance': [
         Boot(WHEEL_INFO_FROM_ALL),
+    ],
+    'hsl-and-split-tone-bars-leave-room-for-reset': [
+        Boot(BARS_CLEAR_RESET),
     ],
     'split-tone-row-opens-the-shadows-wheel': [
         Boot(SPLIT_ROW_OPENS),

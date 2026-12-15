@@ -28,13 +28,15 @@ import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
 
-W, H = 676, 64                        # menu-order: across the camera's slider band (was 400)
+W, H = 409, 64                        # #175 (owner, 2026-12-15: "Shorter bars"): to just left of the camera's "Reset
+                                      # [OK Hold]" guide, which the camera draws over the picture (rear x 604, viewfinder
+                                      # x 524: the bars end at 565 / 515). menu-order had 676, across the band, under it
 BG = 0                                # the bar's ground: clear, over the camera's slider band (menu-order; was palette
                                       # 72, 0x11282828, almost clear)
-SWW, TW, SLW = 40, 56, 156            # swatch, text, slider widths; 40 + 3 * (56 + 156) = 676
+SWW, TW, SLW = 40, 56, 67             # swatch, text, slider widths; 40 + 3 * (56 + 67) = 409 (menu-order: 156)
 SW_Y0, SW_Y1 = 13, 50                 # the swatch box's rows: outline 13 / 50, white 14 / 49, colour 15..48 (34 x 34)
 SL_Y0, SL_Y1 = 14, 49                 # the slider's outline rows; its gradient rows 15..48 (as the swatch's colour)
-GX0, GW = 2, 150                      # the gradient's first column in the slider part and its width
+GX0, GW = 2, 61                       # the gradient's first column in the slider part and its width (61: 6 px a step)
 CAP = 20                              # the value's cap height (rows 22..41)
 MID2 = H - 1                          # twice the middle row line (31.5): every part is symmetric about it
 HUE = [60, 35, 15, 355, 320, 280, 235, 205, 180, 155, 120, 85]   # docs/PHOTO_TO_LOOK.md, slices 0..11
