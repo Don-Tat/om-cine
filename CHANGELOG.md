@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.42-beta](#v042-beta-test-version) | 2026-12-15 (test version) | Picture Mode's new row pages in the camera's own look (by crombach); Picture Mode on a button; black and white films on Channel Swap; the look in each photo's XMP (by iancw); the level gauge as a horizon line; custom modes saved on stock firmware keep the films; one release with both builds (flashed and SD card) |
 | [v0.41.1](#v0411) | 2026-12-12 | The Fn lever's Drive and Subject Detection kept for each custom mode (#144); also as a new **SD card release** (only a small loader flashed, Caduceus read from the card) |
 | [v0.41](#v041) | 2026-12-11 | Everything from the v0.41 test versions: new Picture Mode pages, photo code om3.2, Film ISO, peaking from the menu, the Fn lever keeping Drive and Subject Detection (#31), Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial, the whole Border band in live view (#127), plus Channel Swap and one films file (FILMS.BIN, CODE.BIN); fixes for #105, #114, #116, #117, #124, #125 |
 | [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version; updated as b9.1) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed and an ISO upper limit in A on a dial (the camera's ISO-A Lowest S/S and Upper Limit) |
@@ -65,6 +66,30 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.42-beta (test version)
+A test version (a GitHub pre-release; v0.41.1 stays the current version). Everything merged since v0.41.1,
+camera-tested 2026-12-15 as both builds (flashed and SD card), each part also on its own before.
+- **Picture Mode reordered, with new pages** (#152, by crombach): one Tone Curve row (Tone / Red / Green / Blue on one
+  page, INFO steps through them), Color Mix, and Halation, Film Grain, Corrections (Vignette and Noise Filter) and
+  Glow / Clarity each on one page with all their values; WB Compensation after Channel Swap; Shading the camera's own
+  row again.
+- **Those pages in the camera's own look** (#163, #169 by crombach, #179): the camera's grey band, titles and values in
+  the camera's font, the camera's knob and dial signs; the H/S/L and Split Tone bars end before the camera's Reset hint.
+- **Picture Mode on a button** (#137, #157): a new choice in every stills Button Function list; one press opens Picture
+  Mode.
+- **Black and white films** (#158): B&W, B&W Yellow, Orange, Red and Green at the end of the Channel Swap row, with grey
+  Halation and grain; the photo code om3.2 carries them (#170).
+- **The look in each photo** (#171, #115, iancw's work): every JPEG on COLOR 1-4 gets its look as readable fields in its
+  XMP; LookLab reads them back.
+- **The level gauge as a horizon line** (#167, #178): one line that turns and moves with the camera, in its colours,
+  with a "Level Line Shows" choice.
+- **Fixes:** custom modes saved on stock firmware keep the films' settings and WB (#173, #174); no false '*' on a film
+  in the Picture Mode list (#161); on the SD card build, the ▲ and ◀ Button Function lists are no longer blank (#157).
+- **Different from v0.41.1:** the Picture Mode rows' order and look; the level screen; in a custom mode saved on stock
+  firmware a film uses its own WB, not the mode's.
+- **One release, both builds:** the release holds the flashed build and the SD card build (the launcher asks which).
+- The Firmware Version screen shows "0.42-t2" (the camera-tested build's name).
 
 ## v0.41.1
 
