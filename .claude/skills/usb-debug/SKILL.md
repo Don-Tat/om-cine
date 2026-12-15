@@ -5,7 +5,7 @@ description: Read and patch the OM-3's RAM live over USB, no card and no reflash
 
 # USB debug (OM-3 factory debug shell)
 
-Over USB the camera exposes its factory debug shell: read or write any RAM, read the Caduceus debug log and build name. All RAM, no flash write, so power-off reverts every change (camera-tested: a power cycle cleared an edited version string). Full trace and addresses in `research/NOTES.md` ("Debug interfaces").
+Over USB the camera exposes its factory debug shell: read or write any RAM, read the Caduceus debug log and build name. All RAM, no flash write, so power-off reverts every change (camera-tested: a power cycle cleared an edited version string). Full trace and addresses in `research/notes/2026-12-10-debug-interfaces-usb-wi-fi-debug-shell.md`.
 
 ## Can / can't
 - Can: read memory; read the debug log and build name live; write RAM words; patch our loaded region (`.ext11`..`.ext16`, GUIDES block) without reflashing.
@@ -38,4 +38,4 @@ Over USB the camera exposes its factory debug shell: read or write any RAM, read
 - Addresses (lg_buf 0x60f8c670, lg_ver 0x60f8eb9d, fv_ver 0x60f968ba) are from the current builds. Re-derive per build with `nm p.elf` if a build moves them.
 
 ## Protocol (behind both tools)
-PTP vendor ops, full trace in `research/NOTES.md`: 0x9034(1, 0xa55a) open, 0x9034(2) close; 0x902b(0x0f, 3) send a shell command; 0x902a(0x2f, 0) read its output; 0x902a(0x34) USB info. Windows reaches them through WPD's MTP passthrough; Linux/macOS through raw PTP-over-USB bulk transfers (OpenSession 0x1002 first). Any OS can carry the sequence; the per-OS friction is only in getting USB access.
+PTP vendor ops, full trace in `research/notes/2026-12-10-debug-interfaces-usb-wi-fi-debug-shell.md`: 0x9034(1, 0xa55a) open, 0x9034(2) close; 0x902b(0x0f, 3) send a shell command; 0x902a(0x2f, 0) read its output; 0x902a(0x34) USB info. Windows reaches them through WPD's MTP passthrough; Linux/macOS through raw PTP-over-USB bulk transfers (OpenSession 0x1002 first). Any OS can carry the sequence; the per-OS friction is only in getting USB access.

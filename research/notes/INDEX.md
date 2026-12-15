@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (14), menus (52), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (8), video (2)
+Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (14), menus (53), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (9), video (2)
 
+- 2026-12-14 camera-tested menus [The camera's font table read over USB: one font, size 62 (camera-tested)](2026-12-14-camera-font-table-read-over-usb.md)
 - 2026-12-14 camera-tested tone-colour,menus [Black and white test 4 on the camera: the new left cells on the latest main (camera-tested)](2026-12-14-black-and-white-test-4-camera-result.md)
 - 2026-12-13 camera-tested menus [Row pages: the slider band painted by the page (camera-tested), and a first look at camera-drawn titles (#159)](2026-12-13-row-pages-band-and-camera-text.md)
 - 2026-12-13 camera-tested menus [Row page titles drawn by the camera in its own font (#159, camera-titles-1: camera-tested; -2 emulator only)](2026-12-13-row-page-titles-in-camera-font.md)
@@ -35,6 +36,7 @@ Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), 
 - 2026-12-10 emulator film-rolls [Film Rolls: under om-emu's camapp 3 a still's half-press reaches the end-of-roll check (emulator only)](2026-12-10-film-rolls-release-check-under-camapp-3.md)
 - 2026-12-10 camera-tested borders,debug-log [Border band: build 4927520 on the camera, and a diagnostic for the Style 3 flicker](2026-12-10-border-band-still-flickers-at-style-3-diagnostic.md)
 - 2026-12-10 camera-tested borders,debug-log [Border band: flicker gone on the camera, gray line removed, grid lines scaled into the band](2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)
+- 2026-12-10 analysis tooling [Debug interfaces: USB / Wi-Fi debug shell](2026-12-10-debug-interfaces-usb-wi-fi-debug-shell.md)
 - 2026-12-09 camera-tested borders,screen-info [Border band: see-through in the viewfinder, fixed with OSD1 at full level](2026-12-09-border-band-see-through-in-the-viewfinder.md)
 - 2026-12-09 emulator borders,code-space [Border band on v0.41-beta9: code space (emulator only; camera test pending)](2026-12-09-border-band-on-v0-41-beta9-code-space.md)
 - 2026-12-09 emulator borders,menus [Border band: flicker past ±5 at viewfinder Style 3, the clear goes round the band (emulator only)](2026-12-09-border-band-flicker-past-5-at-viewfinder-style-3.md)
