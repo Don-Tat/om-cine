@@ -10871,6 +10871,42 @@ gs_zk:
  jmp ck_zx
  .balign 4
 
+/* The look in the photo (issue #115, iancw; docs/FORMATS.md "XMP fields"): the JPEG's XMP writer (entry 0x60455cfa,
+ * called once per JPEG) copies the camera's 2301-byte packet 0x62a982e6 into the photo's APP1 segment at d2 (ROM memcpy
+ * at 0x60455d32), then returns d2 + 2301 (stock 0x60455d39: `mov 2301,a0; add d2,a0`, then `ret [d2],8` at 0x60455d3e).
+ * One hook after that copy: code block +160 (xb_xmp) writes the look into the COPY at d2, so the camera's own packet
+ * (also copied for other files, e.g. a RAW's) is never changed. iancw's build (v0.40.3, camera-tested 2026-11-26) wrote
+ * the camera's packet before the copy and put it back after it with a second hook; this does the same with one.
+ * Only d2 is live (the output pointer; xb_xmp keeps every register but d0). No block: the stock writer. */
+.section .hook_xmp,"ax"
+ jmp xm_g                         /* stock 0x60455d39: 24 fd 08 f1 68 */
+
+.section .ext1,"ax"
+xm_g:                             /* section gate (tools/test/static_check.py, section order): section 6 (s_xmp, the code
+                                     block) ready? Else the stock instructions. d0 is free (the writer returns a0) */
+ mov (SEC_READY),d0
+ and 0x20,d0
+ beq 1f
+ jmp s_xmp
+1:
+ mov 2301,a0
+ add d2,a0
+ jmp xmp_back
+
+.section .ext11,"ax"
+s_xmp:
+ add -16,sp
+ call xp,[],0
+ beq 9f
+ add 160,a1
+ mov d2,a0                        /* the packet as copied into this JPEG */
+ calls (a1)
+9:
+ add 16,sp
+ mov 2301,a0
+ add d2,a0
+ jmp xmp_back
+
 /* ------------------------------------------------------------------ split toning (v0.26)
  * research/NOTES.md "Split toning": the RGB gamma stage (0x60516ad9) copies the picture-mode curve into the job three
  * times (O+1252 R / +1892 G / +2532 B: 256 x u16 12-bit + 64 x u16 fine table, 640 B each) before the stage list that

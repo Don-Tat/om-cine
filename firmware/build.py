@@ -121,6 +121,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_bgb': (0x611cb433, bytes.fromhex('ddbc24f3fff01c')),   # the same in grid builder 0x611cb359
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
          '.hook_bgd': (0x611eae1e, bytes.fromhex('ddd12af1fff01c')),   # the same in grid builder 0x611eab68
+         '.hook_xmp': (0x60455d39, bytes.fromhex('24fd08f168')),   # #115 the look in the photo: the JPEG XMP writer after its packet copy (mov 2301,a0; add d2,a0) -> block +160
          '.hook_blk': (0x611c7922, bytes.fromhex('4c2144a7d4')),
          '.hook_band': (0x610f66d3, bytes.fromhex('f8bd10f1d81819')),   # #127: the grid helper's RECT branch, before its own RECT call -> bl_band (the band's four fills)
          '.hook_evl': (0x601f368f, bytes.fromhex('0498dd70e60100c008')),   # #127: the OSD level setter's OSD1 call -> bz_osd1 (OSD1 at full level)
@@ -238,9 +239,9 @@ EXT11 = (0x60f49800, 0x60f59800)           # v0.23: section 6 extended by 64 KiB
 # half a second, stock none). So only real content is loaded: ext11, ext12, the built-in files, ext13..15 back to back,
 # then the end word. Scratch RAM (written before it is read) lies above it, not loaded: SCRATCH below.
 EXT12 = (0x60f59800, 0x60f79800)           # v0.27: section 6's next space (camera-proven GX3). #124: 128 KiB, without the diagram buffers
-EXT13 = (0x60f83000, 0x60f97000)           # v0.30 test 10: the debug log, after the built-in files
-EXT14 = (0x60f97000, 0x60f9b000)           # Halation Radius: its code
-EXT15 = (0x60f9b000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 136 KiB; its end is section 6's loaded end
+EXT13 = (0x60f84000, 0x60f98000)           # v0.30 test 10: the debug log, after the built-in files (#115: 4 KiB up, the XMP code grew GUIDES.BIN)
+EXT14 = (0x60f98000, 0x60f9c000)           # Halation Radius: its code
+EXT15 = (0x60f9c000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 132 KiB (#115: 4 KiB less); its end is section 6's loaded end
 EXT_END = 0x6103f000                       # section 7's start: the end of the camera-proven space (GX2 / GX3 / GX4)
 SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894))   # (start symbol, end symbol or None, size):
                                            # back to back from EXT15[1] to EXT_END; the camera leaves unloaded RAM there alone (GX3)
@@ -1091,6 +1092,8 @@ def build(defaults, testfile, out):
     assert 64 <= len(isb) <= 8192, ('CODE.BIN', len(isb), 'the loader (isocard.s pi_hp) takes 64..8192 bytes')
     (out / 'CODE.BIN').write_bytes(isb)
     print('CODE.BIN (Film ISO\'s card code; ISOLOCK.BIN up to v0.41-beta9) %d bytes, tag %#x' % (len(isb), istag))
+    for lit in (b'xmp:Rating="', b'<?xpacket end="', b'"/>\n </rdf:RDF>\n</x:xmpmeta>\n'):      # the stock packet texts the block's xb_xfmt looks for
+        assert lit in bytes(m), f'stock main block lacks {lit!r}: xblock.s xb_xrat / xb_xend / xb_xtail need checking'
     g = bytearray((out / 'pictures.bin').read_bytes()); assert g[:4] == b'OM3G' and len(g) % 4 == 0
     g += xblock
     struct.pack_into('<I', g, 4, len(g)); struct.pack_into('<I', g, 8, zlib.crc32(bytes(g[12:])) & 0xffffffff)
@@ -1146,7 +1149,7 @@ def build(defaults, testfile, out):
                main_bytes_changed=sum(x != y for x, y in zip(m, mc['dec'])),
                ext1=dict(addr=hex(EXT1[0]), bytes=len(blobs['.ext1'])), ext4=dict(addr=hex(EXT4[0]), bytes=len(blobs['.ext4'])), ext10=dict(addr=hex(EXT10[0]), bytes=len(blobs['.ext10'])), ext6=dict(addr=hex(EXT6[0]), bytes=len(blobs['.ext6'])), ext5=dict(addr=hex(EXT5[0]), bytes=len(blobs['.ext5'])), ext3=dict(addr=hex(EXT3[0]), bytes=len(blobs['.ext3'])), ext8=dict(addr=hex(EXT8[0]), bytes=len(blobs['.ext8'])), ext9=dict(addr=hex(EXT9[0]), bytes=len(blobs['.ext9'])), ext15=dict(addr=hex(EXT15[0]), bytes=len(blobs['.ext15'])),
                bundles_bin_sha256=hashlib.sha256(test).hexdigest(), defaults_sha256=hashlib.sha256(dflt).hexdigest(),
-               symbols={k: hex(v) for k, v in syms.items() if k.startswith(('hl_', 'pr_', 'sd_', 'ext', 'ed_', 'k_', 't_', 'gd_', 'wb_', 'lk_', 'rd_'))})
+               symbols={k: hex(v) for k, v in syms.items() if k.startswith(('ex_', 'hl_', 'pr_', 'sd_', 'ext', 'ed_', 'k_', 't_', 'gd_', 'wb_', 'lk_', 'rd_'))})
     (out / 'build.json').write_text(json.dumps(rep, indent=1))
     print(json.dumps({k: v for k, v in rep.items() if k != 'symbols'}, indent=1))
     return syms
@@ -1346,6 +1349,34 @@ def min_shutter_menu(m, o, sy):
     sv = struct.unpack_from(f"<{sy['LU_N']}h", m, o(sy['LU_LST']))
     iso = struct.unpack_from(f"<{sy['LU_N']}I", m, o(sy['lu_iso']))
     assert sv[0] == 1536 and sv[-1] == 3840 and all(round(3.125 * 2 ** (v / 256) / i, 2) in (0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03) for v, i in zip(sv, iso)), (sv, iso)
+def xmp_include():
+    """docs/xmp-fields.json -> the code block's include `xmp_tab.inc`: the namespace text, the prefix ` cad:`, the field
+    table xb_xtab (per field: kind, record offset, `NAME="`; read by the loop in xblock.s xb_xfmt) and XB_XMP_MAX, the
+    longest text those fields can write (the block refuses to write fields into a packet whose free gap is smaller)."""
+    j = json.loads((ROOT / 'docs' / 'xmp-fields.json').read_text())
+    pre, ns = j['prefix'], j['namespace']
+    assert pre == 'cad' and j['version'] == 1 and '"' not in ns and '\\' not in ns     # the block spells ` cad:` and "1"
+    KIND = dict(version=1, look=2, film=3, num=4, list12=5, half=6, wbmode=7, wbkelvin=8)     # xblock.s xb_xfmt
+    s = f' xmlns:{pre}="{ns}"'
+    q = lambda t: t.replace(chr(34), chr(92) + chr(34))
+    lines = [' .text 1', 'xb_xns:', f' .asciz "{q(s)}"', 'xb_xpfx:', f' .asciz " {pre}:"', 'xb_xtab:']
+    mx = len(s)
+    for f in j['fields']:
+        pf = len(f' {pre}:{f["name"]}="')
+        k = f['kind']
+        off = f.get('off', 0)
+        assert k in KIND and 0 <= off < 63 and f['name'].isalnum()
+        lines += [f' .byte {KIND[k]}, {off}', f' .asciz "{q(f["name"] + chr(61) + chr(34))}"']
+        if k == 'version': mx += pf + 2
+        elif k == 'look': mx += pf + 15 + 1
+        elif k == 'film': mx += pf + 2 + 1
+        elif k in ('half', 'wbmode'): mx += pf + 2 + 1                       # xb_put_s writes at most "-99" (here 2 characters)
+        elif k == 'wbkelvin': assert off == 59; mx += pf + 5 + 1          # the block reads the mode at +61 (xb_xfmt)
+        else:
+            w = max(3, *(len(str(v)) for v in range(f['min'], f['max'] + 1)))     # xb_put_s writes at most "-99" whatever the byte holds
+            mx += pf + (12 * w + 11 if k == 'list12' else w) + 1
+    lines += [' .byte 0', ' .text 0', ' mov xb_xns,a0', ' call xb_put_str,[],0']
+    return '\n'.join(lines) + f'\n .set XB_XMP_MAX, {mx}\n', mx
 
 
 def make_xblock(out, sy, xtag):
@@ -1353,7 +1384,7 @@ def make_xblock(out, sy, xtag):
     PC-relative to the firmware), check that relocating the first link gives the second, and pack the block."""
     ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'], c11_ret=0x60504edb,
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, SF_ENT=0x604be2aa, LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
-               SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], PF_CAP=sy['pf_cap'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], REFRESH=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
+               SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], PF_CAP=sy['pf_cap'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], REFRESH=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
                FL_HAS=sy['fl_has'], FACADE=0x60b8696a, AGET=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, TWO=sy['TWO'], TW_LEN=sy['TW_LEN'], FV0=sy['FV0'],
                WB_V=sy['wb_v'], wb_wtk=sy['wb_wtk'], wb_wem=sy['wb_wem'], HL_RUN=sy['hl_sel'], RZ_EFF=sy['rz_effx'], BD_RUN=sy['bd_run'], TYPEMAP=0x60555b58,
                TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_G=sy['fd_g'], FD_LO=sy['fd_lo'],
@@ -1366,6 +1397,9 @@ def make_xblock(out, sy, xtag):
     inc += f'.set XL_FILE, {(out / "LABELS.BIN").stat().st_size}\n'      # v0.25: LABELS.BIN v3 (+ the WB cell glyphs)
     inc += f'.set WBC_N, {len(mkicons.WBC_CHARS)}\n'           # v0.28: + '+', '-', '/' for the Blacks / Whites cell
     (out / 'wbglyph.inc').write_text(inc)
+    inc_text, xmp_max = xmp_include()                 # the look in the photo (docs/FORMATS.md "XMP fields")
+    (out / 'xmp_tab.inc').write_text(inc_text)
+    assert xmp_max + 48 + 600 < 2301 - 19, f'XMP fields too long for the packet ({xmp_max})'   # 600: the most the packet may hold before the Rating digit (xb_xfmt searches that far)
     subprocess.run([P.AS, '-I', out, '-o', out / 'xb.o', XB_SRC], check=True)
     imgs, xs = [], None
     for L in (XB_L1, XB_L2):

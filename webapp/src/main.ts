@@ -41,6 +41,7 @@ import { compareRows } from './compare';
 import { base as rollBase, drawGroups, film as rollFilm } from './rollart';
 import { ROLL_ISOS, ROLL_NAME_MAX, ROLL_SWATCHES, cleanRollName, defaultRoll, hexRgb, rollOf, rollTooBig, rollartBin, shelfOf, type Roll } from './rollshelf';
 import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExtras, lightroomTransform, looksLikeLog, parseCaptureOne, parseCube, parseLightroom, type RGB, type Transform } from './convert';
+import { lookFromPhoto } from './xmp';
 // ---------------------------------------------------------------- state
 const LIBRARY = parsePack(libraryJson);
 // The colour-frames test photo first, then public-domain (CC0) photos picked for skin, strong colour, greens, blues,
@@ -2722,7 +2723,12 @@ async function om3OpenOne(f: File, bytes: Uint8Array) {
     if (bytes[0] === 0xff && bytes[1] === 0xd8) {                                  // v0.27: a JPEG from the camera: its om3.1. code
       const txt = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 262144)));
       const m = /Caduceus [^\0]*?om3\.1\.[A-Za-z0-9_-]{43}/.exec(txt) ?? PHOTO_RE.exec(txt);
-      if (!m) { toast('This photo has no Caduceus film code (taken without a film, or before v0.27).', 'err'); return; }
+      if (!m) {                                                                      // no photo code (COLOR on its own settings): the look in the XMP (docs/FORMATS.md "XMP fields")
+        let x: ReturnType<typeof lookFromPhoto> | null = null;
+        try { x = lookFromPhoto(bytes); } catch { /* no cad: fields either */ }
+        if (x) { placeLook({ look: x.look, changed: [], dropped: [] }); return; }
+        toast('This photo has no Caduceus film code (taken without a film, or before v0.27).', 'err'); return;
+      }
       const film = m[0].startsWith('om3.2.') ? /FILM \d+ [\x20-\x7e]{1,16}(?=\0)/.exec(txt)?.[0] : null;   // om3.2: the code alone; the name is in ImageDescription
       await om3ImportCode(film ? `${film} ${m[0]}` : m[0], false); return;
     }

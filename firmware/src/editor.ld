@@ -45,6 +45,8 @@ SECTIONS {
   .hook_msr1    0x6128f5ab : { *(.hook_msr1) }    /* Lowest S/S on a dial: the Dial Function screen's A rings -> ls_rg */
   .hook_msr2    0x6128f5ba : { *(.hook_msr2) }
   .hook_pmp     0x6119a063 : { *(.hook_pmp) }     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
+
+  .hook_xmp     0x60455d39 : { *(.hook_xmp) }     /* #115 the look in the photo: the JPEG XMP writer after its packet copy -> xm_g */
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
   .hook_lv      0x6046b8bb : { *(.hook_lv) }
@@ -104,9 +106,9 @@ SECTIONS {
   .ext9         0x619a9670 : { *(.ext9) }
   .ext11        0x60f49800 : { *(.ext11) }
   .ext12        0x60f59800 : { *(.ext12) }
-  .ext13        0x60f83000 : { *(.ext13) }   /* v0.30 test 10: the debug log, after the built-in files (#124: moved down, see build.py) */
-  .ext14        0x60f97000 : { *(.ext14) }   /* Halation Radius: its code (16 KiB) */
-  .ext15        0x60f9b000 : { *(.ext15) }   /* fix99-4's space, to 0x60fbd000 = section 6's loaded end; scratch RAM (not loaded) from there to 0x6103f000 */
+  .ext13        0x60f84000 : { *(.ext13) }   /* v0.30 test 10: the debug log, after the built-in files (#124: moved down, see build.py; #115: 4 KiB up) */
+  .ext14        0x60f98000 : { *(.ext14) }   /* Halation Radius: its code (16 KiB) */
+  .ext15        0x60f9c000 : { *(.ext15) }   /* fix99-4's space, to 0x60fbd000 = section 6's loaded end; scratch RAM (not loaded) from there to 0x6103f000 */
   .ext16        0x60a8f800 : { *(.ext16) }   /* #104 framing-lines-3: section 4's gap, GX5-proven (camera 2026-11-27); build.py raises s4's end word */
 }
 color_builder = 0x60518381;
@@ -148,6 +150,7 @@ pgm_back      = 0x611c3710;
 rsp_back      = 0x611c3cbd;
 sf_stock      = 0x604be2aa;
 wl_back       = 0x604b8d99;         /* ft8: after the work-list key read */
+xmp_back      = 0x60455d3e;         /* #115 the look in the photo: the XMP writer's `ret [d2],8` after its copy */
 su_stock      = 0x604b97db;
 prop_set      = 0x610cd5c4;
 wb_shift      = 0x611d2941;

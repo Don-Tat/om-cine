@@ -333,6 +333,18 @@ skin and reds); Green lightens leaves and darkens reds.
 - The film's Color Mix still works first, as a colour filter of your own; the curves, contrast and split toning (a
   warm or cool tint on the greys) work as usual. The colour wheel has no colour left to change.
 - Halation glows grey and Film Grain is grey on a black and white film.
+## The look in the photo's XMP (test builds after v0.41.1)
+
+The camera writes the settings a JPEG was shot with on COLOR 1–4 into the photo's XMP (`cad:` fields: the film's
+number and name, the three colour wheels as 12-number lists, tone, white balance, Glow / Clarity, Border, NR,
+VigFix, Grain, Sharp, split toning, Halation, Tone Balance and the film's WB; the list is in `docs/FORMATS.md`, "XMP
+fields"). Unlike the photo code, they are plain text, so photo apps that read XMP can show them, and they are there
+for COLOR's own settings too. RAW files don't get them. LookLab's **Open…** takes such a photo. To see the fields in
+exiftool by name:
+
+```
+exiftool -config docs/caduceus-xmp.config -XMP-cad:all photo.jpg
+```
 
 ## Questions
 

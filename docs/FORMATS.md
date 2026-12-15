@@ -221,6 +221,39 @@ record when the changes were saved, so a film rebuilt in LookLab starts again as
 COLOR 1–4's own settings (check 0). A file that fails the size, magic or CRC check is ignored. Deleting it puts every
 film back as built.
 
+## XMP fields (v1)
+
+The look a photo was shot with, written into the photo's XMP packet as `cad:` attributes. The single source of truth is
+`docs/xmp-fields.json` (names, order, record offsets, ranges); `docs/xmp-golden.json` holds exact expected text.
+The firmware table, the Control Panel (`webapp/src/xmp.ts`) and the exiftool config are all checked against them.
+
+Placement: the camera's packet is 2301 bytes (`xmp:Rating` only, then blank padding). The text goes **after the
+`xmp:Rating` digit's closing quote and before `/>`**; the packet length and the closing `<?xpacket end="w"?>` do not
+change. Text = ` xmlns:cad="https://caduceus.om-recipes.com/ns/1/"` then ` cad:Name="value"` for each field in
+order (one space before each).
+
+| Field | Record | Value |
+|---|---|---|
+| `Version` | | `1` |
+| `Look` | name | look or film name from `LOOKS.BIN` (up to 15 characters; `& < > " '` and anything outside 0x20..0x7e become `_`); omitted when no film is selected |
+| `Film` | | 5 × (COLOR − 1) + look (1..20), `0` when the COLOR used its own settings |
+| `Hue`, `Light`, `Saturation` | +0, +12, +24 | 12 comma-separated numbers (−5..5), no spaces |
+| `WbOn`, `WbAB`, `WbGM` | +36..38 | 0/1, −7..7, −7..7 |
+| `Blacks`, `Whites` | +39, +40 | −7..7 |
+| `Contrast`, `Shading` | +41, +43 | −2..2, −5..5 |
+| `Shadows`, `Midtones`, `Highlights` | +44..46 | −7..7 |
+| `GlowClarity` | +47 | −5..−1 Glow, 1..5 Clarity, 0 off |
+| `Border`, `NR`, `VigFix`, `Grain`, `Sharp` | +48..52 | as the record: Border −5..5 (minus black, plus white, 0 none), NR 0..4 (0 Camera, 1 Std, 2 Low, 3 Off, 4 High), VigFix 0..1, Grain 0..3, Sharp −5..2 |
+| `ShadowColor`, `ShadowStrength`, `HighlightColor`, `HighlightStrength` | +53..56 | colour 0..11 (as the record); strength in **half steps, 0..10** (the camera's v0.28 split toning steps are halves; the record's code v ≥ 0 is 2v half steps, v < 0 is −2v − 1) |
+| `Halation` | +57 | 1..5, `0` off (the record checks −5..5) |
+| `ToneBalance` | +58 | −5..5 (minus: the shadow colour reaches further, plus: the highlight colour) |
+| `FilmWbMode` | +61 / +62 | the film's white balance mode, its index in the camera's 13 modes: 0 Auto / none, 1 Sunny, 2 Shade, 3 Cloudy, 4 Incandescent, 5 Fluorescent, 6 Underwater, 7 Flash, 8..11 One-touch 1..4, 12 Custom WB (the record holds it as a pair, v = lo + 11 hi) |
+| `FilmWbKelvin` | +59 / +60 | the Custom WB colour temperature in Kelvin, 2000..14000 in steps of 100 (K = 8000 + 100 v); **only present when `FilmWbMode` is 12** |
+
+Colour order of the three lists (the record's, clockwise from Yellow): Yellow, Orange, Orange-red, Red, Magenta, Violet,
+Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green. Record `+42` (legacy Sharpness) is not written. The values are
+the settings as applied at the shot (a film edited on the camera shows the edited values). The film WB is the camera's own white balance at the half-press before the shot, as in the photo code (`om3.1.`) in the UserComment.
+
 ## BUNDLES.BIN (544 bytes)
 
 Caduceus BUNDLES.BIN v1 layout with OM-3 identity: `OM3B` | u16 version 1 | u16 header 32 | u32 firmware build 1100 |
