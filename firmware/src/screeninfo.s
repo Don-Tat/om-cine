@@ -33,6 +33,16 @@
 /* si_upd <- .hook_si (jmp; the updater's frame: `this` at (12,sp), item buffers at (slot,sp)). d0 / d1 / a0 / a1 are
  * free here (the stock code reloads them); d2 / d3 / a2 / a3 are kept (saved and restored). */
 si_upd:
+ movm [d2,d3,a2,a3],(sp)          /* #167: the level line (level.s hz_upd) first, before this hook's gates: from */
+ add -8,sp                        /* switch-on, films or not; a0 = variable 60's buffer, (76,sp) of the updater */
+ mov mdr,d0
+ mov d0,(4,sp)
+ mov (24 + 76,sp),a0
+ call hz_upd,[d2,d3,a2,a3],40
+ mov (4,sp),d0
+ mov d0,mdr
+ add 8,sp
+ movm (sp),[d2,d3,a2,a3]
  movbu (cr_rch),d0                /* crop83-2: the crop set at start-up kept (crop.s cr_chk), before this hook's gates */
  cmp 0,d0
  beq 0f

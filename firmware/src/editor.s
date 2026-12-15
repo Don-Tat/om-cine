@@ -3006,7 +3006,7 @@ st_get:
 4:
  jmp fl_tt
 st_stk:
- jmp ls_str                        /* Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
+ jmp hzc_str                       /* #167 lv9: the level colour rows (levelmenu.s hzc_str), then Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
 cr_stk:
  mov d0,d2
  call str_lang,[],0
@@ -4336,7 +4336,7 @@ ic_get:
  mov 0,a0
  retf [],0
 1:
- jmp bz_ic                        /* #127 step 8: the Border row's ends */
+ jmp hz_ic                        /* #167: the level gauge's pictures (level.s), then #127 step 8: the Border row's ends */
 ic_get1:
  cmp IC_FM0,d1
  bcs 11f
@@ -12109,6 +12109,7 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  call lg_cmc,[d2,d3,a2,a3],24     /* CUSTOM MODES (the same) */
  call lg_btc,[d2,d3,a2,a3],24     /* BUTTONS AND DIALS (the same) */
  call cr_txt,[d2,d3,a2,a3],24     /* CROP MODES (crop.s) */
+ call hz_txt,[d2,d3,a2,a3],24     /* #167 lv3: LEVEL (level.s, diagnostic) */
  call lg_evt,[d2,d3,a2,a3],24     /* the last 32 events, newest first */
  mov (lg_cur),a0                  /* camera: fopen "w" does not truncate (dl3, 2026-11-10): always the same length, */
  mov lg_bend,a1                   /* spaces after the text, CR LF last; dl8: only up to where the last report's text */
@@ -24975,3 +24976,4 @@ bb_l:
 .include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
 .include "pmbtn.s"                /* #137: Picture Mode on a button (ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */
+.include "level.s"                /* #167: the level gauge as a horizon line (ext11) */

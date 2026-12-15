@@ -1285,6 +1285,17 @@ def GRID_PICK(n):
     return 'menu wait left wait ok wait down wait ok wait' + ' down wait' * n + ' ok wait s1 wait wait'
 
 
+# #167 lv9: Custom menu > 5. Grid/Other Displays > Grid Settings, rows 5 and 6 (after the camera's four): Level Color
+# (Tilted) two down from White (Yellow), Level Color (Level) two down from Green (Blue), each through its pop-up list
+LEVEL_COLOURS = ('menu wait left wait ok wait down wait down wait down wait down wait ok wait down wait down wait ok wait '
+                 'down wait ok wait down wait down wait ok wait')
+
+
+# #167 lv11: ... Grid Settings, row 7, Level Line Shows (after the two colour rows), through its pop-up: N down from Both
+def LEVEL_SHOWS(n):
+    return 'menu wait left wait ok wait' + ' down wait' * 6 + ' ok wait' + ' down wait' * n + ' ok wait'
+
+
 # #83: where cr_rst read the tag, as the log says it (crop-start-up-restore-photo-only covers the half-press)
 AT_START_UP = 'at start-up'
 
@@ -2440,6 +2451,91 @@ TESTS = {
         Boot('wait wait menu wait left wait ok wait down wait ok wait' + ' down wait' * 7 +
              ' expect:pxdiff:683,100,673,100 expect:pxdiff:673,107,673,100 expect:pxdiff:683,140,683,132 menu wait menu wait'
              ' menu wait poweroff'),
+    ],
+    # #167 lv1 (level.s): the level gauge as a horizon line. Information 2 (om-emu's level display) after a tilt of
+    # roll 3: a white line through the middle, its left half higher (x 200: rows 286..287), its right half lower (x 700:
+    # rows 312..313); the camera's arc (its middle tick at 450, 430) and bar (600, 300) not drawn. Level: green rows
+    # 299..300 (luma 149). The next INFO display (Image Only): no line.
+    'level-horizon-line': [
+        Boot('wait wait info wait tilt:3 wait expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 '
+             'expect:pxy:200,300,0,20 expect:pxy:450,430,0,20 expect:pxy:600,300,0,20 tilt:0 wait '
+             'expect:pxy:200,299,140,160 expect:pxy:700,300,140,160 info wait expect:pxy:200,299,0,20 poweroff'),
+    ],
+    # #167 lv2 / lv4: swinging the camera through level. The camera sends its level display with byte 0 = 6 for one
+    # update while its reading is not valid (lv3 log), and lv1 left that update to the camera's own arc and bar (a flash,
+    # camera-seen). lv4 keeps the line shown and sends it as 2: no send with byte 0 = 6, and the line is still there.
+    'level-horizon-line-through-level': [
+        Boot('wait wait info wait varbad:60:0:6 tilt:-4 wait tilt:4 wait tilt:-4 wait tilt:4 wait expect:novarbad '
+             'expect:pxy:200,283,240,255 expect:pxy:700,316,240,255 expect:pxy:450,430,0,20 poweroff'),
+    ],
+    # #167 lv3 / lv4 (diagnostic): the debug log's LEVEL line counts the shooting-screen updates (and of them the second
+    # updater's, which om-emu never runs) by the level display's byte 0 and keeps the last changes; after Information 2 and a tilt, updates with byte 0 = 2 and a change with the line on
+    # (byte 0 2, orientation 0, valid 1, line 1).
+    'level-log-line': [
+        Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv11\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+                     r'; colours tilted 0, level 4, shows 0; .* \d+:2/0/1/1( |$)']),
+    ],
+    # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
+    # Settings' two new rows, each with the camera's own pop-up list: Level Color (Tilted) -> Yellow (2), Level Color
+    # (Level) -> Blue (6). The line's end mark (rear x 120, row 299) is yellow (luma 226) at roll 5 and blue (74) at
+    # level, at once and again after a power-off (the settings store); the LEVEL line says so. Defaults (white 254,
+    # green 149) are outside both ranges. The second boot starts on the level display (kept over the power-off).
+    # #167 lv10 (owner, after mock-ups: "A: line moves"): the forward / back tilt moves the whole line, 8 px a degree of
+    # the reading (om-emu's reading is a third of its pitch input: pitch 9 -> 3 degrees -> 24 px), up for a positive
+    # reading: at x 200 the line on rows 276..277, nothing on its level rows; the end marks stay on rows 299..300.
+    'level-line-moves-with-forward-back-tilt': [
+        Boot('wait wait info wait tilt:0,9 wait expect:pxy:200,276,240,255 expect:pxy:200,299,0,20 '
+             'expect:pxy:120,299,240,255 poweroff'),
+    ],
+    # #167 lv10 (owner: "when you flip the camera to portrait orientation the old style level gauges come back"): in
+    # portrait the same line stands up through the middle: level (roll -90) green at x 449 (rows 150 and 50, the line
+    # and its top mark), the gap round the middle clear, the camera's portrait arc (x 285) gone; roll -85, pitch 3 (a
+    # reading of 1 degree): white, top to the right (x 455 at row 150, 429 at row 450).
+    'level-line-in-portrait': [
+        Boot('wait wait info wait tilt:-90,0 wait wait expect:pxy:449,150,140,160 expect:pxy:449,50,140,160 '
+             'expect:pxy:450,300,0,20 expect:pxy:285,300,0,20 tilt:-85,3 wait wait expect:pxy:455,150,240,255 '
+             'expect:pxy:429,450,240,255 poweroff'),
+    ],
+    # #167 lv11 (owner: "a way to choose if you want horziontol leveling, vertical leveling, or both"): Grid Settings >
+    # Level Line Shows > Horizontal: the forward / back tilt no longer moves the line (pitch 9: still on rows 299..300 at
+    # x 200, green as the side is level, nothing at row 276); a side tilt still turns it (roll 5: white end mark).
+    'level-shows-side-tilt-only': [
+        Boot(f's1 wait wait {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
+             'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
+             expect=[r'^LEVEL \(#167 lv11\): .*; colours tilted 0, level 4, shows 1; ']),
+    ],
+    # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
+    # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
+    'level-shows-front-back-only': [
+        Boot(f's1 wait wait {LEVEL_SHOWS(2)} s1 wait wait info wait tilt:5,0 wait expect:pxy:200,299,140,160 '
+             'expect:pxy:700,299,140,160 tilt:5,9 wait expect:pxy:200,276,240,255 expect:pxy:700,276,240,255 poweroff'),
+    ],
+    'level-colours-picked-and-kept': [
+        Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
+             'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
+        Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv11\): .*; colours tilted 2, level 6, shows 0; ']),
+    ],
+    # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
+    # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4
+    # it is white, not green (green within 0.2 degree; lv1..lv4: 0.4).
+    'level-horizon-line-steep-and-green': [
+        Boot('wait wait info wait tilt:15 wait expect:pxy:160,222,240,255 expect:pxy:740,377,240,255 '
+             'tilt:0.4 wait expect:pxy:200,298,240,255 poweroff'),
+    ],
+    # #167 lv8 (owner, lv7: "the outside indicator marks ... white when out of level, then green when in level"): the
+    # short marks at the line's ends (rear x 110..137 and 762..789, rows 299..300) green when level, white at roll 5
+    # (lv1..lv7: light grey at any roll).
+    'level-horizon-line-marks-follow': [
+        Boot('wait wait info wait tilt:0 wait expect:pxy:120,299,140,160 expect:pxy:775,300,140,160 '
+             'tilt:5 wait expect:pxy:120,299,240,255 expect:pxy:775,300,240,255 poweroff'),
+    ],
+    # #167 lv1: the same line in the viewfinder (1024 x 768), round its middle: level, green rows 384..385 (luma 118);
+    # roll -3, the left half lower (x 300: rows 394..396) and the right half higher (x 724: rows 373..375).
+    'level-horizon-line-viewfinder': [
+        Boot('wait wait eye wait info wait tilt:0 wait expect:pxy:300,384,110,126 expect:pxy:724,385,110,126 '
+             'tilt:-3 wait expect:pxy:300,395,190,210 expect:pxy:724,374,190,210 expect:pxy:300,384,0,20 tft wait poweroff'),
     ],
     'crop-grid-thirds-in-the-xpan-strip': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {GRID_THIRDS} '
@@ -4337,7 +4433,8 @@ def run_settle(emu, build, out, card0):
             return SETTLE, [f'{name}: {e}' for e in [fatal, *errs] if e]
         steps = json.loads((d / name / 'boot1.json').read_text())['log']
         screen = [l for l in (d / name / 'boot1.log').read_text().splitlines() if l.startswith('FHASH ')]
-        runs[name] = steps, screen, lines
+        # #167: the LEVEL line counts the shooting screen's updates, which follow how long each wait runs: left out here
+        runs[name] = steps, screen, [l for l in lines if not l.startswith('LEVEL (')]
     errors = []
     for what, a, b in zip(('step states', 'last screen', 'debug log'), runs['settle'], runs['fixed']):
         if a != b:

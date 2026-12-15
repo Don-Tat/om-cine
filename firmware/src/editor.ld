@@ -84,6 +84,7 @@ SECTIONS {
   .hook_rda     0x611d16b4 : { *(.hook_rda) }
   .hook_rdb     0x611d1725 : { *(.hook_rdb) }
   .hook_si      0x6123043d : { *(.hook_si) }
+  .hook_lv2     0x611d33d8 : { *(.hook_lv2) }
   .hook_rv      0x610cd5c4 : { *(.hook_rv) }
   .hook_rel     0x60b0cdad : { *(.hook_rel) }
   .hook_bga     0x6123825e : { *(.hook_bga) }   /* border preview: the grid builders' grid read -> bl_gv */
@@ -119,6 +120,7 @@ PA_B9         = 0x610b9eb7;   /* ... the GUI loop's first handler */
 si_get44      = 0x610fd8ef;   /* screen info: the shooting-screen updater's settings getter (d0 id, a0 out) */
 si_sv0        = 0x60b8781f;   /* screen info: the facade's stock SetValue (vtable +4) */
 si_back       = 0x61230443;   /* screen info: after the hook's replaced mov 0x62ceeb54,a0 */
+hz_back2      = 0x611d33dd;   /* #167 lv4: after .hook_lv2 (mov 2664,a2; add d3,a2) */
 pm_back       = 0x611bd90f;
 stock_sel     = 0x60b86a01;
 rng_back      = 0x611d1090;
@@ -201,6 +203,7 @@ AB_GET        = 0x6041a1f9;   /* #114 abkt.s: a setting's value by index (d0 id,
 AB_SET        = 0x60063431;   /* #114 abkt.s: the camera's setter (d0 id, d1 index, a0 store, a1 value), `call ...,[d2,d3,a2,a3],40` */
 WINMAP        = 0x60071018;
 FLUSH         = 0x60070e69;
+LV_GET        = 0x6007d59f;   /* #167 level.s: the level getter (PER_SLOPE), a0 = record, `call ...,[d2,d3,a2,a3],20` */
 RES_SZ        = 0x601d7546;   /* better grain g1: the grain tile's size (resource 0x8001) */
 RES_LD        = 0x604ce6c9;   /* its load into the texture builder's buffer */
 TLD_BACK      = 0x604cf1a9;   /* after that call in the builder 0x604cf0b9 */

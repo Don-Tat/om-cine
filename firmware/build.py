@@ -68,6 +68,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rda': (0x611d16b4, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),  # v0.23: their readouts
          '.hook_rdb': (0x611d1725, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),
          '.hook_si': (0x6123043d, bytes.fromhex('fcdc54ebce62')),   # screen info: the shooting screen's updater before its change check (mov 0x62ceeb54,a0)
+         '.hook_lv2': (0x611d33d8, bytes.fromhex('26680af16e')),   # #167 lv4: the second shooting-screen updater before its change check (mov 2664,a2; add d3,a2)
          '.hook_rv': (0x610cd5c4, bytes.fromhex('92fca0e4f63660')),   # Film Rolls (frcard.s, as r2): the GUI variable setter's start (mov a0,a2; mov (0x6036f6e4),a0): var 34's frames left
          '.hook_rel': (0x60b0cdad, bytes.fromhex('dda6defdff000c')),   # Film Rolls (frcard.s, as r3): ctrlRelease's call of isCtrlReleaseEnable (call 0x60aeac53,[],12): no release at a roll's end
          '.hook_pg': (0x611d07a4, bytes.fromhex('aa05c316f8bc68a005c00a5a5480052afbca08008a05ca03')),  # v0.23: 3+ pages of rows
@@ -134,9 +135,9 @@ ROOT = HERE.parent                               # card files: card/mkguides.py 
 # data words (flash image, patched at build time): stock target -> our symbol
 # peaking from the menu: the facade's GetValue / count / value by index / default / SetValue / selectable words go to
 # peakmenu.s's pk_w* first (its two rows' ids there, every other id on to cv_get / sl_cnt / sl_vbi / si_dfl / si_sv /
-# sl_sel as before)
-WORDS = {0x60e57480: (0x60b86de7, 'pk_wget'), 0x60e57490: (0x60b86e09, 'pk_wcnt'), 0x60e57494: (0x60b87031, 'pk_wvbi'), 0x60e57510: (0x60b86e44, 'pk_wdfl'), 0x60e57478: (0x60b8781f, 'pk_wsv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
-         0x60e5749c: (0x60b86a01, 'pk_wsel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
+# sl_sel as before); #167 lv9: levelmenu.s's lv_w* in front of those (the level colour rows' ids, the rest on to pk_w*)
+WORDS = {0x60e57480: (0x60b86de7, 'hzc_wget'), 0x60e57490: (0x60b86e09, 'hzc_wcnt'), 0x60e57494: (0x60b87031, 'hzc_wvbi'), 0x60e57510: (0x60b86e44, 'hzc_wdfl'), 0x60e57478: (0x60b8781f, 'hzc_wsv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
+         0x60e5749c: (0x60b86a01, 'hzc_wsel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
          **{a + 4: (0x6122393a, 'ed_init') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 44: (0x6122661b, 'ed_info') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 36: (0x61225d52, 'ed_event') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
@@ -202,7 +203,19 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # {table, 48, next id} at 0x61529fd4, the same 48 codes in the same order
         0x61529a5e: (struct.pack('<13H', 0x417, 0x418, 0x419, 0x41a, 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361),
                      struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
-        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44))}
+        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44)),
+        # #167 (level.s): the level gauge's two 1-tick widgets (pictures 12105 / 12095, {x, y, w, h} viewfinder then
+        # rear) get the horizon line's box, 680 x 520 round the middle of the picture (viewfinder 400, 300 of its 800 x
+        # 600; rear 450, 300; lv10: tall enough for the line moved by the forward / back tilt and for the portrait
+        # line; lv5..lv9 680 x 224): the camera centres each widget's picture in its box, and redraws the box when the
+        # widget shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
+        0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+        0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+        # #167 lv10: the next two widgets on that side (12096 / 12097, the arc lit 2 / 3 ticks) carry the portrait line:
+        # boxes 340 x 520 (level.s HZ_PW x HZ_PH), the picture's own size, round the middle (a narrower picture sits at
+        # one side of its box, om-emu)
+        0x614329d6: (struct.pack('<8h', 378, 402, 26, 52, 428, 402, 26, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520)),
+        0x614329e6: (struct.pack('<8h', 370, 402, 34, 52, 420, 402, 34, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520))}
 # wheel-hsl-view h2: handler words in the Picture Mode screen's key state (block 0x61322da0, 16-byte entries
 # {event, GUI code, 1, handler}): Delete's press and release (stock no handler) and INFO's press (stock 0x610b3ddb).
 KEYW = {}   # picture-mode p3: Delete is the camera's again on the colour wheel (h2..p2: 0x61322f1c / 2c hb_kdel /
@@ -563,6 +576,7 @@ def build(defaults, testfile, out):
     gridlines.apply(m, o, sy, log=lambda t: print(t, file=sys.stderr))
     gridlines.place_s4(m, o, blobs['.ext16'], log=lambda t: print(t, file=sys.stderr))   # framing-lines-3: section 4's gap (GX5)
     peak_menu_rows(m, o, sy)                             # peaking from the menu: the MF Assist page's two rows (.ext16)
+    level_menu_rows(m, o, sy)                            # #167 lv9: the level line's rows on Grid Settings (lv11: three; .ext15)
     # v0.23 new Picture Mode choice rows (Noise Filter, Shading Comp.): the item table (17 x 40 B at 0x6154c2a8) -> it_tab
     # (the stock 17, then our 4), at both lookups (mov table,a0 ... cmp 17,d1); the rows join the column's 9 row switches
     IT = 0x6154c2a8
@@ -1199,6 +1213,46 @@ def peak_menu_rows(m, o, sy):
     put('pk_okt', 120, okt + b''.join(struct.pack('<IHHIIII', 1, PKB + k, 0, sy['pk_ok%d' % k], 0, 0, 0)
                                        for k in range(2)))
     struct.pack_into('<II', m, o(PK_OKD), sy['pk_okt'], 5)
+
+
+# Level line colours (#167 lv9, src/levelmenu.s): the camera's Grid Settings page (Custom menu, 5. Grid/Other Displays,
+# Grid Settings; menu id 0x2a) gets two rows after Display Color, Displayed Grid, Color of Preset 1 and 2, made as the
+# Displayed Grid row's record (36 B {u32 sid, u16 4, u16 label, cond, choices, n, 0, cond, choices, n}) with our ids,
+# names and one list of eight colours (12 B {u32 value, u16 4, u16 string, cond}). The item list (menu table entry
+# {id, items, n}), the row list (row table entry {mode, rows, n}) and the page's pop-up list (16 B {u32 14, u32 sid,
+# 0, 1}: the rows whose OK opens the camera's pop-up of choices, Display Color and Displayed Grid; descriptor {mode,
+# entries, n, 0}, just before the page's OK descriptor) move to copies in .ext11 with ours added.
+LV_ENT, LV_ITEMS, LV_ROWE, LV_ROWS, LV_COND = 0x6158f224, 0x6158e520, 0x61529d9c, 0x61529890, 0x6158aeb4
+LV_POPD, LV_POP = 0x6150f7f8, 0x6150acbc
+
+
+def level_menu_rows(m, o, sy):
+    u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
+    LVB, ST, NC, NS = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS']
+
+    def put(name, data):
+        a = sy[name]
+        assert not any(m[o(a):o(a) + len(data)]), name
+        m[o(a):o(a) + len(data)] = data
+    assert u32(LV_ENT, 3) == (0x2a, LV_ITEMS, 4), 'Grid Settings page entry not stock'
+    recs = bytes(m[o(LV_ITEMS):o(LV_ITEMS) + 36 * 4])
+    assert [struct.unpack_from('<I', recs, 36 * k)[0] for k in range(4)] == [1144, 155, 5336, 5337]
+    dg = struct.unpack_from('<IHHIIIIIII', recs, 36)       # Displayed Grid (its list is framing lines' by now)
+    assert dg[:4] == (155, 4, 797, LV_COND) and dg[6:8] == (0, LV_COND), dg
+    ch = sy['hzc_ch']
+    rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
+    ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Horizontal / Vertical
+    rows += struct.pack('<IHHIIIIIII', LVB + 2, 4, S2, LV_COND, ch2, NS, 0, LV_COND, ch2, NS)
+    put('hzc_items', recs + rows)
+    put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))
+    put('hzc_ch2', b''.join(struct.pack('<IHHI', v, 4, S2 + 1 + v, LV_COND) for v in range(NS)))
+    assert u32(LV_ROWE, 3) == (0x124, LV_ROWS, 4) and struct.unpack_from('<4H', m, o(LV_ROWS)) == (1144, 155, 5336, 5337)
+    put('hzc_ord', struct.pack('<7H', 1144, 155, 5336, 5337, LVB, LVB + 1, LVB + 2))
+    assert u32(LV_POPD, 4) == (0x124, LV_POP, 2, 0) and u32(LV_POP, 8) == (14, 1144, 0, 1, 14, 155, 0, 1), 'pop-up list'
+    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(3)))
+    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 5)
+    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 7)
+    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 7)
 
 
 def dial_swap_menu(m, o, sy):
