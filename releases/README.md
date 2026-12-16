@@ -5,6 +5,7 @@ card files it needs, the expected checksums, and short notes. No OM firmware is 
 
 | Version | What's new | Status |
 |---|---|---|
+| [v0.42-beta](v0.42-beta/NOTES.md) | Test version: v0.41.1 plus Picture Mode's new row pages in the camera's look, Picture Mode on a button, black and white films, even hue steps, the whole look in each photo's XMP, a Level Gauge choice (Standard or a horizon line) and fixes (#173, #174, #184); both builds (flashed and SD card) in one release | Test version (pre-release), camera-tested |
 | [v0.41.1](v0.41.1/NOTES.md) | v0.41 plus the Fn lever's Drive and Subject Detection kept for each custom mode (#144) | Camera-tested |
 | [v0.41.1-sd](v0.41.1-sd/NOTES.md) | The same v0.41.1 as the **SD card release**: only a small loader is flashed, Caduceus is read from the card at each switch-on | Camera-tested |
 | [v0.41](v0.41/NOTES.md) | v0.40.3 plus everything from the v0.41 test versions, the whole Border band in live view (#127), Channel Swap, and one films file (`FILMS.BIN`, with `CODE.BIN`) | Camera-tested (as v0.41-rc1) |
