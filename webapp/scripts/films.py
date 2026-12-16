@@ -383,6 +383,23 @@ for name, grp, film, desc, recipe in FILMS:
     out.append({'name': name, 'group': grp, 'film': film, 'desc': desc, **s, 'sharp': TUNED_SHARP.get(name, SHARP.get(name, 0)), **({'matched': True} if name in MATCHED else {}), **cm})
 if RECIPES:
     json.dump({'films': out, 'camera': CAMERA}, open(RECIPES, 'w'), separators=(',', ':')); print(len(out), 'recipes'); sys.exit()
+# #172 even hue steps (firmware v0.42 on, camera-tested 2026-12-15): every colour turns 6 degrees a Hue step; up to
+# v0.41 the same step turned each colour by its own amount (webapp/src/preview.ts OM3_HUE_FLAT, measured on the camera).
+# GRADED / OWNER keep the numbers made for that flat firmware; each film's hue here is converted so the turn stays the
+# same (as preview.ts hueToEven: round(|v| x flat / 6), at least 1, -5..5), the flat numbers kept as hue_flat.
+import math, re
+_pv = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'preview.ts')).read()
+_m = re.search(r'OM3_HUE_FLAT: \[number, number\]\[\] = \[(.*?)\];', _pv, re.S).group(1)
+HUE_FLAT = [tuple(float(x) for x in p.split(',')) for p in re.findall(r'\[([-\d., ]+)\]', _m)]
+HUE_EVEN = float(re.search(r'OM3_HUE_EVEN = ([\d.]+)', _pv).group(1))
+assert len(HUE_FLAT) == 12 and all(len(t) == 2 for t in HUE_FLAT), 'preview.ts OM3_HUE_FLAT'
+def hue_to_even(hue):
+    return [0 if not v else max(-5, min(5, int(math.copysign(max(1, math.floor(abs(v) * HUE_FLAT[k][0 if v < 0 else 1] / HUE_EVEN + 0.5)), v))))
+            for k, v in enumerate(hue)]
+if not RECIPES:
+    for f in out:
+        if any(f['hue']):
+            f['hue_flat'] = list(f['hue']); f['hue'] = hue_to_even(f['hue'])
 names = [f['name'] for f in out]
 assert len(set(names)) == len(names), 'duplicate names'
 assert all(k in names and -4 <= v <= 2 for k, v in SHARP.items()), 'SHARP: unknown film or out of range'

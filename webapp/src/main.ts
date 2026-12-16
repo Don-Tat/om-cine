@@ -8,7 +8,7 @@ import {
 } from './pack';
 import { History } from './history';
 import { fromLibrary, libraryOrigin, resetLook } from './reset';
-import { ASPECTS, cropRect, filmWbKelvin, lastHalation, renderLook } from './preview';
+import { ASPECTS, cropRect, filmWbKelvin, lastHalation, renderLook, setHueSteps } from './preview';
 import { makeZip } from './zip';
 import { ISO_VALUES, applyFilmIsoBin, filmIsoBin, isoName, readFilmIsoBin } from './filmiso';
 import { FILMS_BIN, FILMS_PARTS, filmsBin, filmsParts } from './filmsfile';
@@ -43,6 +43,13 @@ import { ROLL_ISOS, ROLL_NAME_MAX, ROLL_SWATCHES, cleanRollName, defaultRoll, he
 import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExtras, lightroomTransform, looksLikeLog, parseCaptureOne, parseCube, parseLightroom, type RGB, type Transform } from './convert';
 import { lookFromPhoto } from './xmp';
 // ---------------------------------------------------------------- state
+/** The firmware chosen under Export › Firmware on the camera (v0.42 or later by default, from 2026-12-15; before: v0.41
+ *  from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: every colour 6 degrees a Hue step), as
+ *  the films' Hue numbers (filmLook) and the preview follow them. */
+const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44'];
+const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 44; };
+const fwHueSteps = (fw: Fw) => setHueSteps(fw >= 44 ? 'even' : 'flat');
+fwHueSteps(fwSetting());
 const LIBRARY = parsePack(libraryJson);
 // The colour-frames test photo first, then public-domain (CC0) photos picked for skin, strong colour, greens, blues,
 // night light and sunset.
@@ -1151,8 +1158,6 @@ function wbModeRow(l: Look, changed: () => void): HTMLElement {
 /** The firmware chosen under Export › Firmware on the camera (v0.41 or later by default, from 2026-12-12; v0.28 or later before). Settings a firmware can't
  *  take are left out of the preview as they are left out of its LOOKS.BIN: split toning before v0.26; Halation, Tone
  *  Balance, the film's WB mode and Blacks / Whites past ±5 before v0.28 (split toning then in whole v0.26 steps). */
-const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43'];
-const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 43; };
 const om3Fw25 = () => fwSetting() >= 25;
 const om3Fw28 = () => fwSetting() >= 28;
 const om3Fw41 = () => fwSetting() >= 41;   // card grain: CURVES.BIN v2 carries Film Grain 1..5, Grain Size and Halation Radius
@@ -2465,7 +2470,7 @@ function filmIsoRow(l: Look, changed: () => void) {
   const warn = h('p', { class: 'warn', role: 'status' });
   const showWarn = () => {
     warn.hidden = !l.film_iso || om3Fw42();
-    warn.replaceChildren(h('b', {}, 'Needs firmware v0.41: '), 'the export is set to an older firmware, so the ISO is not saved to the card. Choose "v0.41 or later" under Export › Firmware on the camera.');
+    warn.replaceChildren(h('b', {}, 'Needs firmware v0.41: '), 'the export is set to an older firmware, so the ISO is not saved to the card. Choose v0.41 or later under Export › Firmware on the camera.');
   };
   const sel = h('select', {
     'aria-label': 'Film ISO',
@@ -2619,7 +2624,7 @@ function renderOm3Editor(l: Look) {
           renderEditor(); changed();
         }, [
           'How far the glow reaches around a light: Tight (close to the light), Medium or Wide (furthest). Up to v0.41 there was a fourth, Bloom (the soft halo of v0.40); a film set to Bloom now uses Medium.',
-          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the radius: set it on the camera after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
+          'How to use: pick one. With v0.41 or later chosen under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the radius: set it on the camera after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
           fwLine('Firmware v0.40.3', 'needed.')],
           rz !== 2 && !om3Fw41() ? h('p', { class: 'help' }, h('b', {}, 'Set on the camera: '), `the looks file has no place for the radius: set Radius ${['', 'Tight', 'Medium', 'Wide'][rz]} on the camera after loading the looks.`) : null);
         return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('halo'), 'Halation'), steps(inp), out), 'Halation', [
@@ -2642,13 +2647,13 @@ function renderOm3Editor(l: Look) {
           renderEditor(); changed();
         }, [
           'How big the grain is: Fine, Medium or Coarse.',
-          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the size, so films start at Medium: set Fine or Coarse on the camera after loading the looks.',
+          'How to use: pick one. With v0.41 or later chosen under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the size, so films start at Medium: set Fine or Coarse on the camera after loading the looks.',
           fwLine('Firmware v0.40', 'needed.')]);
         show();
         return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Film Grain'), steps(inp), out), 'Film Grain', [
           'Colour film grain the camera adds as the photo develops: Off, or 1 (light) to 5 (strong). It is the same in the shadows and the highlights, with a little colour speckle, as on colour film. The preview shows it as the photo looks at this size.',
           'How to use: drag the slider or use − / +; then pick its size under it. On the camera both are on the one Film Grain page: the rear dial the strength, the front dial the size.',
-          'The looks file holds 2, 3 or 5 (Low / Med / High on firmware before v0.40); with "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries 1 and 4 too. For older firmware set 1 or 4 on the camera after loading the looks.',
+          'The looks file holds 2, 3 or 5 (Low / Med / High on firmware before v0.40); with v0.41 or later chosen under Export › Firmware on the camera, CURVES.BIN carries 1 and 4 too. For older firmware set 1 or 4 on the camera after loading the looks.',
           fwLine('Firmware v0.40', 'needed for 1 to 5 and the size.')]),
           sizeRow, note];
       })(),
@@ -3046,8 +3051,9 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
   const fwSel = h('select', { onchange: (e: Event) => {
     fw = Number((e.target as HTMLSelectElement).value) as Fw;
     try { localStorage.setItem('caduceus.om3.fw', String(fw)); } catch { /* storage blocked */ }
+    fwHueSteps(fw);
     renderEditor(); schedulePreview(); wbNote();   // v0.26: split toning shows only with the v0.26 export; v0.28 its settings
-  } }, h('option', { value: '43', selected: fw === 43 }, 'v0.41 or later (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
+  } }, h('option', { value: '44', selected: fw === 44 }, 'v0.42 or later (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
   const wbBig = O.bank.flat().filter((l) => l?.wb && Math.max(Math.abs(l.wb.a_b), Math.abs(l.wb.g_m)) > 5).map((l) => l!.name);
   const wbBox = h('p', { class: 'warn' });
   const v28 = O.bank.flat().filter((l) => l && v28Parts(l).length).map((l) => `${l!.name} (${v28Parts(l!).join(', ')})`);
@@ -3097,7 +3103,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
       ? h('div', { class: 'problems-box' }, h('b', {}, `${probs.length} problem(s) to fix first:`), h('ul', { class: 'problems' }, ...probs.slice(0, 12).map((p) => h('li', {}, fmt(p)))))
       : h('p', { class: 'ok' }, `✓ ${n} looks pass the camera's checks (Caduceus for OM-3 v0.19 or later; NR, Glow / Clarity and Art Effects need v0.20, Grain and lens correction v0.21, Sharp v0.22, split toning v0.26, Halation, Tone Balance, the WB mode and Blacks / Whites past ±5 v0.28; the export leaves out what the chosen firmware can't take; on v0.17–v0.18 use the PROFILES.BIN file below).`),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
+      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.42 turns every colour the same 6° a Hue step (before, each colour turned its own amount): the preview follows the firmware you pick here, and so do the film sims\' Hue numbers when you add one or Reset look (looks already in your list keep their numbers). v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
       fwSel),
     wbBox,
     h('div', { class: 'ex-row' },

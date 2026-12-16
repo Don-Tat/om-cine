@@ -5,10 +5,12 @@
 import filmsJson from './data/om3films.json';
 import { blankLook, type Look } from './pack';
 import type { RgbCurves } from './curves';
+import { hueStepsNow } from './preview';
 
 export interface Film {
   name: string; group: FilmGroup; film: string; desc: string;
   hue: number[]; light: number[]; sat: number[];
+  hue_flat?: number[];   // #172: the Hue numbers for firmware up to v0.41 (hue: v0.42's even steps, the same turn)
   tone: Look['tone']; contrast: number; wb: { a_b: number; g_m: number } | null;
   sharp: number;   // firmware v0.22 Sharp, the camera's numbers (0 = its normal)
   split?: { sh_color: number; sh: number; hl_color: number; hl: number };   // v0.26 split toning
@@ -46,7 +48,8 @@ export function filmOf(l: Look): Film | undefined {
 export function filmLook(f: Film): Look {
   const l = blankLook('colour', f.name);
   l.origin = FILM_ORIGIN + f.name;
-  l.hue = [...f.hue]; l.light = [...f.light]; l.sat = [...f.sat];
+  l.hue = [...(hueStepsNow() === 'flat' && f.hue_flat ? f.hue_flat : f.hue)];   // #172: the numbers for the chosen firmware
+  l.light = [...f.light]; l.sat = [...f.sat];
   l.tone = { ...f.tone };
   l.advice = { contrast: f.contrast, sharpness: f.sharp ?? 0 };
   l.wb = f.wb ? { ...f.wb } : null;

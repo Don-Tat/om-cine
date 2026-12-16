@@ -4872,9 +4872,22 @@ def run_wb(emu, build, out, card0):
 
 # hl_pp's per-hue Hue / Lightness (slot +0..+23, -7..7, on when +31 & 2) into the COLOR stage's 12 output records,
 # entered at hl_pp_cb, after its color_builder call, on a fake context C at B+0x200, output O at B+0x1000.
-# Keep HL_HUE, HL_LIGHT and HL_PERM in sync with hl_lut in firmware/src/editor.s.
+# Keep HUE_TAB in sync with hue_tab, HL_LIGHT and HL_PERM with hl_lut in firmware/src/editor.s.
 HL = 'hue-lightness-follows-the-look'
-HL_HUE = [7000 - 1000 * i for i in range(15)]
+HUE_TAB = [  # #172: hue raw per UI colour (rows) and step -7..7 (columns), = hue_tab in firmware/src/editor.s
+    [5530, 4740, 3950, 3160, 2370, 1580, 790, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [5180, 4440, 3700, 2960, 2220, 1480, 740, 0, -680, -1360, -2040, -2720, -3400, -4080, -4760],
+    [7210, 6180, 5150, 4120, 3090, 2060, 1030, 0, -760, -1520, -2280, -3040, -3800, -4560, -5320],
+    [7490, 6420, 5350, 4280, 3210, 2140, 1070, 0, -1000, -2000, -3000, -4000, -5000, -6000, -7000],
+    [5530, 4740, 3950, 3160, 2370, 1580, 790, 0, -800, -1600, -2400, -3200, -4000, -4800, -5600],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [4900, 4200, 3500, 2800, 2100, 1400, 700, 0, -790, -1580, -2370, -3160, -3950, -4740, -5530],
+    [5950, 5100, 4250, 3400, 2550, 1700, 850, 0, -820, -1640, -2460, -3280, -4100, -4920, -5740],
+    [6510, 5580, 4650, 3720, 2790, 1860, 930, 0, -740, -1480, -2220, -2960, -3700, -4440, -5180],
+    [7560, 6480, 5400, 4320, 3240, 2160, 1080, 0, -1080, -2160, -3240, -4320, -5400, -6480, -7560],
+    [6370, 5460, 4550, 3640, 2730, 1820, 910, 0, -920, -1840, -2760, -3680, -4600, -5520, -6440],
+    [5950, 5100, 4250, 3400, 2550, 1700, 850, 0, -880, -1760, -2640, -3520, -4400, -5280, -6160],
+]
 HL_LIGHT = [-300, -250, -200, -150, -100, -50, -25, 0, 25, 50, 100, 150, 200, 250, 300]
 HL_PERM = [0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9, 11]
 HL_REC, HL_REC_STEP, HL_FILL = 854, 24, 0x55     # O + 854: record 0's hue field, then lightness at +4
@@ -4909,7 +4922,7 @@ def run_hl(emu, build, out, card0):
         want = bytearray([HL_FILL] * span)
         if slot == 0:
             for r, w in enumerate(HL_PERM):
-                struct.pack_into('<H', want, HL_REC_STEP * r, HL_HUE[HL_LOOK[w] + 7] & 0xffff)
+                struct.pack_into('<H', want, HL_REC_STEP * r, HUE_TAB[w][HL_LOOK[w] + 7] & 0xffff)
                 struct.pack_into('<H', want, HL_REC_STEP * r + 4, HL_LIGHT[HL_LOOK[12 + w] + 7] & 0xffff)
         got = bytes.fromhex(res[name]['mem'][0])
         if res[name]['regs']['pc'] != f"{sym['color_resume']:x}":

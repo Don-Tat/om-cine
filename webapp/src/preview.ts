@@ -36,6 +36,32 @@ export const OM3_CAL = {
   contrast: [0, -0.0042, -0.0216, -0.0039, 0.0053, 0.0265, 0.0442, 0.0684, 0],
 };
 export type SectorCal = Pick<typeof OM3_CAL, 'gainPos' | 'gainNeg' | 'hueDown' | 'hueUp' | 'light'>;
+/** #172 (2026-12-15, camera-tested): how far the OM-3 turns each colour per Hue step, in the preview's degrees (the
+ *  Cb / Cr angle), at the colour's own hue (Hue -, Hue +). Measured from one RAW photo of a 48-hue screen target
+ *  developed in the camera per setting (research/hue-steps). 'flat': firmware up to v0.41 (raw 1000 a step for every
+ *  colour); 'even': from v0.42 every colour turns 6 degrees a step (30 at +-5), by the firmware's hue table. */
+export const OM3_HUE_FLAT: [number, number][] = [[7.60, 6.94], [8.16, 8.76], [5.84, 7.88], [5.60, 5.98], [7.57, 7.46],
+  [6.95, 7.01], [8.63, 7.56], [7.08, 7.29], [6.45, 8.14], [5.58, 5.56], [6.61, 6.53], [7.08, 6.84]];
+export const OM3_HUE_EVEN = 6;
+export type HueSteps = 'flat' | 'even';
+let hueSteps: HueSteps = 'even';
+/** The firmware's hue steps the OM-3 preview follows (LookLab's Export > Firmware: v0.42 or later = 'even'). */
+export const setHueSteps = (h: HueSteps) => { hueSteps = h; };
+export const hueStepsNow = (): HueSteps => hueSteps;
+/** OM3_CAL with the hue of firmware h. 'flat' is OM3_CAL itself (the preview the films were graded on). 'even': the
+ *  v0.42 table scales each colour's raw by 6 / its flat turn, and the camera's turn follows the raw linearly (tests 3
+ *  and 4), so each sector's value scales the same. (A single colour alone turns 2..4x more on the camera than
+ *  OM3_CAL shows for Orange, Red, Blue, Green and Violet, but raising the sectors to match made films with
+ *  neighbouring colours set turn far too much: owner, 2026-12-15, "these look awful". Left as it was.) */
+export function om3Cal(h: HueSteps = hueSteps): SectorCal {
+  if (h === 'flat') return OM3_CAL;
+  return { ...OM3_CAL, hueDown: OM3_CAL.hueDown.map((v, k) => v * OM3_HUE_EVEN / OM3_HUE_FLAT[k][0]),
+    hueUp: OM3_CAL.hueUp.map((v, k) => v * OM3_HUE_EVEN / OM3_HUE_FLAT[k][1]) };
+}
+/** #172: a look's Hue numbers for the even-step firmware that turn each colour as far as hue did on the flat one
+ *  (camera numbers, -5..5; 0 stays 0). */
+export const hueToEven = (hue: number[]) => hue.map((v, k) => (v ? Math.max(-5, Math.min(5,
+  Math.sign(v) * Math.max(1, Math.round(Math.abs(v) * OM3_HUE_FLAT[k][v < 0 ? 0 : 1] / OM3_HUE_EVEN)))) : 0));
 const L_LUT = [-300, -250, -200, -150, -100, -50, -25, 0, 25, 50, 100, 150, 200, 250, 300];
 const WB_STEP = 0.015, CONTRAST_STEP = 0.035;
 const BLOOM_SHARE = [0.08, 0.14, 0.2, 0.27, 0.35];
@@ -158,7 +184,7 @@ function blurredCopy(src: Float32Array, w: number, h: number, sw: number, sigma:
 /** camera 'om3' (Caduceus for OM-3): hue turns toward the clockwise neighbour (OM-3 camera-tested direction), no
  *  noise filter preview; glow / clarity (v0.20) and the profile's Sharpness and Shading (vignette) are previewed. */
 /** `quiet`: leave lastHalation as it is (the small pictures of your own photos, so the editor's note follows the big one). */
-export interface PreviewOptions { advice: boolean; camera?: 'ep7' | 'om3'; crop?: CropRect; quiet?: boolean }
+export interface PreviewOptions { advice: boolean; camera?: 'ep7' | 'om3'; crop?: CropRect; quiet?: boolean; hueSteps?: HueSteps }
 /** OM-3 Image Aspect (preview): the part of the photo the camera keeps, centred, as the camera's JPEG sizes (4:3 = the
  *  whole photo; crops of the 5184 x 3888 frame: 3:2 5184 x 3456, 16:9 5184 x 2920, 1:1 3888 x 3888, 3:4 2912 x 3888, and
  *  v0.40's 5:4 4864 x 3888, XPan 5184 x 1920, 21:9 5184 x 2224; research/border/model.py). The look is made on the whole
@@ -214,7 +240,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
   // 2. contrast advice + the look's tone (luminance), 3. 12-sector colour engine, 4. mono
   const con = opt.advice ? look.advice.contrast ?? 0 : 0;
   const tl = !toneIsZero(look.tone) || con ? previewToneLut(look.tone, 1024, con ? (om3 ? om3ContrastCurve(con) : contrastCurve(con)) : undefined) : null;
-  const lut = sectorLut(om3 ? look.hue.map((v) => -v) : look.hue, look.light, !mono ? look.sat : new Array(12).fill(0), om3 ? OM3_CAL : undefined);
+  const lut = sectorLut(om3 ? look.hue.map((v) => -v) : look.hue, look.light, !mono ? look.sat : new Array(12).fill(0), om3 ? om3Cal(opt.hueSteps) : undefined);
   const mf = look.advice.mono_filter;
   let mw: [number, number, number] = MONO_W.none;
   if (mono && mf) {
