@@ -53,7 +53,10 @@ uploaded.
 3. It shows your grade and the film side by side on the preview photo, with a **Close / Fair / Rough match** and a
    colour difference (lower is closer).
 4. From a Lightroom preset, Grain, Vignette and Clarity become Film Grain, Shading and Clarity / Glow; settings with no
-   camera match (such as Dehaze or Texture) are listed as left out.
+   camera match (such as Dehaze or Texture) are listed as left out. Most film presets keep their colours in a
+   profile's colour table, not in the sliders: LookLab reads that table when the file holds it (a profile's own
+   `.xmp`, or a preset with its profile inside). A preset that only names a profile kept in another file says so:
+   open the profile's `.xmp` instead (some sellers keep those in a separate "profiles" folder).
 5. Name the film and choose **Add as a film**. It's a normal film from then on: change it as you like.
 
 Good to know: the result is an approximation. Warm, faded, soft-contrast and teal-and-orange grades usually carry over

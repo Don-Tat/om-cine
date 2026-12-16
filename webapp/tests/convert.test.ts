@@ -1,6 +1,7 @@
 // LUT / Lightroom preset -> OM-3 film. All grades here are made up for the test (no real LUTs or presets).
 import { describe, expect, it } from 'vitest';
-import { blankFitLook, cubeApply, fitLook, hsvToRgb, lab, lightroomExtras, lightroomTransform, looksLikeLog, parseCube, parseLightroom, renderSamples, rgbToHsv, testColours, type RGB, type Transform } from '../src/convert';
+import { deflateSync } from 'node:zlib';
+import { blankFitLook, cubeApply, decodeAdobeB85, fitLook, hsvToRgb, lab, lightroomExtras, lightroomProfileName, lightroomTable, lightroomTransform, looksLikeLog, parseCube, parseLightroom, renderSamples, rgbToHsv, testColours, type RGB, type Transform } from '../src/convert';
 
 /** A .cube text of `tf` at size n. */
 function makeCube(tf: Transform, n = 17, title = 'Test warm'): string {
@@ -127,5 +128,65 @@ describe('RGB curves and Color Mix in the fit (v0.30)', () => {
     const off = await fitLook(bent, 'Bent', undefined, { curves: false });   // older firmware: as before, no curves or mix
     expect(off.look.rgb).toBeUndefined(); expect(off.look.mix).toBeUndefined();
     expect(r.after).toBeLessThan(off.after);
+  });
+});
+
+// ---- Lightroom colour tables (crs:RGBTable): creative profiles and film presets keep their colours there
+const B85A = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`\'|()[]{}@%$#';
+function encB85(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 4) {
+    const n = Math.min(4, b.length - i);
+    let x = 0;
+    for (let k = n - 1; k >= 0; k--) x = x * 256 + b[i + k];
+    for (let k = 0; k <= n; k++) { s += B85A[x % 85]; x = Math.floor(x / 85); }
+  }
+  return s;
+}
+/** A made-up 3-D table: `f` gives each point's colour (0..1), stored as Camera Raw stores it. */
+function tableXmp(div: number, f: (r: number, g: number, b: number) => number[], primaries = 0, gamma = 1, extra = ''): string {
+  const n = div ** 3 * 3, buf = new DataView(new ArrayBuffer(16 + 2 * n + 28));
+  [1, 1, 3, div].forEach((v, i) => buf.setUint32(4 * i, v, true));
+  let o = 16;
+  for (let r = 0; r < div; r++) for (let g = 0; g < div; g++) for (let b = 0; b < div; b++) {
+    const out = f(r / (div - 1), g / (div - 1), b / (div - 1));
+    [r, g, b].forEach((k, c) => { buf.setUint16(o, (Math.round(out[c] * 65535) - Math.round((k * 65535) / (div - 1))) & 0xffff, true); o += 2; });
+  }
+  buf.setUint32(o, primaries, true); buf.setUint32(o + 4, gamma, true); buf.setFloat64(o + 12, 0, true); buf.setFloat64(o + 20, 2, true);
+  const raw = new Uint8Array(buf.buffer), z = deflateSync(raw), all = new Uint8Array(4 + z.length);
+  new DataView(all.buffer).setUint32(0, raw.length, true); all.set(z, 4);
+  return `<x:xmpmeta><rdf:RDF><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:PresetType="Look" crs:RGBTable="ABC123" crs:Table_ABC123="${encB85(all)}"${extra}/></rdf:RDF></x:xmpmeta>`;
+}
+
+describe('Lightroom colour tables', () => {
+  it('decodes Adobe\'s base 85 text', () => {
+    const b = new Uint8Array([0, 1, 2, 250, 255, 7, 99, 128, 3]);
+    expect([...decodeAdobeB85(encB85(b))]).toEqual([...b]);
+  });
+  it('reads a table and applies it', async () => {
+    const x = tableXmp(9, (r, g, b) => [1 - r, 1 - g, 1 - b]);   // a negative
+    const t = await lightroomTable(x);
+    expect(t).toMatchObject({ dims: 3, div: 9, primaries: 0, gamma: 1, amount: 1 });
+    const tf = lightroomTransform({ ...parseLightroom(x, 'neg.xmp'), table: t! });
+    tf([0.2, 0.5, 0.9]).forEach((v, i) => expect(v).toBeCloseTo([0.8, 0.5, 0.1][i], 2));
+  });
+  it('leaves colours alone with a do-nothing table in another colour space (Adobe RGB, gamma 2.2)', async () => {
+    const t = await lightroomTable(tableXmp(17, (r, g, b) => [r, g, b], 1, 3));
+    const tf = lightroomTransform({ ...parseLightroom(tableXmp(2, (r, g, b) => [r, g, b]), 'x.xmp'), table: t! });
+    for (const c of [[0.2, 0.5, 0.9], [0.8, 0.3, 0.1], [0.5, 0.5, 0.5]] as [number, number, number][]) tf(c).forEach((v, i) => expect(v).toBeCloseTo(c[i], 1));
+  });
+  it('mixes by the preset\'s Amount', async () => {
+    const x = tableXmp(5, () => [1, 1, 1]).replace('/></rdf:RDF>', '><crs:Look><rdf:Description crs:Name="Mine" crs:Amount="0.5"/></crs:Look></rdf:Description></rdf:RDF>');
+    const t = await lightroomTable(x);
+    expect(t?.amount).toBe(0.5);
+  });
+  it('names the profile a preset uses but doesn\'t carry', () => {
+    const stub = '<rdf:Description crs:PresetType="Normal"><crs:Look><rdf:Description crs:Name="Some Film" crs:Amount="1" crs:Stubbed="True"/></crs:Look></rdf:Description>';
+    expect(lightroomProfileName(stub)).toBe('Some Film');
+    expect(lightroomProfileName(stub.replace('Some Film', 'Adobe Color'))).toBe('');
+    expect(lightroomProfileName(tableXmp(2, (r, g, b) => [r, g, b]))).toBe('');
+  });
+  it('refuses a damaged table', async () => {
+    await expect(lightroomTable(tableXmp(5, (r, g, b) => [r, g, b]).replace(/Table_ABC123="(.{40})/, 'Table_ABC123="$1zzzz'))).rejects.toThrow(/damaged/);
   });
 });

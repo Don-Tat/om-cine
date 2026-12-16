@@ -40,7 +40,7 @@ import { parseLook } from './pack';
 import { compareRows } from './compare';
 import { base as rollBase, drawGroups, film as rollFilm } from './rollart';
 import { ROLL_ISOS, ROLL_NAME_MAX, ROLL_SWATCHES, cleanRollName, defaultRoll, hexRgb, rollOf, rollTooBig, rollartBin, shelfOf, type Roll } from './rollshelf';
-import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExtras, lightroomTransform, looksLikeLog, parseCaptureOne, parseCube, parseLightroom, type RGB, type Transform } from './convert';
+import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExtras, lightroomProfileName, lightroomTable, lightroomTransform, looksLikeLog, parseCaptureOne, parseCube, parseLightroom, type RGB, type Transform } from './convert';
 import { lookFromPhoto } from './xmp';
 // ---------------------------------------------------------------- state
 /** The firmware chosen under Export › Firmware on the camera (v0.42 or later by default, from 2026-12-15; before: v0.41
@@ -2809,9 +2809,13 @@ async function gradeDialog(f: File) {
       if (Object.keys(p.e).length === 0) throw new Error('This style has no settings.');
     } else {
       const p = parseLightroom(text, f.name);
+      p.table = (await lightroomTable(text)) ?? undefined;   // a creative profile's colours (most film presets keep them there)
       tf = lightroomTransform(p); kind = 'Lightroom preset'; title = p.name;
       extras = lightroomExtras(p);
-      if (Object.keys(p.s).length === 0 && Object.keys(p.curves).length === 0) throw new Error('This preset has no develop settings.');
+      if (Object.keys(p.s).length === 0 && Object.keys(p.curves).length === 0 && !p.table) throw new Error('This preset has no develop settings.');
+      const prof = lightroomProfileName(text);
+      if (prof) warn.push(h('p', { class: 'warn' }, h('b', {}, `This preset uses the profile "${prof}", which isn't inside this file. `),
+        'Its colours are in the profile\'s own .xmp file (some sellers keep those in a separate "profiles" folder): open that file here to get them. The film below has only what this preset itself holds.'));
     }
   } catch (err) { toast(`Can't read ${f.name}: ${(err as Error).message}`, 'err'); return; }
   const full = title.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();

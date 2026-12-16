@@ -101,7 +101,123 @@ export function looksLikeLog(name: string, tf: Transform): boolean {
 }
 
 // ---------------------------------------------------------------- Lightroom presets
-export interface LrPreset { name: string; s: Record<string, number>; curves: Record<string, [number, number][]>; strings: Record<string, string> }
+export interface LrPreset { name: string; s: Record<string, number>; curves: Record<string, [number, number][]>; strings: Record<string, string>; table?: LrTable }
+
+/** A colour table (crs:RGBTable) of a creative profile or a preset with one: most film presets (RNI, VSCO and the
+ *  like) keep their colours there, not in the sliders. `v` holds each point's R, G, B (0..65535), blue the fastest;
+ *  the table works on colours in its own `primaries` (0 sRGB, 1 Adobe RGB, 2 ProPhoto, 3 Display P3, 4 Rec. 2020) and
+ *  `gamma` (0 linear, 1 sRGB, 2 1.8, 3 2.2); `amount` is the preset's Amount (1 = 100 %). */
+export interface LrTable { dims: number; div: number; v: Uint16Array; primaries: number; gamma: number; amount: number }
+
+/** Adobe's text encoding of a table (the DNG SDK's dng_big_table): base 85, least significant digit first, of a
+ *  little-endian uint32 (the unpacked size) and a zlib stream. */
+const B85 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`\'|()[]{}@%$#';
+export function decodeAdobeB85(s: string): Uint8Array {
+  const idx = new Int16Array(128).fill(-1);
+  for (let i = 0; i < 85; i++) idx[B85.charCodeAt(i)] = i;
+  const ch: number[] = [];
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c < 128 && idx[c] >= 0) ch.push(idx[c]); }
+  const out = new Uint8Array(Math.floor(ch.length / 5) * 4 + Math.max(0, (ch.length % 5) - 1));
+  let o = 0;
+  for (let i = 0; i < ch.length; i += 5) {
+    let x = 0;
+    for (let j = Math.min(4, ch.length - i - 1); j >= 0; j--) x = x * 85 + ch[i + j];
+    for (let k = 0; k < Math.min(4, ch.length - i - 1) && o < out.length; k++) out[o++] = Math.floor(x / 256 ** k) % 256;
+  }
+  return out;
+}
+async function inflateZ(z: Uint8Array): Promise<Uint8Array> {
+  const s = new Blob([z as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+/** The colour table a preset carries (crs:RGBTable="id" with crs:Table_id="…"), or null when it has none. A preset
+ *  that only names a profile kept in another file (RNI's presets: crs:Stubbed) has none: see `lightroomProfileName`. */
+export async function lightroomTable(text: string): Promise<LrTable | null> {
+  const id = /crs:RGBTable="([0-9A-Fa-f]+)"/.exec(text)?.[1];
+  if (!id) return null;
+  const enc = new RegExp(`crs:Table_${id}="([^"]*)"`).exec(text)?.[1];
+  if (!enc) throw new Error('its colour table is missing');
+  const raw = decodeAdobeB85(enc);
+  if (raw.length < 8) throw new Error('its colour table is damaged');
+  const size = raw[0] | raw[1] << 8 | raw[2] << 16 | raw[3] << 24;
+  const b = await inflateZ(raw.subarray(4)).catch(() => { throw new Error('its colour table is damaged'); });
+  if (b.length !== size || b.length < 16) throw new Error('its colour table is damaged');
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), u = (o: number) => dv.getUint32(o, true);
+  const dims = u(8), div = u(12);
+  if (u(0) !== 1 || (dims !== 1 && dims !== 3) || div < 2 || div > 64) throw new Error('its colour table is of a kind LookLab can\'t read');
+  const n = (dims === 3 ? div ** 3 : div) * 3, end = 16 + 2 * n;
+  if (b.length < end) throw new Error('its colour table is damaged');
+  const v = new Uint16Array(n);
+  for (let i = 0; i < n; i++) {                                   // stored as the difference from the identity
+    const p = Math.floor(i / 3), c = i % 3;
+    const k = dims === 3 ? [Math.floor(p / (div * div)), Math.floor(p / div) % div, p % div][c] : p;
+    v[i] = (Math.round((k * 65535) / (div - 1)) + dv.getUint16(16 + 2 * i, true)) & 0xffff;
+  }
+  const primaries = b.length >= end + 4 ? u(end) : 0, gamma = b.length >= end + 8 ? u(end + 4) : 1;
+  const look = /<crs:Look>([\s\S]*?)<\/crs:Look>/.exec(text)?.[1] ?? '';
+  const am = Number(/crs:Amount="([^"]*)"/.exec(look)?.[1] ?? 1);
+  return { dims, div, v, primaries: primaries <= 4 ? primaries : 0, gamma: gamma <= 3 ? gamma : 1, amount: Number.isFinite(am) ? am : 1 };
+}
+/** The name of the profile a preset uses but doesn't carry (a crs:Look without a colour table that isn't one of
+ *  Adobe's own), else ''. */
+export function lightroomProfileName(text: string): string {
+  if (/crs:RGBTable="/.test(text)) return '';
+  const look = /<crs:Look>([\s\S]*?)<\/crs:Look>/.exec(text)?.[1];
+  const name = look ? /crs:Name="([^"]*)"/.exec(look)?.[1] ?? '' : '';
+  return name && !/^(Adobe|Camera) /.test(name) ? name : '';
+}
+
+// linear sRGB to the table's primaries (through XYZ, D65; ProPhoto with a Bradford step to D50)
+type M3 = number[][];
+const mul = (a: M3, b: M3): M3 => a.map((r) => [0, 1, 2].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
+const inv3 = (m: M3): M3 => {
+  const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2], A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  return [[A / det, (c * h - b * i) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, (c * d - a * f) / det], [C / det, (b * g - a * h) / det, (a * e - b * d) / det]];
+};
+const TO_XYZ: M3[] = [
+  [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]],
+  [[0.5767309, 0.1855540, 0.1881852], [0.2973769, 0.6273491, 0.0752741], [0.0270343, 0.0706872, 0.9911085]],
+  [[0.7976749, 0.1351917, 0.0313534], [0.2880402, 0.7118741, 0.0000857], [0, 0, 0.8252100]],
+  [[0.4865709, 0.2656677, 0.1982173], [0.2289746, 0.6917385, 0.0792869], [0, 0.0451134, 1.0439444]],
+  [[0.6369580, 0.1446169, 0.1688810], [0.2627002, 0.6779981, 0.0593017], [0, 0.0280727, 1.0609851]],
+];
+const D65_D50: M3 = [[1.0478112, 0.0228866, -0.0501270], [0.0295424, 0.9904844, -0.0170491], [-0.0092345, 0.0150436, 0.7521316]];
+const srgbTo = (p: number): M3 => (p === 0 ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] : mul(inv3(TO_XYZ[p]), p === 2 ? mul(D65_D50, TO_XYZ[0]) : TO_XYZ[0]));
+const apply3 = (m: M3, c: RGB): RGB => [0, 1, 2].map((i) => m[i][0] * c[0] + m[i][1] * c[1] + m[i][2] * c[2]) as RGB;
+const GAMMA_ENC = [(x: number) => x, enc, (x: number) => Math.pow(Math.max(0, x), 1 / 1.8), (x: number) => Math.pow(Math.max(0, x), 1 / 2.2)];
+const GAMMA_DEC = [(x: number) => x, dec, (x: number) => Math.pow(Math.max(0, x), 1.8), (x: number) => Math.pow(Math.max(0, x), 2.2)];
+
+/** A preset's colour table as a transform on an sRGB colour (trilinear, as Camera Raw; Amount mixes it with the
+ *  colour as it was). */
+export function lrTableTransform(t: LrTable): Transform {
+  const fwd = srgbTo(t.primaries), back = inv3(fwd), ge = GAMMA_ENC[t.gamma], gd = GAMMA_DEC[t.gamma], n = t.div - 1, D = t.div, v = t.v;
+  const at = (r: number, g: number, b: number, c: number) => v[((r * D + g) * D + b) * 3 + c] / 65535;
+  return (c: RGB): RGB => {
+    const sp = t.primaries === 0 && t.gamma === 1;
+    const x: RGB = sp ? c : apply3(fwd, [dec(c[0]), dec(c[1]), dec(c[2])]).map((y) => clamp01(ge(clamp01(y)))) as RGB;
+    let y: RGB;
+    if (t.dims === 1) {
+      y = [0, 1, 2].map((ch) => { const f = clamp01(x[ch]) * n, i = Math.min(n - 1, Math.floor(f)), w = f - i; return (v[i * 3 + ch] * (1 - w) + v[(i + 1) * 3 + ch] * w) / 65535; }) as RGB;
+    } else {
+      const f = x.map((q) => clamp01(q) * n), i0 = f.map((q) => Math.min(n - 1, Math.floor(q))), w = f.map((q, k) => q - i0[k]);
+      y = [0, 0, 0];
+      for (let ch = 0; ch < 3; ch++) {
+        let s = 0;
+        for (let k = 0; k < 8; k++) {
+          const dr = k >> 2, dg = (k >> 1) & 1, db = k & 1;
+          s += at(i0[0] + dr, i0[1] + dg, i0[2] + db, ch) * (dr ? w[0] : 1 - w[0]) * (dg ? w[1] : 1 - w[1]) * (db ? w[2] : 1 - w[2]);
+        }
+        y[ch] = s;
+      }
+    }
+    const a = t.amount;
+    const m: RGB = [x[0] + a * (y[0] - x[0]), x[1] + a * (y[1] - x[1]), x[2] + a * (y[2] - x[2])];
+    if (sp) return m.map(clamp01) as RGB;
+    const lin = apply3(back, m.map((q) => gd(clamp01(q))) as RGB);
+    return lin.map((q) => clamp01(enc(clamp01(q)))) as RGB;
+  };
+}
 
 /** Parse a Lightroom / Camera Raw preset: .xmp (crs: attributes or elements) or the older .lrtemplate (Lua). */
 export function parseLightroom(text: string, fileName = ''): LrPreset {
@@ -219,7 +335,9 @@ export function lightroomTransform(p: LrPreset): Transform {
     y = clamp01(y);
     return main ? clamp01(main(y)) : y;
   };
-  return (c: RGB): RGB => {
+  const table = p.table ? lrTableTransform(p.table) : null;   // the profile's colours first, the sliders on top
+  return (c0: RGB): RGB => {
+    const c = table ? table(c0) : c0;
     let lin = [dec(c[0]) * wbR * 2 ** exp, dec(c[1]) * wbG * 2 ** exp, dec(c[2]) * wbB * 2 ** exp];
     const mx = Math.max(...lin, 1e-6);                                     // keep the colour when white balance overshoots
     if (mx > 1) lin = lin.map((v) => v / mx * (1 - Math.exp(-mx)) / (1 - Math.exp(-1)) * 1);
@@ -259,7 +377,7 @@ export function lightroomExtras(p: LrPreset): { look: Partial<Look>; mapped: str
   else if (cl <= -15) { look.effect = { type: 'bloom', strength: Math.max(1, Math.min(5, Math.round(-cl / 20))) }; mapped.push(`Clarity ${cl} → Glow ${look.effect.strength}`); }
   const sharp = g('Sharpness');
   if ('Sharpness' in p.s && sharp < 20) { look.advice = { sharpness: -1 }; mapped.push(`Sharpening ${sharp} → Sharp −1`); }
-  const known = /^(GrainAmount|GrainSize|GrainFrequency|PostCropVignette\w*|Clarity2012|Clarity|Sharpness|Version|ProcessVersion|PresetType|Cluster|UUID|SupportsAmount\w*|SupportsColor|SupportsMonochrome|SupportsHighDynamicRange|SupportsNormalDynamicRange|SupportsSceneReferred|SupportsOutputReferred|CameraModelRestriction|Copyright|ContactInfo|HasSettings|ConvertToGrayscale|WhiteBalance|CameraProfile\w*|LookName|Group|Name|ShortName|SortName|Description|ToneCurveName\w*|OverrideLookVignette|AutoLateralCA|LensProfile\w*|LensManualDistortionAmount|PerspectiveUpright|RequiresRGBTables)$/;
+  const known = /^(GrainAmount|GrainSize|GrainFrequency|PostCropVignette\w*|Clarity2012|Clarity|Sharpness|Version|ProcessVersion|PresetType|Cluster|UUID|SupportsAmount\w*|SupportsColor|SupportsMonochrome|SupportsHighDynamicRange|SupportsNormalDynamicRange|SupportsSceneReferred|SupportsOutputReferred|CameraModelRestriction|Copyright|ContactInfo|HasSettings|ConvertToGrayscale|WhiteBalance|CameraProfile\w*|LookName|Group|Name|ShortName|SortName|Description|ToneCurveName\w*|OverrideLookVignette|AutoLateralCA|LensProfile\w*|LensManualDistortionAmount|PerspectiveUpright|RequiresRGBTables|Amount|Stubbed)$/;
   const labels: [RegExp, string][] = [[/^Dehaze$/, 'Dehaze'], [/^Texture$/, 'Texture'], [/^(LuminanceSmoothing|ColorNoiseReduction)/, 'Noise reduction'],
     [/^Sharpen/, 'Sharpening detail'], [/^(Perspective|Lens|Defringe|Chromatic)/, 'Lens corrections'], [/^Shadow(Tint)$/, 'Calibration shadows'],
     [/^(Red|Green|Blue)(Hue|Saturation)$/, 'Calibration'], [/^(Gray|Grey)Mixer/, 'B&W mix'], [/^(Mask|Gradient|Circular|Paint|Retouch)/, 'Local adjustments']];
