@@ -48,15 +48,11 @@ let hueSteps: HueSteps = 'even';
 /** The firmware's hue steps the OM-3 preview follows (LookLab's Export > Firmware: v0.42 or later = 'even'). */
 export const setHueSteps = (h: HueSteps) => { hueSteps = h; };
 export const hueStepsNow = (): HueSteps => hueSteps;
-/** OM3_CAL with the hue of firmware h. 'flat' is OM3_CAL itself (the preview the films were graded on). 'even': the
- *  v0.42 table scales each colour's raw by 6 / its flat turn, and the camera's turn follows the raw linearly (tests 3
- *  and 4), so each sector's value scales the same. (A single colour alone turns 2..4x more on the camera than
- *  OM3_CAL shows for Orange, Red, Blue, Green and Violet, but raising the sectors to match made films with
- *  neighbouring colours set turn far too much: owner, 2026-12-15, "these look awful". Left as it was.) */
+/** OM3_CAL with the hue of firmware h. 'flat' is OM3_CAL itself (the preview the films were graded on). 'even': every
+ *  colour turns OM3_HUE_EVEN degrees a step, both directions, as the camera does from v0.42 (test 4: about 30 at +-5). */
 export function om3Cal(h: HueSteps = hueSteps): SectorCal {
   if (h === 'flat') return OM3_CAL;
-  return { ...OM3_CAL, hueDown: OM3_CAL.hueDown.map((v, k) => v * OM3_HUE_EVEN / OM3_HUE_FLAT[k][0]),
-    hueUp: OM3_CAL.hueUp.map((v, k) => v * OM3_HUE_EVEN / OM3_HUE_FLAT[k][1]) };
+  return { ...OM3_CAL, hueDown: OM3_CAL.hueDown.map(() => OM3_HUE_EVEN), hueUp: OM3_CAL.hueUp.map(() => OM3_HUE_EVEN) };
 }
 /** #172: a look's Hue numbers for the even-step firmware that turn each colour as far as hue did on the flat one
  *  (camera numbers, -5..5; 0 stays 0). */

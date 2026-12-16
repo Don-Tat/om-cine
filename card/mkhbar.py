@@ -36,7 +36,7 @@ GX0, GW = 2, 61                       # the gradient's first column in the slide
 CAP = 20                              # the value's cap height (rows 22..41)
 MID2 = H - 1                          # twice the middle row line (31.5): every part is symmetric about it
 HUE = [60, 35, 15, 355, 320, 280, 235, 205, 180, 155, 120, 85]   # docs/PHOTO_TO_LOOK.md, slices 0..11
-DEG = 5.5                             # degrees of hue a step; + turns toward the next slice (lower HSV hue)
+DEG = 6                               # degrees of hue a step, every slice (v0.42: 30 at +-5); + turns toward the next slice (lower HSV hue)
 FIELD_OF_AXIS = {2: 0, 0: 1, 1: 2}    # the editor's page (P+AXIS: 2 Hue, 0 Saturation, 1 Luminance) -> its field
 KEY_H = 50                            # the INFO key's rows (rgbpics.info_key); the hint was PAD = 50 rows over the bar
 PAD = 14                              # #159 camera-titles-4: the picture starts at y 509 (the band's top less 1 row); clear
@@ -74,12 +74,9 @@ S_SHOWN_MIN = -1                      # the H and L sliders show their steps at 
                                       # too grey to tell apart (camera)
 
 # The camera's colour engine as LookLab models it (webapp/src/preview.ts OM3_CAL, fitted to OM-3 colour-checker shots):
-# per slice the saturation gain up / down, the hue degrees a step for camera Hue - / +, the luminance scale.
+# per slice the saturation gain up / down and the luminance scale. Hue turns DEG a step for every slice (v0.42).
 GAIN_POS = (306, 171, 618, 256, 517, 32, 622, 428, 724, 254, 250, 812)
 GAIN_NEG = (988, 327, 1032, 493, 560, 186, 568, 474, 980, 389, 233, 498)
-HUE_DOWN = (19.3, 6.5, 10.1, 5.5, 7.4, 0.0, 7.5, 6.4, 19.0, 12.6, 0.0, 3.6)
-HUE_UP = (17.2, 6.7, 13.7, 5.5, 11.9, 0.1, 7.1, 7.7, 21.2, 6.4, 2.9, 5.5)
-HUE_MIN = 1.0                         # a fitted step under this: no chart patch moved; DEG is used instead
 L_LUT = (-300, -250, -200, -150, -100, -50, -25, 0, 25, 50, 100, 150, 200, 250, 300)
 LIGHT, SAT_SCALE = 2.44, 1.5
 BASE_S, BASE_V = 0.75, 0.85           # each slice's colour before its sliders: its hue, a typical strong colour
@@ -97,8 +94,7 @@ def _ycc(c):
 def hue_sat(c, h, s):
     """slice c's colour with Hue h and Saturation s (Luminance 0), before the clamp: R, G, B in 0..255 units"""
     y, cb, cr = _ycc(c)
-    d = (HUE_DOWN if h <= 0 else HUE_UP)[c]
-    a = np.radians(-h * (d if d >= HUE_MIN else DEG))
+    a = np.radians(-h * DEG)
     m = min(3, max(0, 1 + s * (GAIN_POS if s >= 0 else GAIN_NEG)[c] / 5 * SAT_SCALE / 1000))
     cb, cr = m * (cb * np.cos(a) - cr * np.sin(a)), m * (cb * np.sin(a) + cr * np.cos(a))
     return [255 * (y + 1.402 * cr), 255 * (y - 0.344136 * cb - 0.714136 * cr), 255 * (y + 1.772 * cb)]
