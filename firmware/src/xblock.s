@@ -3301,10 +3301,11 @@ xb_memeq:                         /* `call xb_memeq,[d2],8`: a0, a1 = texts, d0 
  clr d0
  ret [d2],8
 
-/* xb_xfmt: `call xb_xfmt,[d2,d3,a2,a3],44`: a0 = packet (2301 B), a1 = a 64-byte LOOKS.BIN record or 0, d0 = film 0..20,
+/* xb_xfmt: `call xb_xfmt,[d2,d3,a2,a3],44`: a0 = packet (2301 B), a1 = an 88-byte record (v2: a 64-byte LOOKS.BIN record
+ * and the 24 bytes of editor.s xm_ext) or 0, d0 = film 0..20,
  * d1 = the look's name (NUL-ended) or 0 -> d0 1 when the fields were written, 0 when not (no record, little room, or no
  * built packet: then the packet is left alone, or gets only the stock tail when an earlier shot's fields are in it). Locals (4) packet (8) name (12) ins (16) end
- * marker (20) result. The free gap is end marker - ins (d2). */
+ * marker (20) result (24) a list's length. The free gap is end marker - ins (d2). */
 xb_xfmt:
  mov a0,(4,sp)
  mov a1,a2
@@ -3380,7 +3381,7 @@ xb_xfmt:
  .include "xmp_tab.inc"           /* the namespace is written; xb_xtab = the field table, xb_xpfx = " cad:", XB_XMP_MAX */
  mov xb_xtab,a0
  mov a0,(4,sp)                    /* (4) this entry, (12) its record offset, (20) the next entry; d2 = kind */
-20:                               /* entry: kind, offset, NAME=" (NUL-ended); kinds 1 Version 2 Look 3 Film 4 number 5 list of 12 6 half steps 7 WB mode 8 Kelvin; 0 ends */
+20:                               /* entry: kind, offset, NAME=" (NUL-ended; a constant: NAME="value); kinds 1 constant 2 Look 3 Film 4 number 6 half steps 7 WB mode 8 Kelvin, 16 + n a list of n; 0 ends */
  mov (4,sp),a0
  movbu (a0),d2
  cmp 0,d2
@@ -3416,13 +3417,8 @@ xb_xfmt:
  add 2,a0
  call xb_put_str,[],0             /* NAME=" */
  mov (12,sp),d0
- cmp 1,d2
- bne 31f
- mov 49,d0                        /* Version: "1" */
- movbu d0,(a3)
- inc a3
- bra 27f
-31:
+ cmp 1,d2                         /* a constant (Version, Body): all in its text */
+ beq 27f
  cmp 2,d2
  bne 32f
  mov (8,sp),a0                    /* Look: the name */
@@ -3435,8 +3431,8 @@ xb_xfmt:
  call xb_put_s,[],0
  bra 27f
 33:
- cmp 5,d2
- beq 36f
+ cmp 16,d2
+ bcc 36f
  cmp 7,d2
  beq 37f
  cmp 8,d2
@@ -3470,7 +3466,9 @@ xb_xfmt:
  call xb_put_h,[],0
  bra 27f
 36:
- add a2,d0                        /* a list of 12 numbers */
+ add -16,d2                       /* a list of n = kind - 16 numbers */
+ mov d2,(24,sp)
+ add a2,d0
  mov d0,(12,sp)
  clr d2
 361:
@@ -3480,7 +3478,8 @@ xb_xfmt:
  extb d0
  call xb_put_s,[],0
  inc d2
- cmp 12,d2
+ mov (24,sp),d1
+ cmp d1,d2
  beq 27f
  mov 44,d0
  movbu d0,(a3)
@@ -3537,7 +3536,7 @@ xb_xmp:
  beq 5f
  mov a1,a2                        /* P */
  mov xb_xrec,a3
- mov 64,d1
+ mov 88,d1
  clr d0
 1:
  movbu d0,(a3)
@@ -3546,6 +3545,7 @@ xb_xmp:
  bne 1b
  mov xb_xrec,a3
  call PF_CAPTO,[d2,d3,a2,a3],28   /* a2 = P, d2 = k, a3 = the scratch record (keeps d2/d3/a2/a3) */
+ call XM_EXT,[d2,d3,a2,a3],20     /* v2: +64..+87 = COLOR k's RGB curves, colour mix, grain strength and size, Channel Swap */
  mov (EX_RK),d0                   /* the film WB (+59..+62) as the camera has it, taken at the half-press before the shot (ex_live,
                                      as the photo code does), not the slot's: only when ex_rec holds this COLOR */
  cmp d2,d0
@@ -3602,8 +3602,8 @@ xb_xmp:
  rets
 
  .balign 4
-xb_xrec:                          /* xb_xmp's scratch record */
- .space 64
+xb_xrec:                          /* xb_xmp's scratch record: 64 of LOOKS.BIN, 24 of xm_ext (v2) */
+ .space 88
  .text 1
 xb_xrat:
  .ascii "xmp:Rating=\""

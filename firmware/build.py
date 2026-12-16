@@ -1425,12 +1425,14 @@ def min_shutter_menu(m, o, sy):
     assert sv[0] == 1536 and sv[-1] == 3840 and all(round(3.125 * 2 ** (v / 256) / i, 2) in (0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03) for v, i in zip(sv, iso)), (sv, iso)
 def xmp_include():
     """docs/xmp-fields.json -> the code block's include `xmp_tab.inc`: the namespace text, the prefix ` cad:`, the field
-    table xb_xtab (per field: kind, record offset, `NAME="`; read by the loop in xblock.s xb_xfmt) and XB_XMP_MAX, the
-    longest text those fields can write (the block refuses to write fields into a packet whose free gap is smaller)."""
+    table xb_xtab (per field: kind, record offset, `NAME="` or, for a constant, `NAME="value`; read by the loop in
+    xblock.s xb_xfmt) and XB_XMP_MAX, the longest text those fields can write (the block refuses to write fields into a
+    packet whose free gap is smaller). v2: the record is 88 bytes (xb_xmp's xb_xrec: the 64 of LOOKS.BIN and the 24 xm_ext
+    fills); a list of n numbers is kind 16 + n."""
     j = json.loads((ROOT / 'docs' / 'xmp-fields.json').read_text())
-    pre, ns = j['prefix'], j['namespace']
-    assert pre == 'cad' and j['version'] == 1 and '"' not in ns and '\\' not in ns     # the block spells ` cad:` and "1"
-    KIND = dict(version=1, look=2, film=3, num=4, list12=5, half=6, wbmode=7, wbkelvin=8)     # xblock.s xb_xfmt
+    pre, ns, rlen = j['prefix'], j['namespace'], j['record']
+    assert pre == 'cad' and j['version'] == 2 and rlen == 88 and '"' not in ns and '\\' not in ns   # the block spells ` cad:`
+    KIND = dict(const=1, look=2, film=3, num=4, half=6, wbmode=7, wbkelvin=8)     # xblock.s xb_xfmt; list: 16 + count
     s = f' xmlns:{pre}="{ns}"'
     q = lambda t: t.replace(chr(34), chr(92) + chr(34))
     lines = [' .text 1', 'xb_xns:', f' .asciz "{q(s)}"', 'xb_xpfx:', f' .asciz " {pre}:"', 'xb_xtab:']
@@ -1439,16 +1441,20 @@ def xmp_include():
         pf = len(f' {pre}:{f["name"]}="')
         k = f['kind']
         off = f.get('off', 0)
-        assert k in KIND and 0 <= off < 63 and f['name'].isalnum()
-        lines += [f' .byte {KIND[k]}, {off}', f' .asciz "{q(f["name"] + chr(61) + chr(34))}"']
-        if k == 'version': mx += pf + 2
+        n = f.get('count', 1)
+        lo, hi = f['ranges']['om3'] if 'ranges' in f else (0, 0)
+        assert (k in KIND or k == 'list' and 1 <= n <= 15) and 0 <= off and off + n <= rlen and f['name'].isalnum()
+        text = f['name'] + chr(61) + chr(34) + (f['value'] if k == 'const' else '')
+        assert k != 'const' or f['value'].replace('-', '').isalnum()
+        lines += [f' .byte {16 + n if k == "list" else KIND[k]}, {off}', f' .asciz "{q(text)}"']
+        if k == 'const': mx += pf + len(f['value']) + 1
         elif k == 'look': mx += pf + 15 + 1
         elif k == 'film': mx += pf + 2 + 1
         elif k in ('half', 'wbmode'): mx += pf + 2 + 1                       # xb_put_s writes at most "-99" (here 2 characters)
         elif k == 'wbkelvin': assert off == 59; mx += pf + 5 + 1          # the block reads the mode at +61 (xb_xfmt)
         else:
-            w = max(3, *(len(str(v)) for v in range(f['min'], f['max'] + 1)))     # xb_put_s writes at most "-99" whatever the byte holds
-            mx += pf + (12 * w + 11 if k == 'list12' else w) + 1
+            w = max(3, *(len(str(v)) for v in range(lo, hi + 1)))     # xb_put_s writes at most "-99" whatever the byte holds
+            mx += pf + n * w + (n - 1) + 1
     lines += [' .byte 0', ' .text 0', ' mov xb_xns,a0', ' call xb_put_str,[],0']
     return '\n'.join(lines) + f'\n .set XB_XMP_MAX, {mx}\n', mx
 
@@ -1458,7 +1464,7 @@ def make_xblock(out, sy, xtag):
     PC-relative to the firmware), check that relocating the first link gives the second, and pack the block."""
     ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'], c11_ret=0x60504edb,
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, SF_ENT=0x604be2aa, LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
-               SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], PF_CAP=sy['pf_cap'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], REFRESH=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
+               SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], XM_EXT=sy['xm_ext'], PF_CAP=sy['pf_cap'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], REFRESH=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
                FL_HAS=sy['fl_has'], FACADE=0x60b8696a, AGET=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, TWO=sy['TWO'], TW_LEN=sy['TW_LEN'], FV0=sy['FV0'],
                WB_V=sy['wb_v'], wb_wtk=sy['wb_wtk'], wb_wem=sy['wb_wem'], HL_RUN=sy['hl_sel'], RZ_EFF=sy['rz_effx'], BD_RUN=sy['bd_run'], TYPEMAP=0x60555b58,
                TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_G=sy['fd_g'], FD_LO=sy['fd_lo'],
@@ -1473,6 +1479,7 @@ def make_xblock(out, sy, xtag):
     (out / 'wbglyph.inc').write_text(inc)
     inc_text, xmp_max = xmp_include()                 # the look in the photo (docs/FORMATS.md "XMP fields")
     (out / 'xmp_tab.inc').write_text(inc_text)
+    print(f'XMP fields: at most {xmp_max} B of text')
     assert xmp_max + 48 + 600 < 2301 - 19, f'XMP fields too long for the packet ({xmp_max})'   # 600: the most the packet may hold before the Rating digit (xb_xfmt searches that far)
     subprocess.run([P.AS, '-I', out, '-o', out / 'xb.o', XB_SRC], check=True)
     imgs, xs = [], None

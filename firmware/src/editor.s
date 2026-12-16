@@ -10899,6 +10899,90 @@ s_xmp:
  add d2,a0
  jmp xmp_back
 
+/* xm_ext (the code block's XM_EXT; XMP fields v2, docs/FORMATS.md "XMP fields (v2)"): `call xm_ext,[d2,d3,a2,a3],20` from
+ * xb_xmp after pf_capto, d2 = COLOR k, a3 = its 88-byte scratch record (pf_capto's 64 at +0) -> +64..+87 from COLOR k's
+ * curves slot now (live[k], cv_lk), read as ex_cd1 reads it for the om3.2 photo code:
+ *   +64..+78 the R, G, B curves' 5 points each (the slot's values 0, 2, 3, 4, 5 of each 6; value 1 is spare),
+ *   +79..+84 the colour mix (hue R, strength R, hue G, strength G, hue B, strength B), -7..7 as the slot keeps them,
+ *   +85 Film Grain strength 0..5 (0 when the record's grain level +51 is 0; else the slot's grain byte G's 1..5 when
+ *       given (bit 7), else the level's 2 / 3 / 5), +86 Grain Size 1 Fine, 2 Medium, 3 Coarse (Medium unless G gives it),
+ *   +87 the Channel Swap row's value 0..10 (sw_of; black and white: 6 + its filter, the slot's +1, sw_flt).
+ * Uses d0, d1, a0, a1, MDR; d2, d3, a2, a3 come back. */
+xm_ext:
+ mov d2,d0
+ call cv_lk,[],0                  /* a0 = live[k] */
+ mov a3,a1
+ add 64,a1
+ mov 3,d3
+1:                                /* each curve: value 0, then 2..5 */
+ movbu (a0),d0
+ movbu d0,(a1)
+ inc a1
+ add 2,a0
+ mov 4,d1
+2:
+ movbu (a0),d0
+ movbu d0,(a1)
+ inc a0
+ inc a1
+ add -1,d1
+ bne 2b
+ add -1,d3
+ bne 1b
+ mov 6,d1                         /* the colour mix: slot +18..+23 -> +79..+84 */
+3:
+ movbu (a0),d0
+ movbu d0,(a1)
+ inc a0
+ inc a1
+ add -1,d1
+ bne 3b
+ movbu (51,a3),d2                 /* the grain level 0..3; a0 = slot +24 (flags), a1 = record +85 */
+ movbu (1,a0),d3                  /* G */
+ clr d0
+ cmp 0,d2
+ beq 5f
+ btst 0x80,d3
+ beq 4f
+ mov d3,d0
+ and 7,d0
+ cmp 1,d0
+ blt 4f
+ cmp 5,d0
+ ble 5f
+4:
+ mov d2,d0                        /* the level's strength: 1 -> 2, 2 -> 3, 3 -> 5 */
+ inc d0
+ cmp 3,d2
+ bcs 5f
+ mov 5,d0
+5:
+ movbu d0,(a1)
+ mov 2,d0                         /* Grain Size: Medium */
+ cmp 0,d2
+ beq 6f
+ btst 0x80,d3
+ beq 6f
+ mov d3,d1
+ lsr 3,d1
+ and 3,d1
+ cmp 3,d1
+ bcc 6f
+ mov d1,d0
+ inc d0
+6:
+ movbu d0,(1,a1)
+ movbu (a0),d1                    /* Channel Swap */
+ call sw_of,[],0
+ cmp 6,d0
+ bcs 7f
+ movbu (-23,a0),d1
+ call sw_flt,[],0
+ add d1,d0
+7:
+ movbu d0,(2,a1)
+ ret [d2,d3,a2,a3],20
+
 /* ------------------------------------------------------------------ split toning (v0.26)
  * research/NOTES.md "Split toning": the RGB gamma stage (0x60516ad9) copies the picture-mode curve into the job three
  * times (O+1252 R / +1892 G / +2532 B: 256 x u16 12-bit + 64 x u16 fine table, 640 B each) before the stage list that

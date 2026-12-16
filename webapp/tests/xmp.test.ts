@@ -88,13 +88,82 @@ describe('readCad', () => {
     const bad = golden.cases[0].text.replace('cad:Hue="0,0,0,1,0,0,0,0,0,0,0,0"', 'cad:Hue="1,2"');
     expect(() => readCad(packet(bad).toString('utf8'))).toThrow(/Hue/);
   });
-  it('refuses a Version other than 1', () => {
-    const bad = golden.cases[0].text.replace('cad:Version="1"', 'cad:Version="2"');
+  it('refuses a Version other than 1 or 2', () => {
+    const bad = golden.cases[0].text.replace('cad:Version="2"', 'cad:Version="3"');
     expect(() => readCad(packet(bad).toString('utf8'))).toThrow(/Version/);
+  });
+  it('names a missing v2 field in a v2 photo', () => {
+    const bad = golden.cases[0].text.replace(/ cad:Mix="[^"]*"/, '');
+    expect(() => readCad(packet(bad).toString('utf8'))).toThrow(/Mix/);
   });
   it('names a missing field', () => {
     const bad = golden.cases[0].text.replace(/ cad:Film="1"/, '');
     expect(() => readCad(packet(bad).toString('utf8'))).toThrow(/Film/);
+  });
+});
+
+// A v1 photo (firmware of PR #171, 2026-12-14): Version 1, no Body, none of the v2 fields.
+const V1 = golden.cases[0].text.replace('cad:Version="2" cad:Body="OM-3"', 'cad:Version="1"').replace(/ cad:(RgbR|RgbG|RgbB|Mix|GrainStrength|GrainSize|ChannelSwap)="[^"]*"/g, '');
+const curves = golden.cases.find((x) => x.name === 'Curves mix swap')!;
+const bw = golden.cases.find((x) => x.name === 'B&W Orange')!;
+const worst = golden.cases.find((x) => 'worst' in x)!;
+
+describe('v2: curves, colour mix, grain, Channel Swap, Body', () => {
+  it('writes Version 2 and Body OM-3 first, the v2 fields last', () => {
+    expect(curves.text).toMatch(/^ xmlns:cad="[^"]+" cad:Version="2" cad:Body="OM-3" cad:Look=/);
+    expect(curves.text).toMatch(/cad:RgbR="0,1,2,1,0" cad:RgbG="-1,0,0,0,1" cad:RgbB="3,-2,0,2,-7" cad:Mix="2,5,-3,4,0,-7" cad:GrainStrength="4" cad:GrainSize="3" cad:ChannelSwap="4"$/);
+  });
+  it('a photo gives back the curves, the mix, the grain strength and size and the swap', () => {
+    const { look } = lookFromPhoto(jpeg(packet(curves.text)));
+    expect(look.rgb).toEqual({ r: [0, 1, 2, 1, 0], g: [-1, 0, 0, 0, 1], b: [3, -2, 0, 2, -7] });
+    expect(look.mix).toEqual([2, 5, -3, 4, 0, -7]);
+    expect(look.grain_strength).toBe(4);
+    expect(look.grain_size).toBe(3);
+    expect(look.swap).toBe(4);
+  });
+  it('a black and white photo gives back its filter choice; grain from the level, Fine', () => {
+    const { look } = lookFromPhoto(jpeg(packet(bw.text)));
+    expect(look.swap).toBe(8);
+    expect(look.film_grain).toBe(3);
+    expect(look.grain_strength).toBeUndefined();
+    expect(look.grain_size).toBe(1);
+    expect(look.mix).toBeUndefined();
+  });
+  it('flat curves, no mix, no swap leave the look without them', () => {
+    const { look } = lookFromPhoto(jpeg(packet(golden.cases[0].text)));
+    expect(look.rgb).toBeUndefined();
+    expect(look.mix).toBeUndefined();
+    expect(look.swap).toBeUndefined();
+  });
+  it('the worst case is the longest golden text and fits the packet with room to spare', () => {
+    for (const c of golden.cases) expect(c.text.length).toBeLessThanOrEqual(worst.text.length);
+    const p = packet(worst.text);
+    expect(p.length).toBe(2301);
+    expect(p.toString('latin1')).toMatch(/cad:ChannelSwap="10"\/>\n <\/rdf:RDF>\n<\/x:xmpmeta>\n {1000,}<\?xpacket end="w"\?>$/);
+  });
+  it('reads a v1 photo: the v1 fields, nothing of v2', () => {
+    const r = readCad(packet(V1).toString('utf8'));
+    expect(r.version).toBe(1);
+    expect(r.body).toBe('OM-3');
+    expect(Buffer.from(r.rec.subarray(0, 64)).toString('hex')).toBe(golden.cases[0].record.slice(0, 128));
+    expect(r.rec.subarray(64).every((b) => b === 0)).toBe(true);
+    const { look } = lookFromPhoto(jpeg(packet(V1)));
+    expect(look.name).toBe('Portra 400');
+    expect(look.rgb).toBeUndefined();
+    expect(look.swap).toBeUndefined();
+  });
+  it('clamps a photo from another body to the OM-3 ranges, refuses an OM-3 photo out of range', () => {
+    const other = curves.text.replace('cad:Body="OM-3"', 'cad:Body="E-P7"').replace('cad:Hue="0,0,0,1,', 'cad:Hue="0,0,0,7,');
+    expect(readCad(packet(other).toString('utf8')).rec[3]).toBe(5);
+    expect(() => readCad(packet(other.replace('cad:Body="E-P7"', 'cad:Body="OM-3"')).toString('utf8'))).toThrow(/Hue/);
+  });
+  it('gives every field an OM-3 range (E-P7 ones inside the widest) and marks the v2 fields', () => {
+    for (const f of fields.fields as { name: string; kind: string; ranges?: { om3: number[]; ep7?: number[] }; since?: number }[]) {
+      if (f.kind === 'const' || f.kind === 'look' || f.kind === 'film') continue;
+      expect(f.ranges?.om3, f.name).toHaveLength(2);
+    }
+    const v2 = (fields.fields as { name: string; since?: number }[]).filter((f) => f.since === 2).map((f) => f.name);
+    expect(v2).toEqual(['Body', 'RgbR', 'RgbG', 'RgbB', 'Mix', 'GrainStrength', 'GrainSize', 'ChannelSwap']);
   });
 });
 
@@ -135,6 +204,9 @@ describe('lookFromPhoto', () => {
 
 describe('exiftool config (docs/caduceus-xmp.config)', () => {
   const CFG = join(__dirname, '../../docs/caduceus-xmp.config');
+  it('the config and the RDF are what tools/xmp_docs.py makes from xmp-fields.json', () => {
+    expect(() => execFileSync('python3', [join(__dirname, '../../tools/xmp_docs.py'), '--check'], { stdio: 'pipe' })).not.toThrow();
+  });
   it('names every field of xmp-fields.json and the namespace', () => {
     const cfg = readFileSync(CFG, 'utf8');
     for (const f of fields.fields) expect(cfg, f.name).toMatch(new RegExp(`\\b${f.name}\\b`));

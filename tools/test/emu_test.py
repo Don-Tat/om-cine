@@ -5886,7 +5886,9 @@ def run_xmphook(emu, build, out, card0):
     packet) gets the look, the camera's own packet (XMP_PACKET) is left alone. A film on COLOR 1 gives Film, its name and the record's
     fields; own settings give Film 0 and no name; an awkward name is made safe; the film WB comes from the half-press record (ex_rec)
     when it holds this COLOR. a0 = d2 + 2301 as the writer returns it, d2, d3, a2, a3 and sp come back; with section 6 not ready (the
-    gate) nothing changes."""
+    gate) nothing changes. v2 (Version 2, Body OM-3): COLOR 1's curves slot now (live[0]) gives the curves' 5 points (its spare
+    value 1 not read), the colour mix, the Channel Swap (a black and white one with its filter) and the grain byte's strength and
+    size (or the level's, with none given; 0 and Medium when the record's Grain level is 0, as in the cases before them)."""
     d = out / XMPHOOK
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
@@ -5895,8 +5897,14 @@ def run_xmphook(emu, build, out, card0):
     name_at = lambda r: f'W(P+{sym["LPTR"] if "LPTR" in sym else 708})+1312+{16 * r}'
     word = lambda v: (v & 0xffffffff).to_bytes(4, 'little').hex()
     stock = xmp_stock()
-    def case(name, lidx, nm, rk=-1, wb=None, gate=True):
-        mem = [[f'{XMP_PACKET:#x}', stock.hex()], [DST, stock.hex()], [f'P+{sym["LIDX"]}', f'{lidx:02x}'], [f"{sym['ex_rk']:#x}", word(rk)]]
+    live0 = sym['cv_ram'] + 16                 # rgbcurves.inc: live[k] at cv_ram + CV_LV (16) + 26 k; 18 curve values, 6 mix, flags, G
+    # v2 slots: curves R, G, B (6 values each; value 1 spare), mix, flags (bit 7 set, bits 3..5 the swap 0..5 or 6 B&W), grain byte G
+    SLOT_A = bytes(v & 255 for v in [1, 4, 2, 3, -1, -7, 0, 0, 0, 0, 0, 5, -3, 0, 1, 1, 1, 1, 1, -2, 3, -4, 5, -6]) + bytes([0x80 | 4 << 3, 0x80 | 2 << 3 | 4])
+    SLOT_B = bytes([0, 3] + [0] * 22) + bytes([0x80 | 6 << 3, 0])
+    def case(name, lidx, nm, rk=-1, wb=None, gate=True, slot=bytes(26), lvl=None):
+        mem = [] if lvl is None else [['P+85', f'{lvl:02x}']]     # COLOR 1's grain level: its slot entry (P + 32) + 24 + 29 (pf_bt: record +51)
+        mem += [[f'{XMP_PACKET:#x}', stock.hex()], [DST, stock.hex()], [f'P+{sym["LIDX"]}', f'{lidx:02x}'], [f"{sym['ex_rk']:#x}", word(rk)],
+               [f'{live0:#x}', slot.hex()]]
         if nm is not None:
             mem.append([name_at(2), nm.hex() + '00' * (16 - len(nm))])
         if wb is not None:
@@ -5908,6 +5916,7 @@ def run_xmphook(emu, build, out, card0):
     cases = [case('film', 3, b'Portra 400'), case('own-settings', 0, None), case('awkward-name', 3, b"A&B<\"x'\xe9"),
              case('film-wb-from-the-half-press-record', 0, None, rk=0, wb=[0xfc, 0xfe, 0x01, 0x01]),
              case('film-wb-from-the-slot-when-no-record', 0, None, rk=-1, wb=[0xfc, 0xfe, 0x01, 0x01]),
+             case('curves-mix-swap-grain', 3, b'Portra 400', slot=SLOT_A, lvl=2), case('black-and-white-red', 0, None, slot=SLOT_B, lvl=3),
              case('gate-closed', 3, b'Portra 400', gate=False)]      # last: the gate stays closed in this boot
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', cases)
     if isinstance(res, str):
@@ -5939,16 +5948,21 @@ def run_xmphook(emu, build, out, card0):
             errors.append(f'{n}: the packet is not whole')
             continue
         text, f = xmp_fields(pkt)
-        want = {'film': {'Version': '1', 'Film': '3', 'Look': 'Portra 400'}, 'own-settings': {'Film': '0'},
+        flat = {'RgbR': '0,0,0,0,0', 'RgbG': '0,0,0,0,0', 'RgbB': '0,0,0,0,0', 'Mix': '0,0,0,0,0,0', 'ChannelSwap': '0'}
+        want = {'film': {'Version': '2', 'Body': 'OM-3', 'Film': '3', 'Look': 'Portra 400', **flat, 'Grain': '0', 'GrainStrength': '0', 'GrainSize': '2'},
+                'own-settings': {'Film': '0', 'Version': '2', 'Body': 'OM-3', **flat},
                 'awkward-name': {'Film': '3', 'Look': 'A_B__x__'},
                 'film-wb-from-the-half-press-record': {'Film': '0', 'FilmWbMode': '12', 'FilmWbKelvin': '5400'},
-                'film-wb-from-the-slot-when-no-record': {'Film': '0', 'FilmWbMode': '0'}}[n]
+                'film-wb-from-the-slot-when-no-record': {'Film': '0', 'FilmWbMode': '0'},
+                'curves-mix-swap-grain': {'Film': '3', 'RgbR': '1,2,3,-1,-7', 'RgbG': '0,0,0,0,5', 'RgbB': '-3,1,1,1,1', 'Mix': '1,-2,3,-4,5,-6',
+                                          'ChannelSwap': '4', 'Grain': '2', 'GrainStrength': '4', 'GrainSize': '3'},
+                'black-and-white-red': {'Film': '0', 'RgbR': '0,0,0,0,0', 'ChannelSwap': '9', 'Grain': '3', 'GrainStrength': '5', 'GrainSize': '2'}}[n]
         for k, v in want.items():
             if f.get(k) != v:
                 errors.append(f'{n}: cad:{k} is {f.get(k)!r}, not {v!r}')
         if 'xmlns:cad="https://caduceus.om-recipes.com/ns/1/"' not in text:
             errors.append(f'{n}: the namespace is missing')
-        if n != 'film' and n != 'awkward-name' and 'Look' in f:
+        if n not in ('film', 'awkward-name', 'curves-mix-swap-grain') and 'Look' in f:
             errors.append(f'{n}: a name with no film')
         if n == 'film-wb-from-the-slot-when-no-record' and 'FilmWbKelvin' in f:
             errors.append(f'{n}: a Kelvin without Custom WB')

@@ -221,7 +221,52 @@ record when the changes were saved, so a film rebuilt in LookLab starts again as
 COLOR 1–4's own settings (check 0). A file that fails the size, magic or CRC check is ignored. Deleting it puts every
 film back as built.
 
+## XMP fields (v2)
+
+Version 2 of the look in the photo (2026-12-15, iancw's branch `feature/look-in-photo-xmp-fields-v2`; emulator only
+until the owner's camera test). It keeps every v1 field with its name, place and meaning, says which camera the steps
+are from, and adds what the om3.2 photo code carries (`docs/PHOTO_CODE.md`) and v1 lacked. `docs/xmp-fields.json` is
+still the single source of truth (names, order, record offsets, per-body ranges, `since`, each field's `description`
+with `{range}` where its OM-3 range goes). `docs/xmp-namespace-1.rdf` and `docs/caduceus-xmp.config` are made from it by
+`tools/xmp_docs.py` (edit the JSON, then run it; LookLab's tests fail when they are stale). `docs/xmp-golden.json` has
+exact texts (a curves / mix / swap case, a black and white case and the longest text the firmware can write).
+
+What changes from v1:
+- `Version` is `2`, followed by **`Body="OM-3"`**: the values are **camera steps as the camera shows them**, on that
+  body's ranges, not rescaled. Ranges differ between Caduceus bodies (E-P7 and E-M5 II hue / light −7..7, OM-3 −5..5),
+  so `xmp-fields.json` gives each field `ranges` per body: `om3` always, `ep7` where the E-P7 project's public source
+  gives it (its `webapp/src/cameras.ts`, `pack.ts`). A reader for another body clamps (or scales) with them, as the
+  E-P7 project's shared look format does (one field at the widest range, each body clamps). LookLab clamps a photo
+  whose `Body` is not `OM-3` to the OM-3 ranges and refuses an OM-3 photo with a value out of range.
+- New fields, after `FilmWbKelvin`, named after the look format's fields (`shared` in `xmp-fields.json`):
+
+| Field | Record | Value (OM-3) |
+|---|---|---|
+| `Body` | | `OM-3` |
+| `RgbR`, `RgbG`, `RgbB` | +64, +69, +74 | the RGB curves: 5 comma-separated numbers each (the points at 0 / 25 / 50 / 75 / 100 %), −7..7 |
+| `Mix` | +79..+84 | the colour mix: 6 comma-separated numbers, hue R, strength R, hue G, strength G, hue B, strength B, −7..7 |
+| `GrainStrength` | +85 | Film Grain strength 1..5, `0` off |
+| `GrainSize` | +86 | Grain Size 1 Fine, 2 Medium, 3 Coarse (2 when there is no grain) |
+| `ChannelSwap` | +87 | the Channel Swap row: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 black and white, 7 B&W Yellow, 8 B&W Orange, 9 B&W Red, 10 B&W Green |
+
+Sources at the shot: the same COLOR k and record as v1, and COLOR k's curves slot as it is now (`live[k]`, the slot
+the om3.2 photo code reads at the half-press, `ex_cd1`): its 18 curve values (a curve's points are its values 0, 2,
+3, 4, 5; value 1 is spare, or a black and white filter), its 6 mix values, its grain byte and its Channel Swap flags.
+`GrainStrength` is 0 when the record's grain level (`Grain`, +51) is 0, else the grain byte's own strength when given,
+else the level's (Low 2, Medium 3, High 5), as the photo code's reader does. `Grain` (the level 0..3) stays as in v1.
+The record the firmware formats is 88 bytes: the 64 of LOOKS.BIN, then +64..+87 as in the table (`editor.s xm_ext`).
+
+Room: the longest text v2 can write is 871 characters (`xmp-golden.json`, the case marked `worst`: a 15-character
+name, every value at its longest, Custom WB 14000 K); the firmware's own bound (`XB_XMP_MAX`, from the ranges) is 958,
+and it writes nothing unless the packet's free gap is at least that + 48. The camera's packet has 2006 bytes free
+after the Rating, so about 1100 bytes of padding stay.
+
+v1 photos: `Version="1"`, no `Body`, none of the v2 fields. They are OM-3 photos: the OM-3 ranges hold for them,
+Blacks / Whites −7..7 and Border −5..5 as the v1 firmware wrote them. LookLab reads both versions.
+
 ## XMP fields (v1)
+
+(The first version, 2026-12-14 to v2. v2 above keeps all of it; the table below is still each field's meaning.)
 
 The look a photo was shot with, written into the photo's XMP packet as `cad:` attributes. The single source of truth is
 `docs/xmp-fields.json` (names, order, record offsets, ranges); `docs/xmp-golden.json` holds exact expected text.

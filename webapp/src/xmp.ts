@@ -1,14 +1,19 @@
 // The look in the photo: the camera writes the settings a shot was made with into the JPG's XMP packet as `cad:`
-// attributes (docs/FORMATS.md "XMP fields (v1)"). This is the reference formatter (the firmware's output must match
-// `cadText` byte for byte, docs/xmp-golden.json) and the reader the Control Panel uses to load a look from a photo.
-// Field names, order, record offsets and ranges are read from docs/xmp-fields.json: there is no second table.
+// attributes (docs/FORMATS.md "XMP fields (v2)", and v1 before it). This is the reference formatter (the firmware's
+// output must match `cadText` byte for byte, docs/xmp-golden.json) and the reader LookLab uses to load a look from a
+// photo. Field names, order, record offsets and ranges are read from docs/xmp-fields.json: there is no second table.
+// The record is 88 bytes: the 64 of a LOOKS.BIN record, then (v2) the RGB curves, the colour mix, the Film Grain
+// strength and size and the Channel Swap (firmware editor.s xm_ext).
 import fieldsJson from '../../docs/xmp-fields.json';
-import { lookFromRecord } from './om3';
+import { parseSwap } from './curves';
+import { lookFromRecord, setGrainStrength } from './om3';
 import { WB_MODES, type Look } from './pack';
 
-type Field = { name: string; kind: string; off?: number; min?: number; max?: number };
+type Field = { name: string; kind: string; off?: number; count?: number; value?: string; since?: number; ranges?: { om3: number[]; ep7?: number[] } };
 const FIELDS = fieldsJson.fields as Field[];
-const NS = fieldsJson.namespace, PREFIX = fieldsJson.prefix, VERSION = fieldsJson.version;
+const NS = fieldsJson.namespace, PREFIX = fieldsJson.prefix, VERSION = fieldsJson.version, REC = fieldsJson.record;
+export const BODY = FIELDS.find((f) => f.name === 'Body')!.value!;   // "OM-3"
+const lo = (f: Field) => f.ranges!.om3[0], hi = (f: Field) => f.ranges!.om3[1];
 const NAME_MAX = 15, FILMS = 20;
 const XAP = 'http://ns.adobe.com/xap/1.0/\0';
 const s8 = (b: number) => (b << 24) >> 24;
@@ -27,13 +32,13 @@ export function cadText(rec: Uint8Array, film: number, name: string): string {
   let out = ` xmlns:${PREFIX}="${NS}"`;
   for (const f of FIELDS) {
     let v: string;
-    if (f.kind === 'version') v = String(VERSION);
+    if (f.kind === 'const') v = f.value!;
     else if (f.kind === 'look') { if (!clean) continue; v = clean; }
     else if (f.kind === 'film') v = String(film);
     else if (f.kind === 'half') v = String(halfOf(s8(rec[f.off!])));
     else if (f.kind === 'wbmode') v = String(pairV(rec, f.off!));
     else if (f.kind === 'wbkelvin') { if (pairV(rec, 61) !== CUSTOM_WB) continue; v = String(KELVIN_AT0 + 100 * pairV(rec, f.off!)); }
-    else if (f.kind === 'list12') v = Array.from({ length: 12 }, (_, i) => s8(rec[f.off! + i])).join(',');
+    else if (f.kind === 'list') v = Array.from({ length: f.count! }, (_, i) => s8(rec[f.off! + i])).join(',');
     else v = String(s8(rec[f.off!]));
     out += ` ${PREFIX}:${f.name}="${v}"`;
   }
@@ -60,39 +65,63 @@ const attr = (xml: string, name: string): string | null => {
   const m = new RegExp(`\\s${PREFIX}:${name}="([^"]*)"`).exec(xml);
   return m ? m[1] : null;
 };
-function whole(v: string, f: Field): number {
+/** A whole number in the field's OM-3 range. A photo from another body (v2 cad:Body) is clamped to it, as the shared
+ *  look format does (camera steps, each body clamps); an OM-3 photo out of range is refused. */
+function whole(v: string, f: Field, clamp = false): number {
   if (!/^-?\d+$/.test(v.trim())) throw new Error(`The photo's ${PREFIX}:${f.name} is "${v}", not a whole number.`);
   const n = Number(v);
-  if (n < f.min! || n > f.max!) throw new Error(`The photo's ${PREFIX}:${f.name} is ${n}, outside ${f.min}..${f.max}.`);
+  if (clamp) return Math.max(lo(f), Math.min(hi(f), n));
+  if (n < lo(f) || n > hi(f)) throw new Error(`The photo's ${PREFIX}:${f.name} is ${n}, outside ${lo(f)}..${hi(f)}.`);
   return n;
 }
 
-/** The `cad:` fields of an XMP packet -> the 64-byte record, the film number and the name. Throws a plain message naming the field. */
-export function readCad(xml: string): { rec: Uint8Array; film: number; name: string } {
-  const rec = new Uint8Array(64);
+/** The `cad:` fields of an XMP packet (v1 or v2) -> the 88-byte record (a v1 photo: +64..+87 left 0), the film number,
+ *  the name, the version and the body. Throws a plain message naming the field. */
+export function readCad(xml: string): { rec: Uint8Array; film: number; name: string; version: number; body: string } {
+  const rec = new Uint8Array(REC);
+  const ver = attr(xml, 'Version');
+  if (ver === null) throw new Error(`The photo's ${PREFIX}:Version is missing.`);
+  if (ver !== '1' && ver !== String(VERSION)) throw new Error(`The photo's ${PREFIX}:Version is "${ver}"; this reader knows versions 1 and ${VERSION}.`);
+  const version = Number(ver), body = version === 1 ? BODY : attr(xml, 'Body') ?? '', clamp = body !== BODY;
   let film = 0, name = '';
   for (const f of FIELDS) {
+    if ((f.since ?? 1) > version) continue;                           // a v1 photo: no Body, no curves, mix, grain size, swap
     const v = attr(xml, f.name);
     if (v === null) {
       if (f.kind === 'look' || f.kind === 'wbkelvin') continue;      // only with a name / only with Custom WB
       throw new Error(`The photo's ${PREFIX}:${f.name} is missing.`);
     }
-    if (f.kind === 'version') { if (v !== String(VERSION)) throw new Error(`The photo's ${PREFIX}:Version is "${v}"; this reader knows version ${VERSION}.`); }
+    if (f.kind === 'const') continue;                                // Version (checked above), Body (any body is read)
     else if (f.kind === 'look') name = v.slice(0, NAME_MAX);
-    else if (f.kind === 'film') { film = whole(v, { name: 'Film', kind: 'num', min: 0, max: FILMS }); }
-    else if (f.kind === 'list12') {
+    else if (f.kind === 'film') { film = whole(v, { name: 'Film', kind: 'num', ranges: { om3: [0, FILMS] } }); }
+    else if (f.kind === 'list') {
       const parts = v.split(',');
-      if (parts.length !== 12) throw new Error(`The photo's ${PREFIX}:${f.name} needs 12 numbers, it has ${parts.length}.`);
-      parts.forEach((p, i) => { rec[f.off! + i] = whole(p, f) & 0xff; });
-    } else if (f.kind === 'half') rec[f.off!] = codeOf(whole(v, f)) & 0xff;
+      if (parts.length !== f.count) throw new Error(`The photo's ${PREFIX}:${f.name} needs ${f.count} numbers, it has ${parts.length}.`);
+      parts.forEach((p, i) => { rec[f.off! + i] = whole(p, f, clamp) & 0xff; });
+    } else if (f.kind === 'half') rec[f.off!] = codeOf(whole(v, f, clamp)) & 0xff;
     else if (f.kind === 'wbmode') pairPut(rec, f.off!, whole(v, f));
     else if (f.kind === 'wbkelvin') {
       const k = whole(v, f);
       if ((k - 2000) % 100) throw new Error(`The photo's ${PREFIX}:${f.name} is ${k}, not a multiple of 100.`);
       pairPut(rec, f.off!, (k - KELVIN_AT0) / 100);
-    } else rec[f.off!] = whole(v, f) & 0xff;
+    } else rec[f.off!] = whole(v, f, clamp) & 0xff;
   }
-  return { rec, film, name };
+  return { rec, film, name, version, body };
+}
+
+/** v2: the record's +64..+87 into the look, as lookFromPhotoCode reads an om3.2 code's (om3.ts): curves and mix when
+ *  not flat, the Film Grain strength and size when the look has grain, the Channel Swap when not Off. */
+function applyExtras(l: Look, rec: Uint8Array) {
+  const x = Array.from(rec.subarray(64, 85), s8);
+  const rgb = { r: x.slice(0, 5), g: x.slice(5, 10), b: x.slice(10, 15) }, mix = x.slice(15, 21);
+  if (x.slice(0, 15).some(Boolean)) l.rgb = rgb;
+  if (mix.some(Boolean)) l.mix = mix;
+  if (l.film_grain) {
+    if (rec[85] >= 1 && rec[85] <= 5) setGrainStrength(l, rec[85]);
+    if (rec[86] === 1 || rec[86] === 3) l.grain_size = rec[86];
+  }
+  const swap = parseSwap(rec[87]);
+  if (swap) l.swap = swap;
 }
 
 /** A JPEG made by the patched camera -> its look and film number. Throws plain messages. */
@@ -101,6 +130,8 @@ export function lookFromPhoto(file: Uint8Array): { look: Look; film: number } {
   const xml = findXmp(file);
   if (xml === null) throw new Error('There is no XMP in this photo (or the file is cut short).');
   if (!new RegExp(`\\s${PREFIX}:\\w+="`).test(xml)) throw new Error('This photo has no Caduceus look in it.');
-  const { rec, film, name } = readCad(xml);
-  return { look: lookFromRecord(rec, name || 'Look', true), film };      // the record is v0.28's (split toning codes, +57..+62 set)
+  const { rec, film, name, version } = readCad(xml);
+  const look = lookFromRecord(rec.subarray(0, 64), name || 'Look', true);   // the record is v0.28's (split toning codes, +57..+62 set)
+  if (version >= 2) applyExtras(look, rec);
+  return { look, film };
 }
