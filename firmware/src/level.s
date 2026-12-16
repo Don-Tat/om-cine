@@ -70,16 +70,15 @@ hz_ic:
 9:
  jmp bz_ic
 1:
- mov hz_slot,a0
- retf [],0
+ jmp hzc_rep                      /* lv19: the widget's box checked (levelmenu.s), then hz_slot or hz_eslot */
 2:
  mov hz_eslot,a0
  retf [],0
 
-/* hz_upd: `call hz_upd,[d2,d3,a2,a3],40` from si_upd, a0 = variable 60's buffer ((76,sp) in the updater's frame).
+/* hz_upd0 (lv19; hz_upd up to lv18): `call hz_upd0,[d2,d3,a2,a3],40` from hz_upd (levelmenu.s) <- si_upd, a0 = variable 60's buffer ((76,sp) in the updater's frame).
  * Locals: (0) call slot, (4) the getter's record (12 B: +2 roll x 10, +4 valid, +6 pitch x 10, +8 valid, +10 the
  * camera's orientation), (16) the buffer. */
-hz_upd:
+hz_upd0:
  mov a0,(16,sp)
  call hzc_ld,[d2,d3,a2,a3],20     /* lv14: the record (once a power-on), then the gauge's boxes for the choice, before */
  call hzc_bxs,[d2,d3,a2,a3],20    /* the camera first makes the panel (om-emu: after the updater's first runs) */
@@ -447,9 +446,49 @@ hz_txt:
  LGS hz_s25                       /* lv11: what the line shows (0 Both, 1 Horizontal, 2 Vertical) */
  movbu (hzc_rec + 14),d0
  LGD
- LGS hz_s26                       /* lv14: the gauge (lv17: 0 Camera, 1 Caduceus) */
+ LGS hz_s26                       /* lv14: the gauge (lv17: 0 Standard, 1 Caduceus) */
  movbu (hzc_rec + 15),d0
  LGD
+ LGS hz_s27                       /* lv19: widget boxes put right (hzc_rep), refused; the start before (hz_bcin) */
+ mov (HZ_BC + 16),d0
+ LGD
+ LGS hz_s28
+ mov (hz_brf),d0
+ LGD
+ mov (hz_bprev),d0
+ cmp 0x3142564c,d0
+ beq 31f
+ LGS hz_s29
+ bra 32f
+31:
+ mov hz_bprev + 4,a0              /* lv19: every word's complement right, else memory kept over a quick off / on */
+ mov 5,d3
+33:
+ mov (a0),d0
+ mov (28,a0),d1
+ xor d1,d0
+ not d0
+ cmp 0,d0
+ bne 34f
+ add 4,a0
+ add -1,d3
+ bne 33b
+ LGS hz_s30
+ mov (hz_bprev + 4),d0
+ LGD
+ LGS hz_s31
+ mov (hz_bprev + 8),d0
+ LGD
+ LGS hz_s32
+ mov (hz_bprev + 12),d0
+ LGD
+ LGS hz_s33
+ mov (hz_bprev + 16),d0
+ LGD
+ bra 32f
+34:
+ LGS hz_s34
+32:
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
  mov (hz_c),d0
  LGD
@@ -1113,7 +1152,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 14, 15 = more (lv15
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv17): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv19): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -1166,6 +1205,22 @@ hz_s25:
  .asciz ", shows "
 hz_s26:
  .asciz ", gauge "
+hz_s27:
+ .asciz "; boxes put right "
+hz_s28:
+ .asciz ", refused "
+hz_s29:
+ .asciz "; the start before: no restart seen"
+hz_s30:
+ .asciz "; the start before: RESTARTED, level stage "
+hz_s31:
+ .asciz ", its last update at (us) "
+hz_s32:
+ .asciz ", updates "
+hz_s33:
+ .asciz ", boxes put right "
+hz_s34:
+ .asciz "; the start before: memory kept over a quick off / on (damaged), not a restart"
 hz_s21:
  .asciz "; shown: palette "
 hz_s22:

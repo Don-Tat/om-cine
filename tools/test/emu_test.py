@@ -1347,6 +1347,14 @@ def LEVEL_GAUGE(caduceus, again=False):
 LEVEL_ON = 's1 wait wait ' + LEVEL_GAUGE(True) + ' s1 wait wait'
 
 
+# #167 lv19 (owner, on main: "sporatic reboots and sometimes the level line doesnt show up"): the four level widgets'
+# layout records as a panel made at the wrong moment finds them, put in after Level Gauge > Caduceus wrote the line's:
+# the camera's own (a panel made before hzc_bxs's write) or half-written (the camera's place with the line's size,
+# made during it). The menu opened and closed then makes the panel again from them.
+LEVEL_STOCK_RECS = 'poke:614329a6=8c01920111003400be01920111003400 poke:614329c6=8301920111003400b501920111003400 poke:614329d6=7a0192011a003400ac0192011a003400 poke:614329e6=7201920122003400a401920122003400'
+LEVEL_TORN_RECS = 'poke:614329a6=8c019201a8020802be019201a8020802 poke:614329c6=83019201a8020802b5019201a8020802 poke:614329d6=7a01920154010802ac01920154010802 poke:614329e6=7201920154010802a401920154010802'
+
+
 # #167 lv11: ... Grid Settings, row 8 (lv14; lv11..lv13 row 7), Level Line Shows (after the two colour rows); lv17: after
 # LEVEL_ON, through its pop-up: N down from Both
 def LEVEL_SHOWS(n):
@@ -2543,7 +2551,7 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot(f'{LEVEL_ON} wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv17\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 2: [1-9]\d*[;,].*'
+             expect=[r'^LEVEL \(#167 lv19\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 2: [1-9]\d*[;,].*'
                      r'; colours tilted 0, level 4, shows 0, gauge 1; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
@@ -2573,7 +2581,7 @@ TESTS = {
     'level-shows-side-tilt-only': [
         Boot(f'{LEVEL_ON} {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
              'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
-             expect=[r'^LEVEL \(#167 lv17\): .*; colours tilted 0, level 4, shows 1, gauge 1; ']),
+             expect=[r'^LEVEL \(#167 lv19\): .*; colours tilted 0, level 4, shows 1, gauge 1; ']),
     ],
     # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
     # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
@@ -2601,10 +2609,38 @@ TESTS = {
         Boot('s1 wait wait info wait tilt:1,0 wait wait expect:pxy:450,430,240,255 expect:pxy:200,299,0,20 '
              'tilt:-2,0 wait wait expect:pxy:464,432,240,255 poweroff'),
         Boot('wait wait tilt:-2,0 wait wait expect:pxy:464,432,240,255 expect:pxy:200,299,0,20 s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv17\): .*; colours tilted 0, level 4, shows 0, gauge 0; ']),
+             expect=[r'^LEVEL \(#167 lv19\): .*; colours tilted 0, level 4, shows 0, gauge 0; ']),
     ],
     # ... Level Gauge > Caduceus: the line, level and green, no tick (450,430 dark); then back to Standard: the camera's
     # ticks in their own places again (the stock boxes back once the menu closes).
+    # #167 lv19: a panel made before the line's boxes went in (the camera's own boxes: om-emu shows only a stub of the
+    # line, the owner's camera "sometimes the level line doesnt show up") or while they went in (a half-written box
+    # reaching past the screen: om-emu draws the line off it): hzc_rep puts the widget's box right as it sets its
+    # picture, landscape, portrait and the viewfinder; counted in the LEVEL line. Both caught on lv18's build.
+    'level-line-panel-made-before-the-boxes': [
+        Boot(f'{LEVEL_ON} {LEVEL_STOCK_RECS} menu wait wait menu wait wait info wait tilt:3 wait wait '
+             'expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 tilt:-90,0 wait wait expect:pxy:449,150,140,160 '
+             'eye wait wait tilt:0,0 wait wait expect:pxy:300,384,110,126 s1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv19\): .*, gauge 1; boxes put right [1-9]\d*, refused 0; the start before: no '
+                     r'restart seen;']),
+    ],
+    'level-line-panel-made-half-way-through-the-boxes': [
+        Boot(f'{LEVEL_ON} {LEVEL_TORN_RECS} menu wait wait menu wait wait info wait tilt:3 wait wait '
+             'expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 tilt:-90,0 wait wait expect:pxy:449,150,140,160 '
+             's1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv19\): .*; boxes put right [1-9]\d*, refused 0;']),
+    ],
+    # #167 lv19: the level's restart note (hz_bcin): one kept from the start before (as a restart leaves it: om-emu
+    # starts with clear memory, so put in) is in the LEVEL line; one with a word that does not match its complement
+    # (the camera, lv19: memory kept over a quick off / on, some bits lost) is not called a restart.
+    'level-restart-note-in-the-log': [
+        Boot('s1 wait wait poke:{hz_bprev}=4c56423102000000a08601000700000003000000000000000000000000000000fdffffff5f79fefff8fffffffcffffffffffffff s1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv19\): .*; the start before: RESTARTED, level stage 2, its last update at '
+                     r'\(us\) 100000, updates 7, boxes put right 3[;\r]']),
+        Boot('s1 wait wait poke:{hz_bprev}=4c56423102000000a08601000700008003000000000000000000000000000000fdffffff5f79fefff8fffffffcffffffffffffff s1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv19\): .*; the start before: memory kept over a quick off / on \(damaged\), not '
+                     r'a restart;']),
+    ],
     'level-gauge-caduceus-and-back-to-camera': [
         Boot(f'{LEVEL_ON} info wait tilt:0,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 '
              f'{LEVEL_GAUGE(False, True)} s1 wait wait tilt:1,0 wait wait expect:pxy:450,430,240,255 '
@@ -2614,7 +2650,7 @@ TESTS = {
         Boot(f'{LEVEL_ON} {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv17\): .*; colours tilted 2, level 6, shows 0, gauge 1; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv19\): .*; colours tilted 2, level 6, shows 0, gauge 1; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4

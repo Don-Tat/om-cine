@@ -285,3 +285,36 @@ layout records in build.py `DATA`.
 - Camera, lv17 (2026-12-15): owner "Looks good, but lets rename camera to something else. that doesnt really fit." Log:
   gauge 1 (Caduceus), byte 0 seen 2: 113, 6: 2, 15: 1; the longest picture 3578 us. **lv18**: the camera's own choice
   is named **Standard** (the owner's pick; the OM-3's menus use it for the camera's usual setting); values unchanged.
+
+### lv19: the box race (2026-12-15, on main after #186)
+- Owner (main / v0.42 builds, Level Gauge on Caduceus): "sporatic reboots and sometimes the level line doesnt show
+  up ... it seems random". The card's SDLOAD.TXT: one start after a **restart** (the loader's breadcrumbs kept: "the
+  start before: step 12, ... heartbeats 19, the last at 6943 ms"), the camera up about 7 s. Analysis, not proven.
+- Since lv17 the build leaves the four level widgets' layout records stock and hzc_bxs writes the line's at the first
+  level update after power-on. The camera copies a record into its widget (object: vtable 0x6135993c, the box
+  {x, y, w, h} of the screen it is on at +8; copied at 0x610c9297..0x610c92bd, four separate halfword reads) when it
+  makes the panel. **A panel made before the write** keeps the camera's 17 x 52 boxes: om-emu shows only a stub of
+  the line until the menu, playback or the eye sensor makes the panel again. **A panel made during the write** can
+  take a half-written box, the camera's place with the line's size, reaching past the bottom of the screen: om-emu
+  draws the line partly off it; on the camera such a draw could run past the screen's memory (a guess for the
+  restarts). om-emu cannot show the timing: its level updates come first ('start'), the level boxes are read at the
+  first 'wait'. Standard writes the stock values over the same stock values (no risk); up to lv16 the line's boxes
+  were in the build.
+- **lv19:** (1) hzc_bxs writes the 64 B under the firmware lock (LOCK / UNLOCK, as lg_write). (2) hzc_rep (from hz_ic,
+  while hz_on, for 12105 / 12095 / 12096 / 12097): when the widget sets its picture (ic_get called from 0x610db121,
+  MDR 0x610db128; a3 = the widget + 132, om-emu) and its box is the camera's own or half-written, it gets the line's
+  box for its screen (by x, y: either set's), x, y first; counted; a box that is neither: the empty picture
+  (refused). (3) A restart note, HZ_BC 0xa103ef40 (uncached scratch after the loader's breadcrumbs, before
+  0x6103f000; dg_rix ends ~0x6103e344): 'LVB1', the stage (1 a level update, 2 writing the boxes, 3 written, 0 none),
+  the counter at the last update, updates, boxes put right; kept in hz_bprev at the first update of a power-on. The
+  LEVEL line: "boxes put right N, refused N; the start before: no restart seen / RESTARTED, level stage S, ...".
+- Tests: level-line-panel-made-before-the-boxes and level-line-panel-made-half-way-through-the-boxes (records poked,
+  the panel made again by the menu): caught on lv18's build (the line's pixel dark, Y 11); level-restart-note-in-the-
+  log (hz_bprev poked). All 22 level and nearby tests pass; static_check passes.
+- Camera, lv19 (2026-12-15): owner "looks good to me" (many power-ons). Log: boxes put right 0 (the race did not
+  happen), byte 0 seen once **1** (new; left to the camera); "the start before: RESTARTED, level stage 0, ... updates
+  2147483738, boxes put right 67141632": 'LVB1' kept, the counts damaged (bit 31, stray bits): memory kept over a
+  quick off / on with bits lost, not a restart. So the note now keeps each word's complement 28 B on (52 B, to
+  0x6103ef74) and the LEVEL line says RESTARTED only when every one is right, else "memory kept over a quick off / on
+  (damaged), not a restart" (test level-restart-note-in-the-log, both). SDLOAD.TXT in that test: one line, "start 1"
+  written over the first line at each start (only the newest start kept; the loader's, not the level's).
