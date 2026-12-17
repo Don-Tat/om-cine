@@ -203,22 +203,37 @@ lu_sv:
  mov LU_ID,d0
  jmp si_sv
 
-/* ls_upd <- screeninfo.s si_upd's end (jmp; the shooting screen updater's frame: item buffers at (slot,sp); the
- * shutter speed's at (88,sp): +0 display code, +4 shown, +5 dial-set highlight, +7 2 = seconds, +20 dial mark; the
- * ISO's in the one at (4,sp): +2 shown, +64 2 while a dial sets it, +407 dial mark, +409 Auto, +412 the ISO (u32)).
- * For each dial (front, mark 2; rear, mark 1) whose job now is 1173 or 112: the mark on that item, and for LS_SHOW
- * after a step of it the setting's own value. d0 / d1 / a0 / a1 free, d2 / d3 / a2 / a3 kept. On to pk_si. */
+/* ls_upd <- screeninfo.s si_upd's end (jmp; the shooting screen updater's frame: item buffers at (slot,sp), the
+ * shutter speed's at (88,sp), the ISO's in the one at (4,sp)): ls_mk on them. d0 / d1 / a0 / a1 free, d2 / d3 / a2 /
+ * a3 kept. On to pk_si. At viewfinder Styles 1 / 2 the camera's second updater (0x611d307b) then fills both items
+ * again from its own dial choices and sends them without our mark: level.s hz_h2 calls ls_mk there too. */
 ls_upd:
+ movm [d2,d3,a2,a3],(sp)
+ add -8,sp                        /* (0) call slot, (4) MDR */
+ mov mdr,d0
+ mov d0,(4,sp)
+ mov (24 + 88,sp),a0
+ mov (24 + 4,sp),a1
+ call ls_mk,[d2,d3,a2,a3],28
+ mov (4,sp),d0
+ mov d0,mdr
+ add 8,sp
+ movm (sp),[d2,d3,a2,a3]
+ jmp pk_si
+
+/* ls_mk: `call ls_mk,[d2,d3,a2,a3],28`, a0 = the shutter speed's buffer (GUI variable 33: +0 display code, +4 shown,
+ * +5 dial-set highlight, +7 2 = seconds, +20 dial mark), a1 = the ISO's (variable 38: +2 shown, +64 2 while a dial
+ * sets it, +407 dial mark, +409 Auto, +412 the ISO, u32). For each dial (front, mark 2; rear, mark 1) whose job now is
+ * 1173 or 112: the mark on that item, and for LS_SHOW after a step of it the setting's own value. */
+ls_mk:
+ mov a0,(4,sp)                    /* (0) call slot, (4) the shutter speed's buffer, (8) the ISO's */
+ mov a1,(8,sp)
  movhu (STATE),d0
  cmp 0,d0
  beq 9f                           /* before the first shutter event: nothing (start-up left alone) */
  movbu (el_hold),d0
  cmp 0,d0
  bne 9f
- movm [d2,d3,a2,a3],(sp)
- add -12,sp                       /* (0) call slot, (4) MDR */
- mov mdr,d0
- mov d0,(4,sp)
  clr d2                           /* d2: bit 0 show 1173's value, bit 1 show 112's (a step within LS_SHOW) */
  movbu (ls_adj),d0
  cmp 0,d0
@@ -263,7 +278,7 @@ ls_ua:                            /* (a label for the emulator tests: each dial'
  beq 3f
  bra 7f
 2:                                /* Lowest S/S: the shutter speed */
- mov (12 + 16 + 88,sp),a2
+ mov (4,sp),a2
  cmp 0,a2
  beq 7f
  movbu (4,a2),d0
@@ -311,7 +326,7 @@ ls_um:                            /* (for the tests: shown) */
  mov d0,(ls_nsh)
  bra 7f
 3:                                /* ISO upper limit: the ISO */
- mov (12 + 16 + 4,sp),a2
+ mov (8,sp),a2
  cmp 0,a2
  beq 7f
  movbu (2,a2),d0
@@ -358,12 +373,8 @@ ls_um:                            /* (for the tests: shown) */
  add -1,a3
  cmp 0,a3
  bne ls_ua
- mov (4,sp),d0
- mov d0,mdr
- add 12,sp
- movm (sp),[d2,d3,a2,a3]
 9:
- jmp pk_si
+ ret [d2,d3,a2,a3],28
 
 ls_str:                           /* jmp from editor.s st_stk (the string getter's chain, its frame, ret [d2],8; d0 the
                                    * id): our name, else on to dialswap.s ds_str as before */

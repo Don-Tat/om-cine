@@ -1686,6 +1686,24 @@ LU_SET = ('s1 wait wait menu wait' + ' left' * 12 + ' wait down wait ok wait ok 
 # ... its position-2 rear box (the third) instead: ISO by default, down three times (WB, CWB Kelvin, ours).
 LS_SET2 = ('s1 wait wait menu wait' + ' left' * 12 + ' wait down wait ok wait ok wait down wait ok wait right wait right '
            'wait down wait down wait down wait ok wait s1 wait wait')
+# ... then EVF Style n from there (the menu opens again on Custom Menu 1; three pages right, 4. Information's first row,
+# its picker left from Style 3), off: the next boot looks through the viewfinder in that style.
+def LS_THEN_EVF_STYLE(n):
+    return (' menu wait right wait right wait right wait ok wait' + ' left wait' * (3 - n) +
+            ' ok wait menu wait s1 wait wait poweroff')
+
+
+# The numbers the screen draws, read from the GUI variables (their records 16 B from 0x603701a4, the value's pointer at
+# +8): the shutter speed's display code (33 +0: 1/250 = 25000, 1/400 = 40000), the ISO (38 +412, u32).
+SPEED_SHOWN = lambda n: f'expect:mem:603703bc+0*+0={struct.pack("<I", n).hex()}'
+ISO_SHOWN = lambda n: f'expect:mem:6037040c+0*+19c={struct.pack("<I", n).hex()}'
+
+
+def second_updater_ran(hits):
+    """The camera's second shooting-screen updater sent items (it does at viewfinder Styles 1 / 2 only)."""
+    return [] if hits else ['the second updater never ran: not at viewfinder Style 1 / 2']
+
+
 # ... then Delete set to Dial Swap from there (the menu opens again on Custom Menu 1, Dial Settings: Button Settings is
 # just above; DS_DELETE's own path starts from the P menu's first page and does not reach it after LS_SET2).
 LS_DEL = (' menu wait up wait ok wait ok wait' + ' down' * 10 + ' wait ok wait right wait ok wait s1 wait wait')
@@ -1982,6 +2000,47 @@ TESTS = {
         # (lit), the setting's value is not shown (owner, 2026-12-07: "so I know what function I am using")
         Boot(f'{LS_SET} s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
             r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked [1-9]\d*$']),
+    ],
+    # ... in the viewfinder at Styles 1 / 2 too (on the camera the speed and the ISO stayed white there): the camera's
+    # second updater fills both items again after ours, so it sent them without the mark at each update (level.s hz_h2).
+    'lowest-ss-dial-marks-the-speed-at-viewfinder-style-1': [   # at rest and after a step: never sent without the mark
+        Boot(f'{LS_SET}{LS_THEN_EVF_STYLE(1)}', mode_dial=MODE_DIAL_A),
+        Boot('s1 wait wait varbad:33:20:0 wait sub-1 wait wait wait expect:novarbad s1 wait wait poweroff',
+             mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',), hits=second_updater_ran,
+             expect=[r'^Lowest S/S: 2048, dial steps 1, turned on 1, turned off 0, shown [1-9]\d*, marked [1-9]\d*$']),
+    ],
+    # ... and the number: the minimum set (three steps: on, 1/320, 1/400) for 2 s, then the camera's own speed again.
+    # om-emu has no exposure: its speed is always 1/250 and its ISO 200, whatever the minimum or the limit (a camera
+    # would not go slower than the minimum while Auto ISO has room). Read right after the steps: with a watch on,
+    # om-emu's microsecond clock runs ahead and the 2 s can end within one `wait`.
+    'lowest-ss-value-shown-at-viewfinder-style-1': [
+        Boot(f'{LS_SET}{LS_THEN_EVF_STYLE(1)}', mode_dial=MODE_DIAL_A),
+        Boot(f's1 wait wait {SPEED_SHOWN(25000)} sub-1 sub-1 sub-1 {SPEED_SHOWN(40000)} wait wait wait '
+             f'{SPEED_SHOWN(25000)} s1 wait wait poweroff', mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),),
+             watch=('hz_h2',), hits=second_updater_ran),
+    ],
+    'lowest-ss-dial-marks-the-speed-at-viewfinder-style-2': [
+        Boot(f'{LS_SET}{LS_THEN_EVF_STYLE(2)}', mode_dial=MODE_DIAL_A),
+        Boot('s1 wait wait varbad:33:20:0 wait sub-1 wait wait wait expect:novarbad s1 wait wait poweroff',
+             mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',), hits=second_updater_ran),
+    ],
+    'iso-limit-dial-marks-the-iso-at-viewfinder-style-1': [
+        Boot(f'{LU_SET}{LS_THEN_EVF_STYLE(1)}', mode_dial=MODE_DIAL_A),
+        Boot('s1 wait wait varbad:38:407:0 wait sub-1 wait wait wait expect:novarbad s1 wait wait poweroff',
+             mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',), hits=second_updater_ran,
+             expect=[r'^ISO upper limit: 3413, dial steps 1, stopped at the default 0, shown [1-9]\d*, marked [1-9]\d*$']),
+    ],
+    # ... and the number: the limit set (three steps: ISO 51200) for 2 s, then the camera's own ISO (om-emu's 200) again
+    'iso-limit-value-shown-at-viewfinder-style-1': [
+        Boot(f'{LU_SET}{LS_THEN_EVF_STYLE(1)}', mode_dial=MODE_DIAL_A),
+        Boot(f's1 wait wait {ISO_SHOWN(200)} sub-1 sub-1 sub-1 {ISO_SHOWN(51200)} wait wait wait {ISO_SHOWN(200)} '
+             's1 wait wait poweroff', mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',),
+             hits=second_updater_ran),
+    ],
+    'iso-limit-dial-leaves-the-speed-at-viewfinder-style-1': [   # behaviour left alone: no dial on the speed, no mark
+        Boot(f'{LU_SET}{LS_THEN_EVF_STYLE(1)}', mode_dial=MODE_DIAL_A),
+        Boot('s1 wait wait varbad:33:20:1 wait sub-1 wait wait wait expect:novarbad s1 wait wait poweroff',
+             mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',), hits=second_updater_ran),
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),

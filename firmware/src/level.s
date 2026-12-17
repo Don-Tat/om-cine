@@ -347,8 +347,10 @@ hz_upd0:
 /* hz_h2 <- .hook_lv2 (jmp, lv4): the camera's second shooting-screen updater 0x611d307b (called from the first at
  * 0x612309b7 and from 0x61287cce / 0x6128814f), after its 38 item fills and before it compares each item buffer with
  * its last copy (0x611d33d8). The camera sends the level display through it most of the time (lv3's log: 19 runs of
- * .hook_si in a test that showed the level for long); om-emu never runs it. Its frame: variable 60's buffer at (48,sp)
- * (as 0x611d32bd and 0x611d34ee). d0 / d1 / a0 / a1 are free here (reloaded before use); the rest kept. */
+ * .hook_si in a test that showed the level for long); it fills them only at viewfinder Styles 1 / 2 (om-emu runs it
+ * there). Its frame: variable 60's buffer at (48,sp) (as 0x611d32bd and 0x611d34ee), the shutter speed's (33) at
+ * (28,sp) and the ISO's (38) at (36,sp): after the level, the dial's mark on those two (minss.s ls_mk; this updater
+ * just wrote them without it). d0 / d1 / a0 / a1 are free here (reloaded before use); the rest kept. */
 hz_h2:
  movm [d2,d3,a2,a3],(sp)
  add -8,sp
@@ -359,6 +361,9 @@ hz_h2:
  mov d0,(hz_n2)
  mov (24 + 48,sp),a0
  call hz_upd,[d2,d3,a2,a3],40
+ mov (24 + 28,sp),a0
+ mov (24 + 36,sp),a1
+ call ls_mk,[d2,d3,a2,a3],28
  mov (4,sp),d0
  mov d0,mdr
  add 8,sp

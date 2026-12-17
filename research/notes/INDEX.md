@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (73), buttons-dials (26), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (58), grain (32), halation (20), looklab (23), menus (66), misc (2), performance (12), releases (82), screen-info (12), shading (5), split-tone (23), start-up (16), tone-colour (76), tooling (9), video (2)
+Areas: borders (20), bugs (73), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (58), grain (32), halation (20), looklab (23), menus (66), misc (2), performance (12), releases (82), screen-info (13), shading (5), split-tone (23), start-up (16), tone-colour (76), tooling (9), video (2)
 
+- 2026-12-17 camera-tested buttons-dials,screen-info [Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)](2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)
 - 2026-12-16 camera-tested tone-colour [#172 H/S/L gradients at 6 degrees a step: camera check passed (SD card build)](2026-12-16-172-hue-gradients-camera-result.md)
 - 2026-12-15 camera-tested menus,split-tone,tone-colour ["Reset [OK Hold]" was hidden by the band on H/S/L and Split Tone; the gradients' places at viewfinder Styles 1 and 2](2026-12-15-reset-hint-hidden-by-the-band-and-viewfinder-styles-1-and-2.md)
 - 2026-12-15 emulator looklab,code-space [The look in the photo, XMP fields v2: Body, RGB curves, colour mix, grain, Channel Swap (emulator only, camera test pending)](2026-12-15-look-in-photo-xmp-fields-v2.md)
