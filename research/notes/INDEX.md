@@ -7,7 +7,7 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (74), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (60), grain (33), halation (20), looklab (30), menus (68), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (88), tooling (12), video (2)
+Areas: borders (20), bugs (74), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (60), grain (33), halation (20), looklab (31), menus (68), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (89), tooling (12), video (2)
 
 - 2026-12-17 camera-tested looklab,tone-colour [WB shift and Color Mix work in the sensor's light: the exports' film maths is within 0.7 to 0.8 of the camera](2026-12-17-wb-shift-and-colour-mix-in-the-sensors-light.md)
 - 2026-12-17 camera-tested tone-colour [The stock 12 colour areas are found: two rings of six, in the table at 0x606ba608](2026-12-17-stock-colour-areas-found.md)
@@ -18,6 +18,7 @@ Areas: borders (20), bugs (74), buttons-dials (27), code-space (22), crop (29), 
 - 2026-12-17 analysis tone-colour,looklab,films,bugs,tooling [How LookLab's Lightroom profiles and presets are made, and how close they come](2026-12-17-lightroom-export.md)
 - 2026-12-17 analysis looklab,grain,shading,tone-colour [Lightroom's grain, vignette and Clarity matched to the camera's effects](2026-12-17-lightroom-effects-matched-to-the-camera.md)
 - 2026-12-17 camera-tested tone-colour,looklab,menus [Hue, Saturation and Lightness measured on all 12 colors: one strength each, and Hue turns a pale color less](2026-12-17-hsl-strength-on-all-12-colours.md)
+- 2026-12-17 analysis looklab,tone-colour [LookLab's grade fit finds the RGB curves by fitting them alone first](2026-12-17-grade-fit-curves-first.md)
 - 2026-12-17 camera-tested buttons-dials,screen-info [Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)](2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)
 - 2026-12-17 analysis tone-colour,tooling [A model that calculates what the camera's and Lightroom's colour sliders do](2026-12-17-colour-model.md)
 - 2026-12-17 camera-tested tone-colour [A colour's Hue effect is a tent that peaks where two areas of the other ring meet](2026-12-17-colour-area-shape-is-a-tent.md)

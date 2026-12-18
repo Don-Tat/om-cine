@@ -225,7 +225,10 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
     mw = [mw[0] / t, mw[1] / t, mw[2] / t];
   }
   const cosS = new Float64Array(BINS), sinS = new Float64Array(BINS);
-  for (let b = 0; b < BINS; b++) { cosS[b] = lut.satMul[b] * Math.cos(lut.shift[b]); sinS[b] = lut.satMul[b] * Math.sin(lut.shift[b]); }
+  for (let b = 0; b < BINS; b++) {
+    const t = lut.shift[b], m = lut.satMul[b];
+    if (t) { cosS[b] = m * Math.cos(t); sinS[b] = m * Math.sin(t); } else cosS[b] = m;   // most looks turn few colours
+  }
   for (let i = 0; i < n; i++) {
     const q = i * 3;
     const r = img[q], g = img[q + 1], b = img[q + 2];

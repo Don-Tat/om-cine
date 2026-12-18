@@ -30,28 +30,52 @@ export const lstar = (c: Rgb) => {
   return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
 };
 
+/** Colour s's share of its effect at a Cb / Cr angle: 1 at its peak, 0 outside its area. */
+function areaWeight(s: number, angle: number): number {
+  const at = mod360(angle - CAM.from[s]), len = CAM.length[s], peak = mod360(CAM.peak[s] - CAM.from[s]);
+  return at >= len ? 0 : at < peak ? at / peak : (len - at) / (len - peak);
+}
+/** Colour s's Hue / Saturation / Light effect at its peak. */
+function peakEffect(look: Look, s: number, steps: HueSteps): { hue: number; sat: number; light: number } {
+  const row = (v: number) => clamp(Math.round(v), -STEP0, STEP0) + STEP0;
+  return { hue: (steps === 'flat' ? CAM.step.hueFlat : CAM.step.hue)[row(look.hue[s])][s], sat: CAM.step.sat[row(look.sat[s])][s], light: CAM.step.light[row(look.light[s])] };
+}
 /** What the 12 colours' Hue / Saturation / Light do at a Cb / Cr angle: the turn in degrees, the chroma's change (0.2 =
  *  20 % more) and the change of Y per chroma. */
 function sliders12(look: Look, angle: number, steps: HueSteps = hueStepsNow()): { hue: number; sat: number; light: number } {
-  const out = { hue: 0, sat: 0, light: 0 }, hueTab = steps === 'flat' ? CAM.step.hueFlat : CAM.step.hue;
+  const out = { hue: 0, sat: 0, light: 0 };
   for (let s = 0; s < 12; s++) {
-    const at = mod360(angle - CAM.from[s]), len = CAM.length[s], peak = mod360(CAM.peak[s] - CAM.from[s]);
-    if (at >= len) continue;
-    const w = at < peak ? at / peak : (len - at) / (len - peak);
-    const row = (v: number) => clamp(Math.round(v), -STEP0, STEP0) + STEP0;
-    out.hue += w * hueTab[row(look.hue[s])][s];
-    out.sat += w * CAM.step.sat[row(look.sat[s])][s];
-    out.light += w * CAM.step.light[row(look.light[s])];
+    const w = areaWeight(s, angle);
+    if (!w) continue;
+    const e = peakEffect(look, s, steps);
+    out.hue += w * e.hue; out.sat += w * e.sat; out.light += w * e.light;
   }
   return out;
 }
 /** The share of the Hue turn a colour of chroma ch gets: the camera turns a pale colour less, in proportion to its chroma. */
 export const hueShare = (ch: number) => Math.min(1, ch / CAM.hueFull);
+/** Each colour's weight in each of `bins` angles round the circle (12 x bins). It never changes, so it is kept. */
+const areaTables = new Map<number, Float64Array[]>();
+function areasOf(bins: number): Float64Array[] {
+  let areas = areaTables.get(bins);
+  if (!areas) {
+    areas = Array.from({ length: 12 }, (_, s) => new Float64Array(bins).map((_, b) => areaWeight(s, ((b + 0.5) * 360) / bins)));
+    areaTables.set(bins, areas);
+  }
+  return areas;
+}
 /** sliders12 for `bins` angles round the circle: the chroma's factor, the turn in radians (of a colour strong enough for
  *  all of it, see hueShare), the change of Y per chroma. */
-export function sliderBins(look: Look, bins: number, steps?: HueSteps): { satMul: Float32Array; shift: Float32Array; light: Float32Array } {
-  const d = Array.from({ length: bins }, (_, b) => sliders12(look, ((b + 0.5) * 360) / bins, steps));
-  return { satMul: Float32Array.from(d, (x) => Math.max(0, 1 + x.sat)), shift: Float32Array.from(d, (x) => (x.hue * Math.PI) / 180), light: Float32Array.from(d, (x) => x.light) };
+export function sliderBins(look: Look, bins: number, steps: HueSteps = hueStepsNow()): { satMul: Float32Array; shift: Float32Array; light: Float32Array } {
+  const areas = areasOf(bins), hue = new Float64Array(bins), sat = new Float64Array(bins), lum = new Float64Array(bins);
+  for (let s = 0; s < 12; s++) {
+    const e = peakEffect(look, s, steps), w = areas[s];
+    if (!e.hue && !e.sat && !e.light) continue;
+    for (let b = 0; b < bins; b++) { hue[b] += w[b] * e.hue; sat[b] += w[b] * e.sat; lum[b] += w[b] * e.light; }
+  }
+  const satMul = new Float32Array(bins), shift = new Float32Array(bins), light = new Float32Array(bins);
+  for (let b = 0; b < bins; b++) { satMul[b] = Math.max(0, 1 + sat[b]); shift[b] = (hue[b] * Math.PI) / 180; light[b] = lum[b]; }
+  return { satMul, shift, light };
 }
 /** The camera's Cb and Cr stop at half the range: a strong colour keeps its Y and loses colour there. */
 export const CHROMA_MAX = 0.5;

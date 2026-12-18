@@ -149,11 +149,12 @@ describe('Lightroom presets', () => {
 describe('RGB curves and Color Mix in the fit (v0.30)', () => {
   // each channel bent on its own, black and white kept: warm mid-tones with neutral whites, which WB can't do
   const bent: Transform = ([r, g, b]) => [r ** 0.8, g, b ** 1.25];
-  it('fits a grade that bends each channel, the RGB curves never making it worse', async () => {
-    // Whether the step-by-step search reaches the curves here depends on its path (2026-12-17: it stops at a WB shift
-    // and split toning, 1.82, while one red step on another start gives 1.21).
+  it('fits a grade that bends each channel with the RGB curves', async () => {
+    // A WB shift alone gets part of the way (1.70): the fit must not stop there (#209).
     const r = await fitLook(bent, 'Bent');
-    if (r.look.rgb) expect(Math.max(...r.look.rgb.r, ...r.look.rgb.b.map((x) => -x))).toBeGreaterThan(0);   // red up or blue down
+    expect(r.look.rgb).toBeDefined();
+    expect(Math.max(...r.look.rgb!.r, ...r.look.rgb!.b.map((x) => -x))).toBeGreaterThan(0);   // red up or blue down
+    expect(r.after).toBeLessThanOrEqual(1.21);
     expect(r.after).toBeLessThan(r.before * 0.5);
     const off = await fitLook(bent, 'Bent', undefined, { curves: false });   // older firmware: as before, no curves or mix
     expect(off.look.rgb).toBeUndefined(); expect(off.look.mix).toBeUndefined();
