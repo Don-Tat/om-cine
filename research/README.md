@@ -132,6 +132,7 @@ or change the paths to yours.
 | `shading/` | live | `emu_check.py`: the gentler Shading vignette (`vg_run`) against `firmware/shading.py`, in om-emu. |
 | `splittone/` | live | `curves.py` (the camera's RGB gamma curves and their grey tints), `model.py` (our split-tone curves and preview), `probe_test.py`, `mk_ncall_sel.py`, `copier_test.py`, `stage_test.py` (emulator runs of the stock selector, copier and stage via `ncall`). |
 | `film-grading/` | live | Film looks graded on the camera (2026-11-11): the measured slider response, the camera model and the solver behind `webapp/scripts/films.py` `GRADED`. See its README. |
+| [`sl-steps/`](sl-steps/README.md) | live | The camera's 12 colours and Lightroom's sliders, measured: the model behind LookLab's Lightroom profiles, presets and imports, and the tools to check them again. |
 | `showcase/` | live | Makes the tour's pictures (`make.sh`). See its README. |
 | `emulator/` | live | More om-emu scripts. The main driver `session_ed1.mjs` and `card_add_file.py` / `card_get_file.py` are in `../tools/emulator/`. Here: `gapprobe.mjs` (which RAM the firmware writes), `nav.mjs` and `trace_edit.mjs` (walk and trace the UI), `issue54_sim.py` (#54's dial turn simulated), `slice_test.py`, `alias.mjs`, `session_probe2.mjs`. |
 | `upkey/` | record | Assignable up key for stills (2026-11-10, camera-tested as a test build on v0.26.2): `make_upkey.py`, hooks `up.s` / `upic.s` (`assemble.sh`), om-emu driver `drive.mjs`. Notes: `notes/2026-11-09-arrow-keys-and-button-function.md`. |

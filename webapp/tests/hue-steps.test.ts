@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { hueToEven, om3Cal, OM3_CAL, OM3_HUE_EVEN, setHueSteps } from '../src/preview';
+import { sliderBins } from '../src/camcolour';
+import { blankLook } from '../src/pack';
+import { hueToEven, setHueSteps } from '../src/preview';
 import { filmByName, filmLook } from '../src/om3films';
 
-// #172: from v0.42 every colour turns 6 degrees a Hue step; up to v0.41 each turned its own amount (OM3_HUE_FLAT).
+// #172: Hue raw a step, the same for every colour: 1000 up to v0.41 (OM3_HUE_FLAT), 860 from v0.42 (OM3_HUE_EVEN).
 describe('even hue steps (#172)', () => {
   afterEach(() => setHueSteps('even'));
 
@@ -29,12 +31,12 @@ describe('even hue steps (#172)', () => {
     expect(hueToEven(new Array(12).fill(-5)).every((v) => v === -5)).toBe(true);
   });
 
-  it('keeps today\'s preview on the flat firmware and turns every colour 6 degrees a step on v0.42', () => {
-    expect(om3Cal('flat')).toBe(OM3_CAL);
-    const even = om3Cal('even');
-    for (let k = 0; k < 12; k++) {
-      expect(even.hueDown[k]).toBe(OM3_HUE_EVEN);
-      expect(even.hueUp[k]).toBe(OM3_HUE_EVEN);
-    }
+  it('the preview turns every strong colour 5 to 10 degrees a step on v0.42, and other amounts on the flat firmware', () => {
+    const peaks = (steps: 'flat' | 'even') => Array.from({ length: 12 }, (_, k) => {
+      const l = blankLook('colour', 'x'); l.hue[k] = 5;
+      return (Math.max(...sliderBins(l, 720, steps).shift.map(Math.abs)) * 180) / Math.PI;
+    });
+    peaks('even').forEach((v) => { expect(v).toBeGreaterThan(24); expect(v).toBeLessThan(51); });
+    expect(peaks('flat')).not.toEqual(peaks('even'));
   });
 });

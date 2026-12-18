@@ -14,7 +14,8 @@ import { ISO_VALUES, applyFilmIsoBin, filmIsoBin, isoName, readFilmIsoBin } from
 import { FILMS_BIN, FILMS_PARTS, filmsBin, filmsParts } from './filmsfile';
 import { applyCurvesBin, curvesBin, readCurvesBin } from './curvesbin';
 import { rrpreset } from './rapidraw';
-import { c1Style, lrPreset } from './presetexport';
+import { c1Style, lightroomZip, lrProfilePreset } from './presetexport';
+import { lrProfile } from './lrprofile';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
 import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
@@ -44,7 +45,7 @@ import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExt
 import { lookFromPhoto } from './xmp';
 // ---------------------------------------------------------------- state
 /** The firmware chosen under Export › Firmware on the camera (v0.41 – v0.41.1 by default, from 2026-12-16, until v0.42
- *  is a full release; 2026-12-15 v0.42 for a day; v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: every colour 6 degrees a Hue step), as
+ *  is a full release; 2026-12-15 v0.42 for a day; v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: 860 raw a Hue step for every colour), as
  *  the films' Hue numbers (filmLook) and the preview follow them. */
 const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44'];
 const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 43; };
@@ -143,6 +144,12 @@ try {
   const sp = localStorage.getItem(STORE_SPARE);
   if (sp) { O.more.push(parseLook(JSON.parse(sp), 'extra look')); localStorage.removeItem(STORE_SPARE); LISTS.more[LISTS.current] = O.more; storeLists(); }
 } catch { /* storage blocked or a damaged look */ }
+
+/** A film for Lightroom: its profile and the preset that selects it. */
+async function lightroomFiles(l: Look, name: string, group?: string) {
+  return [{ name: `${name}-profile`, xmp: await lrProfile(l, group) }, { name: `${name}-preset`, xmp: lrProfilePreset(l, group) }];
+}
+
 /** The films after FILM 20 in a list or file (anything that isn't a look is left out). */
 function parseMore(v: unknown): Look[] {
   const out: Look[] = [];
@@ -2831,7 +2838,7 @@ async function gradeDialog(f: File) {
   look.notes = `Made from the ${kind} "${title}" (an approximation with the camera's own settings).`.slice(0, 200);
   if (extras) {
     const x = extras.look;
-    if (x.film_grain) look.film_grain = x.film_grain;
+    if (x.film_grain) Object.assign(look, { film_grain: x.film_grain, grain_strength: x.grain_strength, grain_size: x.grain_size });
     if (x.vignette) look.vignette = x.vignette;
     if (x.effect) look.effect = x.effect;
     if (x.advice?.sharpness) look.advice.sharpness = x.advice.sharpness;
@@ -2955,8 +2962,8 @@ async function om3ShareProfile(l: Look) {
       h('div', {}, h('b', {}, 'RapidRAW preset'), h('p', { class: 'help' }, 'This look as a .rrpreset for RapidRAW (Presets › Import), for ORF files. An approximation of the camera look.')),
       h('button', { onclick: () => download(`${rrName(l.name)}.rrpreset`, rrpreset(bankPack([l]), 0), 'application/json') }, 'Download')),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Lightroom preset (.xmp)'), h('p', { class: 'help' }, 'This look for Lightroom or Camera Raw (Presets › Import Presets), for raw files: Camera Natural profile, colours, curves, split toning, grain. An approximation of the camera look.')),
-      h('button', { onclick: () => download(`${rrName(l.name)}.xmp`, lrPreset(l), 'application/rdf+xml') }, 'Download')),
+      h('div', {}, h('b', {}, 'Lightroom preset (.xmp)'), h('p', { class: 'help' }, 'The closest match to the camera: this look as a preset for Lightroom or Camera Raw, made for OM-3 raw files (other cameras\' work too, less exactly). Its colours and tone are in a profile the preset selects. The preset adds the white balance, sharpening, grain, vignetting and Clarity. Unzip and read the README first: it says what to delete before you import. Leaves your sliders free.')),
+      h('button', { onclick: async () => download(`${rrName(l.name)}-lightroom.zip`, lightroomZip(await lightroomFiles(l, rrName(l.name))), 'application/zip') }, 'Download')),
     h('div', { class: 'ex-row' },
       h('div', {}, h('b', {}, 'Capture One style (.costyle)'), h('p', { class: 'help' }, 'This look for Capture One (Styles › Import), for raw files: curves, split toning as Color Balance, grain. The per-colour changes can\'t be written (the Color Editor\'s format isn\'t published). An approximation.')),
       h('button', { onclick: () => download(`${rrName(l.name)}.costyle`, c1Style(l), 'application/xml') }, 'Download'))));
@@ -3084,7 +3091,6 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
   const busy = async (b: HTMLButtonElement, f: () => Promise<void>) => { b.disabled = true; try { await f(); } catch (e) { toast((e as Error).message, 'err'); } finally { b.disabled = probs.length > 0; } };
   const looks = O.bank.flat().filter(Boolean) as Look[];
   const rrAll = () => makeZip(looks.map((l, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${rrName(l.name)}.rrpreset`, data: new TextEncoder().encode(rrpreset(bankPack(looks), i)) })));
-  const lrAll = () => makeZip(looks.map((l, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${rrName(l.name)}.xmp`, data: new TextEncoder().encode(lrPreset(l, `Caduceus · ${O.name}`)) })));
   const c1All = () => makeZip(looks.map((l, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${rrName(l.name)}.costyle`, data: new TextEncoder().encode(c1Style(l)) })));
   const fmt = (p: Problem) => (p.look !== undefined ? `${at(Math.floor(p.look / PER), p.look % PER)} (${O.bank[Math.floor(p.look / PER)][p.look % PER]?.name || 'no name'}): ` : '') + p.message;
   const toCard: HTMLButtonElement = h('button', { class: 'primary', disabled: probs.length > 0, onclick: () => busy(toCard, async () => om3ToCard(await cardFiles())) }, 'Save to card…');
@@ -3102,12 +3108,20 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
     h('div', {}, h('b', {}, 'Film Rolls canisters (ROLLART.BIN)'), h('p', { class: 'help' }, 'Each film\'s canister and roll ISO, in the camera\'s order. Save to the SD card (below) writes it too while Film Rolls is on; this button writes only it, to OM3MOD/FILMROLL/ROLLART.BIN, and leaves the films on the card alone.'),
       bad.length ? h('p', { class: 'warn' }, h('b', {}, 'Too detailed for the camera: '), `${bad.join(', ')}. Change the name on the canister first.`) : null),
     h('div', { class: 'ex-btns' }, rollCard, h('button', { disabled: bad.length > 0, onclick: () => download('ROLLART.BIN', rollartBin(O.bank)) }, 'ROLLART.BIN')));
+  const lrProfiles: HTMLButtonElement = h('button', { disabled: !looks.length, onclick: async () => {
+    lrProfiles.disabled = true;
+    try {
+      const files = [];
+      for (const [i, l] of looks.entries()) files.push(...await lightroomFiles(l, `${String(i + 1).padStart(2, '0')}-${rrName(l.name)}`, `Caduceus · ${O.name}`));
+      download(`${fname}-lightroom.zip`, lightroomZip(files), 'application/zip');
+    } catch (e) { toast((e as Error).message, 'err'); } finally { lrProfiles.disabled = false; }
+  } }, `All ${looks.length} (.zip)`);
   const exp = h('div', { class: 'export' },
     probs.length
       ? h('div', { class: 'problems-box' }, h('b', {}, `${probs.length} problem(s) to fix first:`), h('ul', { class: 'problems' }, ...probs.slice(0, 12).map((p) => h('li', {}, fmt(p)))))
       : h('p', { class: 'ok' }, `✓ ${n} looks pass the camera's checks (Caduceus for OM-3 v0.19 or later; NR, Glow / Clarity and Art Effects need v0.20, Grain and lens correction v0.21, Sharp v0.22, split toning v0.26, Halation, Tone Balance, the WB mode and Blacks / Whites past ±5 v0.28; the export leaves out what the chosen firmware can't take; on v0.17–v0.18 use the PROFILES.BIN file below).`),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.42 turns every colour the same 6° a Hue step (before, each colour turned its own amount): the preview follows the firmware you pick here, and so do the film sims\' Hue numbers when you add one or Reset look (looks already in your list keep their numbers). v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
+      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.42 changes how far each colour turns a Hue step: the preview follows the firmware you pick here, and so do the film sims\' Hue numbers when you add one or Reset look (looks already in your list keep their numbers). v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
       fwSel),
     wbBox,
     h('div', { class: 'ex-row' },
@@ -3144,8 +3158,8 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
       h('div', {}, h('b', {}, 'RapidRAW presets (.rrpreset)'), h('p', { class: 'help' }, 'Every look as its own preset in a zip, for ORF files. Approximate.')),
       h('button', { disabled: !looks.length, onclick: () => download(`${fname}-rapidraw.zip`, rrAll(), 'application/zip') }, `All ${looks.length} (.zip)`)),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Lightroom presets (.xmp)'), h('p', { class: 'help' }, 'Every look as a Lightroom / Camera Raw preset, in one folder (Presets › Import Presets, pick the zip), for raw files. Approximate.')),
-      h('button', { disabled: !looks.length, onclick: () => download(`${fname}-lightroom.zip`, lrAll(), 'application/zip') }, `All ${looks.length} (.zip)`)),
+      h('div', {}, h('b', {}, 'Lightroom presets (.xmp)'), h('p', { class: 'help' }, 'The closest match to the camera: every look as a preset for Lightroom or Camera Raw, made for OM-3 raw files (other cameras\' work too, less exactly). Each preset selects the look\'s profile and adds its white balance, sharpening, grain, vignetting and Clarity. Unzip and read the README first: it says what to delete before you import.')),
+      lrProfiles),
     h('div', { class: 'ex-row' },
       h('div', {}, h('b', {}, 'Capture One styles (.costyle)'), h('p', { class: 'help' }, 'Every look as a Capture One style in a zip (unzip, then Styles › Import), for raw files. Without the per-colour changes. Approximate.')),
       h('button', { disabled: !looks.length, onclick: () => download(`${fname}-captureone.zip`, c1All(), 'application/zip') }, `All ${looks.length} (.zip)`)),

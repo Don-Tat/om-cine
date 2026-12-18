@@ -7,10 +7,23 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (75), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (59), grain (32), halation (20), looklab (23), menus (67), misc (2), performance (12), releases (82), screen-info (13), shading (5), split-tone (23), start-up (16), tone-colour (77), tooling (9), video (2)
+Areas: borders (21), bugs (76), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (90), tooling (12), video (2)
 
 - 2026-12-18 camera-tested borders,bugs [Border band only where the live picture shows (camera-tested)](2026-12-18-border-band-only-where-the-live-picture-shows.md)
+- 2026-12-17 camera-tested looklab,tone-colour [WB shift and Color Mix work in the sensor's light: the exports' film maths is within 0.7 to 0.8 of the camera](2026-12-17-wb-shift-and-colour-mix-in-the-sensors-light.md)
+- 2026-12-17 camera-tested tone-colour [The stock 12 colour areas are found: two rings of six, in the table at 0x606ba608](2026-12-17-stock-colour-areas-found.md)
+- 2026-12-17 camera-tested tone-colour,looklab,films [A four-saturation chart and one-setting RAW edits: each setting alone fits, Color Mix fits a new light curve](2026-12-17-saturation-chart-and-single-setting-edits.md)
+- 2026-12-17 camera-tested menus,tone-colour [Saturation per colour: the camera is far more even than the H/S/L bars showed](2026-12-17-saturation-amounts-per-colour-and-the-bars.md)
+- 2026-12-17 camera-tested tooling,tone-colour [Developing a RAW in the camera over USB with OM Workspace works, but skips our Hue](2026-12-17-raw-developing-in-the-camera-over-usb.md)
+- 2026-12-17 analysis looklab,tone-colour [Opening a Lightroom preset in LookLab follows Lightroom's measured behaviour](2026-12-17-lightroom-import.md)
+- 2026-12-17 analysis tone-colour,looklab,films,bugs,tooling [How LookLab's Lightroom profiles and presets are made, and how close they come](2026-12-17-lightroom-export.md)
+- 2026-12-17 analysis looklab,grain,shading,tone-colour [Lightroom's grain, vignette and Clarity matched to the camera's effects](2026-12-17-lightroom-effects-matched-to-the-camera.md)
+- 2026-12-17 camera-tested tone-colour,looklab,menus [Hue, Saturation and Lightness measured on all 12 colors: one strength each, and Hue turns a pale color less](2026-12-17-hsl-strength-on-all-12-colours.md)
+- 2026-12-17 analysis looklab,tone-colour [LookLab's grade fit finds the RGB curves by fitting them alone first](2026-12-17-grade-fit-curves-first.md)
 - 2026-12-17 camera-tested buttons-dials,screen-info [Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)](2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)
+- 2026-12-17 analysis tone-colour,tooling [A model that calculates what the camera's and Lightroom's colour sliders do](2026-12-17-colour-model.md)
+- 2026-12-17 camera-tested tone-colour [A colour's Hue effect is a tent that peaks where two areas of the other ring meet](2026-12-17-colour-area-shape-is-a-tent.md)
+- 2026-12-17 camera-tested tone-colour,looklab [The camera's order: light matrix, split toning and RGB curves, tone, the 12 colours, then Cb and Cr limited](2026-12-17-camera-processing-order.md)
 - 2026-12-17 camera-tested tone-colour,menus,films,bugs [#201: the COLOR's '*' and Reset count the curves record, and one reset covers Tone, Red, Green and Blue (camera-tested)](2026-12-17-201-color-star-and-reset-count-the-curves-record.md)
 - 2026-12-16 camera-tested tone-colour [#172 H/S/L gradients at 6 degrees a step: camera check passed (SD card build)](2026-12-16-172-hue-gradients-camera-result.md)
 - 2026-12-15 camera-tested menus,split-tone,tone-colour ["Reset [OK Hold]" was hidden by the band on H/S/L and Split Tone; the gradients' places at viewfinder Styles 1 and 2](2026-12-15-reset-hint-hidden-by-the-band-and-viewfinder-styles-1-and-2.md)

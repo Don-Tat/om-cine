@@ -125,7 +125,7 @@ def hv_tables():
         xy += [4 * X, 4 * Y, 4 * (X + w), 4 * Y, 4 * (X + w), 4 * (Y + h), 4 * X, 4 * (Y + h)]
         grad += [Hb.f32(X), Hb.f32(Y), Hb.f32(X + w), Hb.f32(Y)]
     tint = [(r << 24 | g << 16 | b << 8 | 0xff) for r, g, b in map(St.tint, range(13))]
-    return (f'.set HV_N, {len(Hb.rects())}\n.set HV_NB, {Hb.NB}\n.set HV_TENTH, {St.TENTH}\n.set HV_SMIN, {Hb.S_SHOWN_MIN + 5}\n.balign 2\n'
+    return (f'.set HV_N, {len(Hb.rects())}\n.set HV_NB, {Hb.NB}\n.set HV_TENTH, {St.TENTH}\n.balign 2\n'
             'hv_s:\n' + hw([v for c in Hb.HV_S for h in c for s in h for v in s]) +
             'hv_dy:\n' + hw([v for c in Hb.HV_DY for v in c]) +
             'hv_xy:\n' + hw(xy) + '.balign 4\nhv_tint:\n' + lw(tint) + 'hv_grad:\n' + lw(grad) + 'hv_stop:\n' + lw([Hb.f32(t) for t in Hb.STOPS]) +

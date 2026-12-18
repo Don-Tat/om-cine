@@ -142,16 +142,17 @@ function interp(x: number, xs: readonly number[], ys: readonly number[]): number
   return d > 0 ? ys[lo] + ((x - xs[lo]) * (ys[hi] - ys[lo])) / d : ys[hi];
 }
 
+const BASE_X = BASE_LUT.map((v) => v / 1023);
 /** y -> y' table (n+1 entries over display luma 0..1) for the preview: the image is already past the base curve,
  *  so each display value goes base LUT -> toned LUT (as sim/film.py camera_tone). `pre` (contrast advice) runs
  *  first. Zero tone = identity. */
 export function previewToneLut(tone: Tone, n = 1024, pre?: (y: number) => number): Float32Array {
-  const xs = BASE_LUT.map((v) => v / 1023), ys = lookLut(tone).map((v) => v / 1023);
-  const t = new Float32Array(n + 1);
+  const t = new Float32Array(n + 1), flat = toneIsZero(tone);
+  const ys = flat ? [] : lookLut(tone).map((v) => v / 1023);
   for (let i = 0; i <= n; i++) {
     let y = i / n;
     if (pre) y = clamp(pre(y), 0, 1);
-    t[i] = toneIsZero(tone) ? y : interp(y, xs, ys);
+    t[i] = flat ? y : interp(y, BASE_X, ys);
   }
   return t;
 }

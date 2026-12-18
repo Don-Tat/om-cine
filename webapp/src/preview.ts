@@ -1,5 +1,6 @@
 import { bendSplit } from './split';
-import { isBwSwap, mixIsFlat, mixMatrix, withSwap } from './curves';
+import { CHROMA_MAX, fromLight, hueShare, lightMatrix, sliderBins, toLight } from './camcolour';
+import { isBwSwap } from './curves';
 // Approximate look preview on 8-bit sRGB images (Canvas 2D, CPU). A rough port of the repo's desktop sim
 // (sim/pipeline.py ColorEngine + grain, sim/film.py WB / tone levels / mono, sim/library_preview.py bloom), applied to
 // already-rendered JPEGs instead of raw files, so it is an approximation of an approximation: good for direction
@@ -17,47 +18,30 @@ const WIDTH = [3823, 5461, 3959, 2685, 5006, 9057, 6872, 2867, 4642, 6690, 8055,
 const GAIN_POS = [240, 240, 240, 256, 369, 328, 382, 382, 300, 615, 400, 656];
 const GAIN_NEG = [385, 385, 395, 493, 513, 395, 385, 385, 395, 395, 395, 395];
 const ANGLE_OFFSET = 15, SAT_SCALE = 1.5, HUE_DEG_PER_STEP = 5.5;
-/** OM-3 (camera 'om3'): the same engine with numbers fitted to the camera (2026-11-11, research/film-grading/: colour-
- *  checker photos with each slider on its own, plus 80 film shots; preview vs camera on the changed patches, ΔE:
- *  saturation 6.6 -> 4.5, hue 5.1 -> 3.6, luminance 3.4 -> 2.5, WB 3.0 -> 2.2; on film shots left out of the fit
- *  4.4 -> 3.8, where two shoots of the same film differ by 2.3). Per colour: saturation gain up / down,
- *  hue degrees per step for each direction (camera Hue - / +), a luminance scale, the WB shift's linear-light gain per
- *  channel (R, G, B per A-B and per G-M step) and the split bend's scale. Red has no chart patch: it keeps the old numbers. */
+/** OM-3 (camera 'om3'): the 12 colours, the WB shift, the colour mix and Channel Swap are the camera's own, measured
+ *  (camcolour.ts). Fitted here: the split bend's scale (2026-11-11, research/film-grading/) and Contrast. */
 export const OM3_CAL = {
-  gainPos: [306, 171, 618, 256, 517, 32, 622, 428, 724, 254, 250, 812],
-  gainNeg: [988, 327, 1032, 493, 560, 186, 568, 474, 980, 389, 233, 498],
-  hueDown: [19.3, 6.5, 10.1, 5.5, 7.4, 0.0, 7.5, 6.4, 19.0, 12.6, 0.0, 3.6],   // degrees per step, camera Hue -
-  hueUp: [17.2, 6.7, 13.7, 5.5, 11.9, 0.1, 7.1, 7.7, 21.2, 6.4, 2.9, 5.5],    // degrees per step, camera Hue +
-  light: 2.44, wbAB: [0.0379, 0.0118, -0.0129], wbGM: [-0.0097, 0.0181, -0.0131], split: 1.05,
+  split: 1.05,
   /** OM-3 Contrast: the change per step at y = CON_X (display 0..1), applied before the look's tone. Fitted 2026-11-18 on
    *  the 9 standard films with Contrast +1 / +2 (calibration card 3): the camera lifts the highlights far more than the
    *  old symmetric S-curve (white patch +4 L a step); films left out of the fit 4.70 -> 4.37 and 3.99 -> 3.95.
    *  Contrast -1 / -2 (no shots) are taken as the mirror. */
   contrast: [0, -0.0042, -0.0216, -0.0039, 0.0053, 0.0265, 0.0442, 0.0684, 0],
 };
-export type SectorCal = Pick<typeof OM3_CAL, 'gainPos' | 'gainNeg' | 'hueDown' | 'hueUp' | 'light'>;
-/** #172 (2026-12-15, camera-tested): how far the OM-3 turns each colour per Hue step, in the preview's degrees (the
- *  Cb / Cr angle), at the colour's own hue (Hue -, Hue +). Measured from one RAW photo of a 48-hue screen target
- *  developed in the camera per setting (research/hue-steps). 'flat': firmware up to v0.41 (raw 1000 a step for every
- *  colour); 'even': from v0.42 every colour turns 6 degrees a step (30 at +-5), by the firmware's hue table. */
-export const OM3_HUE_FLAT: [number, number][] = [[7.60, 6.94], [8.16, 8.76], [5.84, 7.88], [5.60, 5.98], [7.57, 7.46],
-  [6.95, 7.01], [8.63, 7.56], [7.08, 7.29], [6.45, 8.14], [5.58, 5.56], [6.61, 6.53], [7.08, 6.84]];
-export const OM3_HUE_EVEN = 6;
+/** #172: the firmware's Hue raw a step, the same for every colour: 'flat' up to v0.41, 'even' from v0.42. The camera
+ *  turns every colour by the same amount per raw unit (research/sl-steps/colour_model.py), so a step's turn scales
+ *  with it. Keep OM3_HUE_EVEN as hue_tab in firmware/src/editor.s. */
+export const OM3_HUE_FLAT = 1000;
+export const OM3_HUE_EVEN = 860;
 export type HueSteps = 'flat' | 'even';
 let hueSteps: HueSteps = 'even';
 /** The firmware's hue steps the OM-3 preview follows (LookLab's Export > Firmware: v0.42 or later = 'even'). */
 export const setHueSteps = (h: HueSteps) => { hueSteps = h; };
 export const hueStepsNow = (): HueSteps => hueSteps;
-/** OM3_CAL with the hue of firmware h. 'flat' is OM3_CAL itself (the preview the films were graded on). 'even': every
- *  colour turns OM3_HUE_EVEN degrees a step, both directions, as the camera does from v0.42 (test 4: about 30 at +-5). */
-export function om3Cal(h: HueSteps = hueSteps): SectorCal {
-  if (h === 'flat') return OM3_CAL;
-  return { ...OM3_CAL, hueDown: OM3_CAL.hueDown.map(() => OM3_HUE_EVEN), hueUp: OM3_CAL.hueUp.map(() => OM3_HUE_EVEN) };
-}
 /** #172: a look's Hue numbers for the even-step firmware that turn each colour as far as hue did on the flat one
  *  (camera numbers, -5..5; 0 stays 0). */
-export const hueToEven = (hue: number[]) => hue.map((v, k) => (v ? Math.max(-5, Math.min(5,
-  Math.sign(v) * Math.max(1, Math.round(Math.abs(v) * OM3_HUE_FLAT[k][v < 0 ? 0 : 1] / OM3_HUE_EVEN)))) : 0));
+export const hueToEven = (hue: number[]) => hue.map((v) => (v ? Math.max(-5, Math.min(5,
+  Math.sign(v) * Math.max(1, Math.round((Math.abs(v) * OM3_HUE_FLAT) / OM3_HUE_EVEN)))) : 0));
 const L_LUT = [-300, -250, -200, -150, -100, -50, -25, 0, 25, 50, 100, 150, 200, 250, 300];
 const WB_STEP = 0.015, CONTRAST_STEP = 0.035;
 const BLOOM_SHARE = [0.08, 0.14, 0.2, 0.27, 0.35];
@@ -84,15 +68,13 @@ const ENC = new Float32Array(ENC_N + 1).map((_, i) => {
 });
 const enc = (x: number) => ENC[Math.max(0, Math.min(ENC_N, (x * ENC_N + 0.5) | 0))];
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const LIGHT_N = 4096;
+let lightTable: Float32Array | undefined;                    // OM-3: JPEG value to light, made on first use
 
-/** Per-hue-bin colour-engine response for a look: saturation multiplier, hue shift (deg), lightness (native sum).
- *  `cal` (OM-3): the camera-fitted numbers; `hue` is then the engine's sign (the camera's negated), so + = camera Hue -. */
-export function sectorLut(hue: number[], light: number[], sat: number[], cal?: SectorCal) {
+/** E-P7: per-hue-bin colour-engine response for a look: saturation multiplier, hue shift (radians), lightness. */
+function sectorLut(hue: number[], light: number[], sat: number[]) {
   const satMul = new Float32Array(BINS), shift = new Float32Array(BINS), lsum = new Float32Array(BINS);
-  const gp = cal ? cal.gainPos : GAIN_POS, gn = cal ? cal.gainNeg : GAIN_NEG;
-  const sc = sat.map((s, k) => (s * (s >= 0 ? gp[k] : gn[k])) / 5 * SAT_SCALE);
-  const deg = hue.map((v, k) => (cal ? (v >= 0 ? cal.hueDown[k] : cal.hueUp[k]) : HUE_DEG_PER_STEP));
-  const lk = cal ? cal.light : 1;
+  const sc = sat.map((s, k) => (s * (s >= 0 ? GAIN_POS[k] : GAIN_NEG[k])) / 5 * SAT_SCALE);
   const centre = CENTRE.map((c) => (c + ANGLE_OFFSET) % 360);
   const w = new Float64Array(12);
   for (let b = 0; b < BINS; b++) {
@@ -108,14 +90,14 @@ export function sectorLut(hue: number[], light: number[], sat: number[], cal?: S
     for (let k = 0; k < 12; k++) {
       const wk = sum > 1e-6 ? w[k] / sum : 1 / 12;
       s += wk * sc[k];
-      hs += wk * hue[k] * deg[k];          // native -1000*u; shift = -native/1000 * deg/step
-      l += wk * L_LUT[Math.max(-7, Math.min(7, light[k])) + 7] * lk;
+      hs += wk * hue[k] * HUE_DEG_PER_STEP;          // native -1000*u; shift = -native/1000 * deg/step
+      l += wk * L_LUT[Math.max(-7, Math.min(7, light[k])) + 7];
     }
     satMul[b] = Math.max(0, Math.min(3, 1 + s / 1000));
     shift[b] = (hs * Math.PI) / 180;
     lsum[b] = l / 4096;
   }
-  return { satMul, shift, lsum };
+  return { satMul, shift, light: lsum };
 }
 
 export const contrastCurve = (contrast: number) => (y: number) => clamp01(y + 0.5 * CONTRAST_STEP * contrast * Math.sin(2 * Math.PI * (y - 0.5)));
@@ -205,38 +187,35 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
   const { width: w, height: h } = src;
   const s = src.data, d = dst.data, n = w * h;
   const img = new Float32Array(n * 3);
+  const LIGHT = (lightTable ??= new Float32Array(LIGHT_N + 1).map((_, i) => toLight(i / LIGHT_N)));
   const mono = look.kind === 'mono';
   // 1. WB fine-tune (linear light)
   const ab = look.wb?.a_b ?? 0, gm = look.wb?.g_m ?? 0;
   const om3 = opt.camera === 'om3';
   const fwg = om3 ? filmWbGain(look.film_wb) : null;          // v0.28: the film's WB mode, as if shot in daylight
-  const [gr, gg, gb] = (om3 ? [0, 1, 2].map((c) => 1 + OM3_CAL.wbAB[c] * ab + OM3_CAL.wbGM[c] * gm)
-    : [1 + WB_STEP * ab, 1 + WB_STEP * gm, 1 - WB_STEP * ab]).map((v, c) => v * (fwg ? fwg[c] : 1));
-  const mx = om3 && !mono ? withSwap(!mixIsFlat(look.mix) ? mixMatrix(look.mix!) : null, look.swap) : null;   // + Channel Swap (Mix x P)   // OM-3 colour mix: in the camera's colour matrix, after WB
+  const [gr, gg, gb] = fwg ?? (om3 ? [1, 1, 1] : [1 + WB_STEP * ab, 1 + WB_STEP * gm, 1 - WB_STEP * ab]);
+  const mx = om3 ? lightMatrix(mono ? { ...look, mix: undefined, swap: undefined } : look) : null;   // OM-3 WB shift, colour mix, Channel Swap: in the camera's own light
   const fall = om3 && !look.lens_correction ? lensFalloff(w, h) : null;           // OM-3 Vignette Correction Off: the lens's own corners
   for (let i = 0; i < n; i++) {
     const p = i * 4, q = i * 3;
-    if (fall) {
-      const f = fall[i], m = mx ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-      const r = DEC[s[p]] * gr * f, g = DEC[s[p + 1]] * gg * f, b = DEC[s[p + 2]] * gb * f;
-      img[q] = enc(m[0][0] * r + m[0][1] * g + m[0][2] * b);
-      img[q + 1] = enc(m[1][0] * r + m[1][1] * g + m[1][2] * b);
-      img[q + 2] = enc(m[2][0] * r + m[2][1] * g + m[2][2] * b);
-    } else if (mx) {
-      const r = DEC[s[p]] * gr, g = DEC[s[p + 1]] * gg, b = DEC[s[p + 2]] * gb;
-      img[q] = enc(mx[0][0] * r + mx[0][1] * g + mx[0][2] * b);
-      img[q + 1] = enc(mx[1][0] * r + mx[1][1] * g + mx[1][2] * b);
-      img[q + 2] = enc(mx[2][0] * r + mx[2][1] * g + mx[2][2] * b);
-    } else if (ab || gm || fwg) {
-      img[q] = enc(DEC[s[p]] * gr); img[q + 1] = enc(DEC[s[p + 1]] * gg); img[q + 2] = enc(DEC[s[p + 2]] * gb);
+    if (fall || fwg || (!om3 && (ab || gm))) {
+      const f = fall ? fall[i] : 1;
+      img[q] = enc(DEC[s[p]] * gr * f); img[q + 1] = enc(DEC[s[p + 1]] * gg * f); img[q + 2] = enc(DEC[s[p + 2]] * gb * f);
     } else {
       img[q] = s[p] / 255; img[q + 1] = s[p + 1] / 255; img[q + 2] = s[p + 2] / 255;
     }
+    if (mx) {
+      const r = LIGHT[(img[q] * LIGHT_N + 0.5) | 0], g = LIGHT[(img[q + 1] * LIGHT_N + 0.5) | 0], b = LIGHT[(img[q + 2] * LIGHT_N + 0.5) | 0];
+      for (let c = 0; c < 3; c++) img[q + c] = fromLight(mx[c][0] * r + mx[c][1] * g + mx[c][2] * b);
+    }
   }
+  // OM-3 split toning (Tone Balance) and RGB curves: the camera bends its gamma curves, before tone and the 12 colours
+  if (om3 && (look.split || look.rgb)) bendSplit(img, n, look.split, OM3_CAL.split, look.tone_balance ?? 0, look.rgb);
   // 2. contrast advice + the look's tone (luminance), 3. 12-sector colour engine, 4. mono
   const con = opt.advice ? look.advice.contrast ?? 0 : 0;
   const tl = !toneIsZero(look.tone) || con ? previewToneLut(look.tone, 1024, con ? (om3 ? om3ContrastCurve(con) : contrastCurve(con)) : undefined) : null;
-  const lut = sectorLut(om3 ? look.hue.map((v) => -v) : look.hue, look.light, !mono ? look.sat : new Array(12).fill(0), om3 ? om3Cal(opt.hueSteps) : undefined);
+  const sat = !mono ? look.sat : new Array<number>(12).fill(0);
+  const lut = om3 ? sliderBins({ ...look, sat }, BINS, opt.hueSteps) : sectorLut(look.hue, look.light, sat);
   const mf = look.advice.mono_filter;
   let mw: [number, number, number] = MONO_W.none;
   if (mono && mf) {
@@ -246,7 +225,10 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
     mw = [mw[0] / t, mw[1] / t, mw[2] / t];
   }
   const cosS = new Float64Array(BINS), sinS = new Float64Array(BINS);
-  for (let b = 0; b < BINS; b++) { cosS[b] = lut.satMul[b] * Math.cos(lut.shift[b]); sinS[b] = lut.satMul[b] * Math.sin(lut.shift[b]); }
+  for (let b = 0; b < BINS; b++) {
+    const t = lut.shift[b], m = lut.satMul[b];
+    if (t) { cosS[b] = m * Math.cos(t); sinS[b] = m * Math.sin(t); } else cosS[b] = m;   // most looks turn few colours
+  }
   for (let i = 0; i < n; i++) {
     const q = i * 3;
     const r = img[q], g = img[q + 1], b = img[q + 2];
@@ -259,16 +241,19 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
       let hd = (Math.atan2(cr, cb) * 180) / Math.PI;
       if (hd < 0) hd += 360;
       const bin = Math.min(BINS - 1, (hd * (BINS / 360)) | 0);
-      y += lut.lsum[bin] * Math.min(1, chroma / 0.25);
-      const c0 = cb;
-      cb = c0 * cosS[bin] - cr * sinS[bin]; cr = c0 * sinS[bin] + cr * cosS[bin];
+      y += lut.light[bin] * (om3 ? chroma : Math.min(1, chroma / 0.25));
+      const c0 = cb, share = om3 ? hueShare(chroma) : 1;
+      if (share < 1 && lut.shift[bin]) {               // OM-3: a pale colour turns less
+        const t = lut.shift[bin] * share;
+        cb = lut.satMul[bin] * (c0 * Math.cos(t) - cr * Math.sin(t)); cr = lut.satMul[bin] * (c0 * Math.sin(t) + cr * Math.cos(t));
+      } else { cb = c0 * cosS[bin] - cr * sinS[bin]; cr = c0 * sinS[bin] + cr * cosS[bin]; }
+      if (om3) { cb = Math.max(-CHROMA_MAX, Math.min(CHROMA_MAX, cb)); cr = Math.max(-CHROMA_MAX, Math.min(CHROMA_MAX, cr)); }
     }
     let R = y + 1.402 * cr, G = y - 0.344136 * cb - 0.714136 * cr, B = y + 1.772 * cb;
     R = clamp01(R); G = clamp01(G); B = clamp01(B);
     if (mono) R = G = B = mw[0] * R + mw[1] * G + mw[2] * B;
     img[q] = R; img[q + 1] = G; img[q + 2] = B;
   }
-  if (om3 && (look.split || look.rgb)) bendSplit(img, n, look.split, OM3_CAL.split, look.tone_balance ?? 0, look.rgb);   // OM-3 v0.26 split toning (the camera bends its gamma curves); v0.28 Tone Balance; RGB curves
   // OM-3: Sharp and Film Grain are part of the camera's development, before Glow (Soft Focus), Halation, Shading, Border
   if (om3) om3Sharp(img, w, h, look.advice.sharpness ?? 0);
   if (om3 && look.film_grain) om3Grain(img, w, h, look.grain_strength ?? GRAIN_STRENGTH[Math.min(3, look.film_grain)], look.grain_size ?? 2, isBwSwap(look.swap));   // black and white: grey grain

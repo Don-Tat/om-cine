@@ -29,6 +29,7 @@ Over USB the camera exposes its factory debug shell: read or write any RAM, read
 - `log [OUT]` the Caduceus debug log (lg_buf; needs `OM3MOD/DEBUG.TXT` on the card and one half-press to fill).
 - `writetest` proves the write path, self-restoring.
 - `fwset STRING` (write) changes our line on MENU > wrench 6 > Firmware Version (fv_ver). Cosmetic, power-off reverts.
+- `poke ADDR HEX` (write, Windows tool only) writes bytes in RAM.
 - `verstamp` / `verrestore` (write) mark / restore lg_ver.
 
 ## Safety

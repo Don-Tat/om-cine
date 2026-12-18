@@ -7,7 +7,12 @@ photo developed in the camera per setting; measure.py --fine). Test 3's table ca
 test 2's from test 1's (MEASURED_T1). Test 1 used LookLab's fitted OM3_CAL hueDown / hueUp (--fit), which
 turned out to be the model's sector settings, not the turn a colour gets: Yellow's 19 a step is about 8 on the camera.
 
-usage: hue_table.py [--deg-per-step 6] [--asm] [--films]
+From 2026-12-17 (research/sl-steps/colour_model.py, all 12 colours measured at four colour strengths): the camera turns
+every colour by the same amount per raw unit, scaled by the colour's chroma up to a limit. The uneven turns in MEASURED
+come from the target's patches, which are paler for some colours. So the table gives every colour the same raw step,
+DEG_PER_STEP for a colour strong enough for the full turn.
+
+usage: hue_table.py [--deg-per-step 8] [--asm] [--films]
 
 Degrees are LookLab's hue degrees (the angle in the JPEG's Cb / Cr plane, as preview.ts turns colours), per camera
 Hue step at the colour's centre. The camera's Hue goes -5..+5 (LookLab too); the table also fills -7..+7, which
@@ -22,6 +27,8 @@ SECTORS = ['Yellow', 'Orange', 'Orange-red', 'Red', 'Magenta', 'Violet', 'Blue',
            'Green', 'Yellow-green']
 MIN_FIT = 2.0        # degrees per step: below this the fit can't be scaled (Violet, Green Hue -)
 RAW_CAP = 2100       # raw per step at most (10500 at step 5; today 1000 / 5000)
+DEG_PER_STEP = 8.0   # a strong colour's turn a step: 860 raw, v0.42's mean step (866)
+RAW_ROUND = 10       # the table's raw values are multiples of this
 
 
 def om3_cal():
@@ -46,14 +53,13 @@ MEASURED_T1 = [(8.22, 6.55), (7.88, 7.65), (7.06, 8.98), (5.39, 5.54), (6.91, 6.
 
 
 def table(deg, fit=False):
-    if not fit:
-        rows, per = [], []
-        for c in range(12):
-            ks = [min(RAW_CAP, round(1000 * deg / m / 10) * 10) for m in MEASURED[c]]
-            per.append(ks)
-            rows.append([round(-ui * (ks[1] if ui > 0 else ks[0])) for ui in range(-7, 8)])
-        return rows, per
-    return table_fit(deg)
+    """raw[c][ui + 7] for ui -7..7, and the per-step raw per colour (down, up)."""
+    if fit:
+        return table_fit(deg)
+    sys.path.insert(0, str(ROOT / 'research/sl-steps'))
+    import colour_model
+    step = min(RAW_CAP, round(deg / colour_model.fit('hue')[0] / RAW_ROUND) * RAW_ROUND)
+    return [[-ui * step for ui in range(-7, 8)] for _ in range(12)], [[step, step] for _ in range(12)]
 
 
 def table_fit(deg):
@@ -79,7 +85,7 @@ def films():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--deg-per-step', type=float, default=6.0)
+    ap.add_argument('--deg-per-step', type=float, default=DEG_PER_STEP)
     ap.add_argument('--asm', action='store_true', help='print the .hword rows for hue_tab')
     ap.add_argument('--films', action='store_true', help='each film hue setting: degrees today, after, remapped step')
     ap.add_argument('--fit', action='store_true', help="test 1's table (from LookLab's OM3_CAL), not the measured one")

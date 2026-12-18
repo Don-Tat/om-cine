@@ -19,7 +19,8 @@ rows hb_gid[0]), then per field its text part (hb_tx) and its slider part (gradi
 caret table hb_mk). hbar.s does exactly what stream() does.
 
 usage: mkhbar.py OUT.inc [--preview PNG]"""
-import argparse, colorsys, struct
+import argparse, colorsys, json, struct
+from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
@@ -35,8 +36,8 @@ SL_Y0, SL_Y1 = 14, 49                 # the slider's outline rows; its gradient 
 GX0, GW = 2, 61                       # the gradient's first column in the slider part and its width (61: 6 px a step)
 CAP = 20                              # the value's cap height (rows 22..41)
 MID2 = H - 1                          # twice the middle row line (31.5): every part is symmetric about it
-HUE = [60, 35, 15, 355, 320, 280, 235, 205, 180, 155, 120, 85]   # docs/PHOTO_TO_LOOK.md, slices 0..11
-DEG = 6                               # degrees of hue a step, every slice (v0.42: 30 at +-5); + turns toward the next slice (lower HSV hue)
+HUE = [54, 26, 355, 340, 324, 281, 223, 209, 195, 156, 116, 67]   # where slices 0..11 act most on the camera (measured
+                                      # 2026-12-17: the peaks of the stock colour areas, as HSV hues of BASE_S / BASE_V)
 FIELD_OF_AXIS = {2: 0, 0: 1, 1: 2}    # the editor's page (P+AXIS: 2 Hue, 0 Saturation, 1 Luminance) -> its field
 KEY_H = 50                            # the INFO key's rows (rgbpics.info_key); the hint was PAD = 50 rows over the bar
 PAD = 14                              # #159 camera-titles-4: the picture starts at y 509 (the band's top less 1 row); clear
@@ -70,15 +71,11 @@ VIEW_XF = 5                           # the same in the viewfinder (800 wide, th
 VIEW_X, VIEW_Y, VIEW_H = 55, 509, 600  # the picture's place on the rear screen (build.py's DATA, 0x61451e50); the view's
                                       # surface height (kind 11: 928 x 600 at 0, 0), taken as the rear screen's pixels 1:1
 NB = 11                               # the steps of a slider, one band each
-S_SHOWN_MIN = -1                      # the H and L sliders show their steps at no lower Saturation: below, they are
-                                      # too grey to tell apart (camera)
 
-# The camera's colour engine as LookLab models it (webapp/src/preview.ts OM3_CAL, fitted to OM-3 colour-checker shots):
-# per slice the saturation gain up / down and the luminance scale. Hue turns DEG a step for every slice (v0.42).
-GAIN_POS = (306, 171, 618, 256, 517, 32, 622, 428, 724, 254, 250, 812)
-GAIN_NEG = (988, 327, 1032, 493, 560, 186, 568, 474, 980, 389, 233, 498)
-L_LUT = (-300, -250, -200, -150, -100, -50, -25, 0, 25, 50, 100, 150, 200, 250, 300)
-LIGHT, SAT_SCALE = 2.44, 1.5
+# What the camera's sliders do to the colour each slice acts most on, as LookLab has it (measured on the camera,
+# research/sl-steps/colour_model.py export): per step -5..+5 and slice, the Cb / Cr turn in degrees of a colour of chroma
+# hueFull or more (a paler one turns in proportion), the chroma's change, and the change of Y per chroma.
+CAMERA = json.loads((Path(__file__).resolve().parents[1] / 'webapp/src/data/measured_colour.json').read_text())['camera']
 BASE_S, BASE_V = 0.75, 0.85           # each slice's colour before its sliders: its hue, a typical strong colour
 
 
@@ -94,8 +91,8 @@ def _ycc(c):
 def hue_sat(c, h, s):
     """slice c's colour with Hue h and Saturation s (Luminance 0), before the clamp: R, G, B in 0..255 units"""
     y, cb, cr = _ycc(c)
-    a = np.radians(-h * DEG)
-    m = min(3, max(0, 1 + s * (GAIN_POS if s >= 0 else GAIN_NEG)[c] / 5 * SAT_SCALE / 1000))
+    a = np.radians(CAMERA['step']['hue'][h + 5][c] * min(1, np.hypot(cb, cr) / CAMERA['hueFull']))
+    m = min(3, max(0, 1 + CAMERA['step']['sat'][s + 5][c]))
     cb, cr = m * (cb * np.cos(a) - cr * np.sin(a)), m * (cb * np.sin(a) + cr * np.cos(a))
     return [255 * (y + 1.402 * cr), 255 * (y - 0.344136 * cb - 0.714136 * cr), 255 * (y + 1.772 * cb)]
 
@@ -104,7 +101,7 @@ def lum(c, l):
     """Luminance l's change of slice c's Y, in 0..255 units (the engine adds it before turning the colour, so the same
     to R, G and B)"""
     _, cb, cr = _ycc(c)
-    return 255 * L_LUT[l + 7] * LIGHT / 4096 * min(1, np.hypot(cb, cr) / 0.25)
+    return 255 * CAMERA['step']['light'][l + 5] * np.hypot(cb, cr)
 
 
 HV_S = [[[[int(round(x)) for x in hue_sat(c, h, s)] for s in range(-5, 6)] for h in range(-5, 6)] for c in range(12)]
@@ -118,11 +115,10 @@ def rgba(c, h, s, l):
 
 
 def hsl_colours(c, h, s, l):
-    """the bar's 34 colours (hvbars.s hv_hsl): the swatch, then each step of H, S and L, the others as set (H and L at
-    Saturation S_SHOWN_MIN or more)"""
-    shown = max(s, S_SHOWN_MIN)
-    return ([rgba(c, h, s, l)] + [rgba(c, v, shown, l) for v in range(-5, 6)] +
-            [rgba(c, h, v, l) for v in range(-5, 6)] + [rgba(c, h, shown, v) for v in range(-5, 6)])
+    """the bar's 34 colours (hvbars.s hv_hsl): the swatch (the slice at H, S, L 0: it says which colour is picked), then
+    each step of H, S and L, the others as set"""
+    return ([rgba(c, 0, 0, 0)] + [rgba(c, v, s, l) for v in range(-5, 6)] +
+            [rgba(c, h, v, l) for v in range(-5, 6)] + [rgba(c, h, s, v) for v in range(-5, 6)])
 
 
 SHOW = {7: (0, 0, 0), 10: (254, 254, 254), 11: (170, 170, 170), 12: (85, 85, 85), 64: (128, 128, 128)}
