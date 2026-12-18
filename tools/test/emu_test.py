@@ -1121,6 +1121,16 @@ BORDER_FROM_M3 = f'{OPEN_BORDER}' + ' right wait' * 3 + ' expect:p:82=00 menu wa
 BAND_WHITE = 'expect:pxy:60,300,200,255'
 BAND_BLACK = 'expect:pxy:60,300,0,5'
 BAND_OUTLINE = 'expect:pxy:51,300,90,115 expect:pxy:60,300,0,5'
+# #207: the band's left, top and right strips at Border 3, dark on a screen without the band
+BAND_AREA_DARK = 'expect:pxy:60,300,0,60 expect:pxy:300,12,0,60 expect:pxy:835,300,0,60'
+MONITOR_IN_PLACE = 'sw:fw_2403=1 wait wait expect:gui:ID_ST_CA_REQ_DISP'   # the rear super control panel
+MONITOR_SELFIE = 'sw:fw_2403=0 wait wait'                                  # om-emu's start: live view
+TAP_WIFI = 'tap:108:20 wait wait expect:gui:ID_ST_INTERNAL_WIFI_FROM_REC'
+# The Device Connection page of a camera already set up for a phone. om-emu has no Wi-Fi chip to ask for it, so stock code
+# is patched: the icon opens GUI page 159, and its panel 447 opens at live view's own state 0x0108, as on the camera.
+DEVICE_CONNECTION_PAGE = ('poke:6128074b=ca05 poke:6128079f=ca25 poke:612807dd=2c9f00 '   # the page picked: always 159
+                          'poke:6120ff21=2c0108fc836458ce622cbf018501cbcb')                # state 0x0108, then panel 447
+TAP_DEVICE_CONNECTION = f'{DEVICE_CONNECTION_PAGE} tap:108:20 wait wait wait expect:mem:6037e8cc=bf01 expect:mem:62ce5864=0108'
 BAND_NO_INNER = 'expect:pxy:74,300,0,5 expect:pxy:300,24,0,5'  # just inside the shipped line (x 76, y 26)
 BAND_OFF = 'expect:pxsame:60,300,300,300'
 BAND_NO_THIN_LINE = 'expect:pxy:75,300,250,255 expect:pxy:76,300,0,15 expect:pxy:300,25,250,255 expect:pxy:300,26,0,15'
@@ -2362,6 +2372,24 @@ TESTS = {
         Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
         Boot(f'wait wait s1 wait wait {BAND_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
+    # #207: no band on a screen without the live picture. The rear super control panel with the monitor in its normal
+    # position is open at live view's own GUI state, and its left grid line drew the band over it.
+    'border-band-not-on-the-rear-control-panel': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {MONITOR_IN_PLACE} {BAND_AREA_DARK} poweroff')],
+    'border-band-back-after-the-rear-control-panel': [
+        Boot(f's1 wait wait {BORDER_TO_3} {MONITOR_IN_PLACE} {MONITOR_SELFIE} {BAND_WHITE} poweroff')],
+    # The reported screen (camera 2026-12-18: a pink band, the menu color's index 6).
+    # No power-off: om-emu's does not end from here, with the Wi-Fi request unanswered.
+    'border-band-not-on-device-connection': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_DEVICE_CONNECTION} {BAND_AREA_DARK}')],
+    # The first-time page of the same icon, at its own GUI state. The band was never on it: a guard.
+    'border-band-not-on-connection-setup': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_WIFI} {BAND_AREA_DARK} menu wait wait {BAND_WHITE} poweroff')],
+    'border-band-not-on-playback': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} play wait wait {BAND_AREA_DARK} play wait wait {BAND_WHITE} poweroff')],
+    # The live-view strip of direct settings keeps the band (GUI state 0x0405, panel 491).
+    'border-band-on-the-direct-settings': [
+        Boot(f's1 wait wait {BORDER_TO_3} right wait expect:gui:ID_ST_MENU_DIRECT {BAND_WHITE} poweroff')],
     # the bottom info bar's glyphs stay on top of the band: a bright and a black glyph pixel keep their luma at +3.
     'border-band-under-the-overlay': [Boot(f's1 wait wait {BAND_GLYPHS} {BORDER_TO_3} {BAND_GLYPHS} poweroff')],
     # #127 swatches: the Border row's slider ends in Shading's layout, a black box under '-' and a white one under '+';

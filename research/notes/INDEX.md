@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (74), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (59), grain (32), halation (20), looklab (23), menus (67), misc (2), performance (12), releases (82), screen-info (13), shading (5), split-tone (23), start-up (16), tone-colour (77), tooling (9), video (2)
+Areas: borders (21), bugs (75), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (59), grain (32), halation (20), looklab (23), menus (67), misc (2), performance (12), releases (82), screen-info (13), shading (5), split-tone (23), start-up (16), tone-colour (77), tooling (9), video (2)
 
+- 2026-12-18 camera-tested borders,bugs [Border band only where the live picture shows (camera-tested)](2026-12-18-border-band-only-where-the-live-picture-shows.md)
 - 2026-12-17 camera-tested buttons-dials,screen-info [Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)](2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)
 - 2026-12-17 camera-tested tone-colour,menus,films,bugs [#201: the COLOR's '*' and Reset count the curves record, and one reset covers Tone, Red, Green and Blue (camera-tested)](2026-12-17-201-color-star-and-reset-count-the-curves-record.md)
 - 2026-12-16 camera-tested tone-colour [#172 H/S/L gradients at 6 degrees a step: camera check passed (SD card build)](2026-12-16-172-hue-gradients-camera-result.md)
