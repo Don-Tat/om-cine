@@ -458,11 +458,17 @@ ck_rec:
 
 /* ck_kset <- cv_kset (`call cv_kset,[d2,d3,a2,a3],20`, d2 = k: fl_live, the film's '*') -> d0 1 when COLOR k's
  * curves or mix differ from its film's built-in. ck_jset <- cv_jset (d0 = EDITS record r: fl_fch) -> d0 1 when a
- * part of ed[r] that does not follow differs from film r's built-in. Without a file the built-in is zero: as before. */
+ * part of ed[r] that does not follow differs from film r's built-in. Without a file the built-in is zero: as before.
+ * ck_k0 (as cv_kset; ed_pmod): against zero, for COLOR k's own settings. fl_sw asks with the next film already
+ * selected, so never through ck_bik. */
+ck_k0:
+ mov ck_zero,a3
+ bra 1f
 ck_kset:
  mov d2,d0
  call ck_bik,[],4
  mov a0,a3
+1:
  mov d2,d0
  call cv_lk,[],0
  mov a3,a1
@@ -553,25 +559,35 @@ ck_star:
  mov d3,d0
  call cv_lk,[],0
  mov a3,a1
- mov 18,d1
  mov a2,d0
  cmp 0,d0
  beq 1f
  add 18,a0
  add 18,a1
  mov 6,d1
-1:
+ bra 3f
+1:                                /* the curves without value 1, the black and white filter (Channel Swap's) */
+ movbu (a0),d0
+ movbu (a1),d1
+ cmp d1,d0
+ bne 4f
+ add 2,a0
+ add 2,a1
+ mov 16,d1
+3:
  call ck_cmp,[d2],8
  mov 1,d2
  cmp 0,d0
  beq 2f
+4:
  clr d2
 2:
  ret [d3,a2,a3],16
 
 /* ck_zk <- cv_zk, ck_mzk <- mx_zk (`call cv_zk,[d2],8`, d0 = k: the RGB / Mix page's reset, e_rst): COLOR k's curves
  * (mix) zero as before; with a file they follow the film's built-in again. Card grain: gs_zk (e_rst) jumps to ck_zx
- * with d1 = 4: G. ck_zp: d0 = k, d1 = the part's bit. */
+ * with d1 = 4: G, and without a file the Channel Swap with its filter. ck_zp: d0 = k, d1 = the part's bit. The curves'
+ * part keeps the black and white filter (+1). */
 ck_zk:
  mov 1,d1
  bra ck_zx
@@ -585,9 +601,14 @@ ck_zp:
  mov d1,d3
  call cv_lk,[],0
  mov a0,a2
- mov 18,d1
  btst 1,d3
- bne 1f
+ beq 5f
+ clr d0
+ movbu d0,(a0)
+ add 2,a0
+ mov 16,d1
+ bra 1f
+5:
  add 18,a0
  mov 6,d1
  btst 2,d3
@@ -603,7 +624,15 @@ ck_zp:
  bne 2b
  movbu (ck_have),d0
  cmp 0,d0
+ bne 4f
+ btst 4,d3
  beq 9f
+ movbu d0,(1,a2)
+ movbu (24,a2),d0
+ and 0xc7,d0
+ movbu d0,(24,a2)
+ bra 9f
+4:
  call ck_fl,[d2],8
  or d3,d0
  movbu d0,(24,a2)

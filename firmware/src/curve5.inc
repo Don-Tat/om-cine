@@ -296,7 +296,7 @@ b5_frec:
  mov 0,a0
  ret [d2,d3,a2],16
 
-/* b5_zk (jumped to from cv_zx on the Tone page, its frame `ret [d2],8`; d0 = k): Blacks and Whites to the
+/* b5_zk (jumped to from cv_zx on the Tone and RGB pages, its frame `ret [d2],8`; d0 = k): Blacks and Whites to the
  * film's as built, 0 without a film */
 b5_zk:
  mov d0,d2
@@ -324,9 +324,11 @@ b5_zk:
 b5_df:
  cmp 0,a1
  beq 9f
- mov (cv_on),d1                   /* the Tone page, whose reset writes Sh / Mid / Hi */
- cmp 3,d1
- bne 9f
+ mov (cv_on),d1                   /* the Tone and RGB pages, whose reset writes Sh / Mid / Hi */
+ cmp 2,d1
+ beq 9f
+ cmp 0,d1
+ beq 9f
  mov d0,d1
  exthu d1
  add -976,d1

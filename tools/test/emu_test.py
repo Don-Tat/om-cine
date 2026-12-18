@@ -393,6 +393,61 @@ TONE_CURVE_STEPS = (HS_ROW + f'{TONE_ON} {HS_TO_RGB} {RGB_ON(0)} info wait {RGB_
                     f'{TONE_ON} poweroff')
 TONE_CURVE_STAR = (HS_ROW + f'expect:noink:{HS_STAR_BOX} {HS_TO_RGB} main+1 wait expect:ink:{HS_STAR_BOX} '
                    f'main-1 wait expect:noink:{HS_STAR_BOX} poweroff')
+# #201: the settings kept in the curves record (cv_ram) count for the COLOR's own '*' and Reset guide, and its reset clears
+# them. COLOR 1's slot is cv_ram + 0x10: the RGB curves (+0, the black and white filter at +1), the mix at +0x12, the flags
+# (Channel Swap in bits 3..5) at +0x18, G (grain strength and size, Halation Radius) at +0x19.
+PM_STAR_BOX, PM_RESET_BOX = '93,84,104,94', '710,400,870,430'
+PM_CHANGED = f'expect:ink:{PM_STAR_BOX} expect:ink:{PM_RESET_BOX}'
+PM_AS_MADE = f'expect:noink:{PM_STAR_BOX} expect:noink:{PM_RESET_BOX}'
+PM_OPEN = 's1 wait wait ok wait ok wait'
+CV_SLOT1 = lambda off, hexes: f'expect:mem:{{cv_ram}}+{0x10 + off:x}={hexes}'
+def PROFILE_STAR(row, change, back):
+    """COLOR 1's '*' and Reset guide with only `change` made on `row`, and both gone after `back`."""
+    there, home = PM_DOWN(row), PM_MOVE(row, 'Picture Mode')
+    return f'{PM_OPEN} {PM_AS_MADE} {there} {change} {home} {PM_CHANGED} {there} {back} {home} {PM_AS_MADE} poweroff'
+COLOR4_STAR = (PM_OPEN + ' right wait' * 3 + f' {PM_AS_MADE} {PM_DOWN("Color Mix")} main+1 wait '
+               f'{PM_MOVE("Color Mix", "Picture Mode")} {PM_CHANGED}' + ' left wait' * 3 + f' {PM_AS_MADE} poweroff')
+COLOR1_LIST_STAR = '143,520,157,530'                # COLOR 1's '*' in the list while FILM 1 is picked
+OWN_STAR_WITH_A_FILM_ON = (f'{PM_OPEN} {PM_DOWN("Color Mix")} main+1 wait {PM_MOVE("Color Mix", "Picture Mode")}'
+                           + ' right wait' * 4 + f' expect:ink:{COLOR1_LIST_STAR} poweroff')
+NO_OWN_STAR_WITH_A_FILM_ON = PM_OPEN + ' right wait' * 4 + f' expect:noink:{COLOR1_LIST_STAR} poweroff'
+PROFILE_RESET = (f'{HS_ROW}{HS_TO_RGB} main+1 wait {PM_MOVE("Highlight & Shadow", "Color Mix")} main+1 wait '
+                 f'down wait{" right wait" * 7} {PM_MOVE("Channel Swap", "Halation")} sub-1 wait down wait sub+1 wait '
+                 f'{PM_MOVE("Film Grain", "Picture Mode")} {PM_CHANGED} hold:ok wait wait {PM_AS_MADE} '
+                 f'{CV_SLOT1(0, "00" * 24)} {CV_SLOT1(0x19, "00")} {PM_DOWN("Channel Swap")} '
+                 f'expect:noink:{STAR_BOX("Channel Swap")} poweroff')
+# One reset for Tone, Red, Green and Blue: every point of every page set, then OK held on the page `infos` INFOs on.
+TONE_ALL = 'main+1 wait ' + (NEXT_PT + 'main+1 wait ') * 4
+TONE_IS = lambda b, sh, mid, hi, w: (f'expect:p:79={b & 255:02x} expect:val:978={sh} expect:val:977={mid} expect:val:976={hi} '
+                                     f'expect:p:80={w & 255:02x}')
+def CURVES_RESET(infos):
+    return (HS_ROW + TONE_ALL + TONE_IS(1, 1, 1, 1, 1) + ' info wait main+1 wait' * 3 + ' info wait' * (infos + 1)
+            + f' expect:ink:{HS_RESET_BOX} hold:ok wait wait {TONE_IS(0, 0, 0, 0, 0)} {CV_SLOT1(0, "00" * 18)} '
+            f'expect:noink:{HS_RESET_BOX} expect:noink:{HS_STAR_BOX} poweroff')
+CURVES_RESET_ONLY_TONE = (HS_ROW + (NEXT_PT + 'main+1 wait ') * 3 + TONE_IS(0, 1, 1, 1, 0) + ' info wait hold:ok wait wait '
+                          f'{TONE_IS(0, 0, 0, 0, 0)} expect:noink:{HS_RESET_BOX} poweroff')
+# A dial turned on Red with OK still held after the reset moves Red's point only, not Tone's.
+CURVES_RESET_THEN_DIAL = (HS_ROW + 'info wait main+1 wait ok:down wait wait wait main+1 wait main+1 wait ok:up wait '
+                          f'{TONE_IS(0, 0, 0, 0, 0)} {CV_SLOT1(0, "02" + "00" * 17)} poweroff')
+# The guide is up on each of the four pages when only another one has a change.
+CURVES_GUIDE_SHARED = (HS_ROW + f'main+1 wait info wait expect:ink:{HS_RESET_BOX} info wait expect:ink:{HS_RESET_BOX} '
+                       f'info wait expect:ink:{HS_RESET_BOX} info wait main-1 wait expect:noink:{HS_RESET_BOX} '
+                       f'info wait main+1 wait info wait info wait info wait expect:ink:{HS_RESET_BOX} poweroff')
+CURVES_RESET_KEEPS = (f'{PM_OPEN} {PM_DOWN("Color Mix")} main+1 wait down wait{" right wait" * 7} '
+                      f'{PM_MOVE("Channel Swap", "Highlight & Shadow")} expect:noink:{HS_STAR_BOX} expect:noink:{HS_RESET_BOX} '
+                      f'main+1 wait expect:ink:{HS_STAR_BOX} hold:ok wait wait {TONE_IS(0, 0, 0, 0, 0)} '
+                      f'expect:noink:{HS_STAR_BOX} {CV_SLOT1(1, "01")} {CV_SLOT1(0x12, "0001")} '
+                      f'{PM_MOVE("Highlight & Shadow", "Channel Swap")} '
+                      f'expect:ink:{STAR_BOX("Channel Swap")} poweroff')
+# FILM 1 with CURVES_F1's built-in curves: no guide as built; a reset on Red after changes on Tone and Red gives the film's.
+def CURVES_RESET_FILM(looks):
+    rec = looks[32:96]
+    built = TONE_IS(_SB(rec[39]), _SB(rec[44]), _SB(rec[45]), _SB(rec[46]), _SB(rec[40]))
+    red = CV_SLOT1(0, '0000010300ff')
+    return (f's1 wait wait {PICK_FILM_1} s1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} {built} {red} '
+            f'expect:noink:{HS_RESET_BOX} info wait expect:noink:{HS_RESET_BOX} info wait info wait info wait '
+            f'{NEXT_PT * 2}main-1 wait info wait main-1 wait expect:ink:{HS_RESET_BOX} hold:ok wait wait {built} {red} '
+            f'expect:noink:{HS_RESET_BOX} expect:noink:{HS_STAR_BOX} poweroff')
 # The RGB pages' background (menu-order): one graph picture for the curve pages (rgbpics.rgb_graph) in the camera's grey
 # graph's place, its two tints set per page (cv_tset): above the diagonal the colour's, below its complement's, as
 # translucent as the camera's grey
@@ -3535,6 +3590,28 @@ TESTS = {
     ],
     'five-point-curve-reset-without-a-film-gives-0': [
         Boot(FIVE_POINT_RESET_NO_FILM),
+    ],
+    'color-star-and-reset-count-color-mix': [Boot(PROFILE_STAR('Color Mix', 'main+1 wait', 'main-1 wait'))],
+    'color-star-and-reset-count-rgb-curves': [
+        Boot(PROFILE_STAR('Highlight & Shadow', 'info wait main+1 wait', 'info wait main-1 wait')),
+    ],
+    'color-star-and-reset-count-channel-swap': [Boot(PROFILE_STAR('Channel Swap', 'right wait', 'left wait'))],
+    'color-star-and-reset-count-grain-size': [Boot(PROFILE_STAR('Film Grain', 'sub-1 wait', 'sub+1 wait'))],
+    'color-star-and-reset-count-halation-radius': [Boot(PROFILE_STAR('Halation', 'sub-1 wait', 'sub+1 wait'))],
+    'color-star-and-reset-count-color-mix-on-color-4': [Boot(COLOR4_STAR)],
+    'color-own-star-counts-color-mix-while-a-film-is-on': [Boot(OWN_STAR_WITH_A_FILM_ON)],
+    'color-own-star-off-while-a-film-is-on': [Boot(NO_OWN_STAR_WITH_A_FILM_ON)],
+    'color-reset-clears-the-curves-record': [Boot(PROFILE_RESET)],
+    'curves-reset-on-tone-resets-all-curves': [Boot(CURVES_RESET(0))],
+    'curves-reset-on-red-resets-all-curves': [Boot(CURVES_RESET(1))],
+    'curves-reset-on-green-resets-all-curves': [Boot(CURVES_RESET(2))],
+    'curves-reset-on-blue-resets-all-curves': [Boot(CURVES_RESET(3))],
+    'curves-reset-on-red-with-only-tone-changed': [Boot(CURVES_RESET_ONLY_TONE)],
+    'curves-reset-then-a-dial-with-ok-held-leaves-tone': [Boot(CURVES_RESET_THEN_DIAL)],
+    'curves-reset-guide-counts-all-curves': [Boot(CURVES_GUIDE_SHARED)],
+    'curves-reset-keeps-color-mix-and-the-bw-filter': [Boot(CURVES_RESET_KEEPS)],
+    'curves-reset-goes-back-to-the-film': [
+        Boot(CURVES_RESET_FILM(newest_looks().read_bytes()), card={'CURVES.BIN': 'CURVES_F1'}),
     ],
     'five-point-curve-guide-key-is-the-cameras-size': [
         Boot(FIVE_POINT_GUIDE_KEY),

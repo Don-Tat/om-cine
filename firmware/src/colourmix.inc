@@ -478,7 +478,8 @@ mx_ev:
  call cv_dty,[d2,d3,a2,a3],20
  jmp cv_ev80
 
-/* cv_zx: `call cv_zx,[d2],8`, d0 = k: the open page's reset: the Mix page -> mx_zk, else cv_zk */
+/* cv_zx: `call cv_zx,[d2],8`, d0 = k: the open page's reset: the Mix page -> mx_zk; the Tone, Red, Green and
+ * Blue pages -> the five tone points' Blacks / Whites and the RGB curves together (Sh / Mid / Hi: cv_sv, b5_df) */
 cv_zx:
  mov (cv_on),d1
  cmp 2,d1
@@ -486,12 +487,10 @@ cv_zx:
  call mx_zk,[d2],8
  ret [d2],8
 1:
- cmp 3,d1                         /* the Tone page's (b5_zk, curve5.inc) */
- bne 2f
- jmp b5_zk
-2:
+ mov d0,d2
  call cv_zk,[d2],8
- ret [d2],8
+ mov d2,d0
+ jmp b5_zk
 
 /* mx_pre: `call mx_pre,[d2,d3,a2,a3],20` (cv_draw, before the rows): each colour's dot centre -> mx_px / mx_py.
  * Uses d0, d1, a0, a1, MDR. */

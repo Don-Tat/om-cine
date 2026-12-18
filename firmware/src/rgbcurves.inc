@@ -982,21 +982,25 @@ cv_dflt:
  call cv_val,[d2,d3],12
  cmp HS_DMD,a2                    /* Mid's default: 1 when COLOR k has a point set, so the page counts as changed */
  bne 3f                           /* (its Reset guide) */
- mov (cv_on),d0                   /* the Tone page: any of its five changed (t5_chg) */
- cmp 3,d0
- bne 40f
- call t5_chg,[d2,d3,a2],20
+ mov (cv_on),d0
+ cmp 2,d0
+ beq 40f
+ call t5_chg,[d2,d3,a2],20        /* Tone, Red, Green, Blue: one reset, so one guide for the five points and the curves */
+ cmp 0,d0
+ bne 42f
+ mov a1,d3                        /* ck_star uses a1 */
+ mov (cv_k),d0
+ clr d1
+ call ck_star,[d3,a2,a3],16
+ mov d3,a1
+ mov 1,d0
+ sub d2,d0
  bra 42f
-40:
+40:                               /* colour mix: on the Mix page, its six values */
  mov (cv_k),d0
  call cv_lk,[],0
- mov 18,d1
- mov (cv_on),d0                   /* colour mix: on the Mix page, its six values */
- cmp 2,d0
- bne 41f
  add 18,a0
  mov 6,d1
-41:
  clr d0
 4:
  movbu (a0),d3
@@ -1052,9 +1056,9 @@ cv_sv:
  mov a3,d0
  mov d3,d1
 7:
- mov (cv_on),d2                   /* menu-order: on the Tone page the reset's own writes (the film's Sh / Mid / Hi, */
- cmp 3,d2                         /* b5_df) go through */
- bne 71f
+ mov (cv_on),d2                   /* on the Tone and RGB pages the reset's own writes (the film's Sh / Mid / Hi, */
+ cmp 2,d2                         /* b5_df) go through */
+ beq 71f
  movbu (cv_rst),d2
  cmp 0,d2
  bne 9f
@@ -1119,6 +1123,17 @@ cv_ev:
  movbu d2,(cv_rst)
  jmp 90f
 3:
+ cmp 0x9031,d0                    /* a dial turned with OK still held: the reset is over, or cv_sv would let the */
+ beq 34f                          /* camera's dial writes reach Sh / Mid / Hi */
+ cmp 0x9032,d0
+ bne 35f
+34:
+ movbu (cv_rst),d2
+ cmp 2,d2
+ bne 35f
+ clr d2
+ movbu d2,(cv_rst)
+35:
  mov a1,d3                        /* the dials' clicks, signed: a fast turn brings several in one event (the camera's */
  cmp -CV_CLK,d3                   /* own pages count them all) */
  bge 30f

@@ -93,6 +93,7 @@ classic split tone use both: for example blue shadows and orange highlights.
 
 - **Hold OK on a film** in the Picture Mode list: the film goes back to how it was built.
 - **Hold OK on COLOR n:** that COLOR goes back to the camera's factory settings.
+- **Hold OK on the Tone Curve row:** Tone, Red, Green and Blue all go back together, whichever of the four is open.
 
 ## Buttons and the Creative Dial
 

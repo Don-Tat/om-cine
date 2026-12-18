@@ -1367,25 +1367,19 @@ e_no:
  jmp stock_event
 
 /* ed_pmod <- jmp from 0x6129ba07, stock "COLOR profile changed?" (d0 picture mode 54/55/56/64 = COLOR1/2/3/4; its 18
- * settings at 0x6037ec10/eca0/ed30/edc0, 8-byte entries, id at +4). The same loop as stock but through ed_isdef, so
- * the '*' after COLOR n and the look name also follow Hue, Light and WB. Frame: the caller's call [d2,d3,a2],16. */
+ * settings at 0x6037ec10/eca0/ed30/edc0, 8-byte entries, id at +4). The same loop as stock but through ed_isd0, so
+ * the '*' after COLOR n (anything that differs from the factory defaults) also follows Hue, Light and WB, then the curves
+ * record. Entered only from section 6 (fl_pmod, fl_sw). Frame: the caller's call [d2,d3,a2],16. */
 ed_pmod:
- clr d3                           /* v0.21 lk11: '*' = anything differs from the factory defaults (look or not) */
- mov 0x6037ec10,a2
- cmp 54,d0
- beq 1f
- mov 0x6037eca0,a2
- cmp 55,d0
- beq 1f
- mov 0x6037ed30,a2
- cmp 56,d0
- beq 1f
- mov 0x6037edc0,a2
- cmp 64,d0
- bne 3f
-1:
+ call fl_k,[],0
+ mov d0,d3                        /* k */
+ cmp 0,d0
+ blt 5f
+ mov 144,d1                       /* COLOR k's 18 entries of 8 bytes: their ids */
+ mul d1,d0
+ add 0x6037ec10 + 4,d0
+ mov d0,a2
  clr d2
- inc4 a2
 2:
  mov (a2),d0
  mov d0,d1
@@ -1393,17 +1387,21 @@ ed_pmod:
  cmp 4,d1                         /* (the Sharp slice decides), so it never makes the '*' */
  bcs 4f
  call ed_isd0,[d2,d3,a2],24
- cmp d3,d0
- bne 4f
- mov 1,d3
- bra 3f
+ cmp 0,d0
+ beq 6f
 4:
  inc d2
  add 8,a2
  cmp 18,d2
  bcs 2b
-3:
- mov d3,d0
+ mov d3,d2
+ call ck_k0,[d2,d3,a2,a3],20      /* the curves record */
+ ret [d2,d3,a2],16
+5:
+ clr d0
+ ret [d2,d3,a2],16
+6:
+ mov 1,d0
  ret [d2,d3,a2],16
 
 /* ed_isdef <- the nine calls of stock "is at default" 0x6129bad6 (call [d2,d3,a2],24; d0 id -> d0 1 default, 0 changed).
