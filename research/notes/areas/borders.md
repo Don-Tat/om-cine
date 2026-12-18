@@ -1,6 +1,6 @@
 ---
 area: borders
-through: 2026-12-10
+through: 2026-12-18
 ---
 
 # Borders
@@ -21,6 +21,7 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 - The band stays solid at a press past ±5 on the COLOR / FILM page in every viewfinder style: `bz_spl` goes round the 900-wide clear too (camera-tested, [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).
 - A black band's rects stop 2 px inside its gray line, so the line is never drawn black first (emulator, [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).
 - The grid's lines are scaled into the picture inside the band: the thirds divide that picture, and the lines end at the band, on the rear screen and at Styles 1 / 2 (emulator, [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).
+- The band is drawn only on screens that show the live picture. Any other screen's first rect clears a band still there (camera-tested, [#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md)).
 
 ## Code and addresses
 | What | Where | Status | Entry |
@@ -37,6 +38,7 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 | `bz_old` (clear the last band at another rect), `BANDMAX` 56 | editor.s | camera-tested | [Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md) |
 | `bz_spl` (the page's whole-screen clear goes round the band), `CLR_MINW` 800 | editor.s | camera-tested | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
 | Grid lines moved into the band's inner rect in the grid's table: `bl_bret`, `BZMAP`, `bz_evq` (the display when the table is built) | editor.s | emulator | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
+| `bz_scr` (may this screen have the band), `bz_off` (clear it), the panel on screen 0x6037e8cc | editor.s `.ext15` | camera-tested | [#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md) |
 | Model and om-emu check of the photo border | `research/border/model.py`, `emu_check.py` | emulator | [b1](../2026-11-16-photo-borders-b1-a-white-border-row.md) |
 | How the band preview works, layer 0 palette, call frames | `research/border/README.md` | camera-tested | [band preview](../2026-12-08-border-band-preview-issue-127.md) |
 
@@ -48,6 +50,7 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 - Not the viewfinder channel's DMAEN to tell the viewfinder: the band redraws before it turns on when the eye moves. Not OSD1's RSZ1: the band draws before the new style's registers are written ([Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md)).
 - om-emu cannot show the photo itself, the live-view blink, the flicker past ±5 or the leftover band after the eye moves. It redraws nothing on a press past the end of a slider and clears layer 0 itself at an eye switch ([flicker](../2026-12-09-border-band-flicker-past-5-at-viewfinder-style-3.md)).
 - om-emu cannot open the COLOR / FILM page in a viewfinder boot ([Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md)).
+- Not the GUI state alone to tell the screen: the rear super control panel and Device Connection open at live view's own 0x0108. The first #207 build allowed the state's parent 1 and kept a band on Device Connection, pink in the menu color (camera, [#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md)).
 
 ## Open
 - Grid lines scaled into the band, and the black band without its gray line: camera check pending ([flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).
@@ -65,3 +68,4 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 - `2026-12-08` #127: the whole band in live view and on the COLOR / FILM pages, camera-tested ([band preview](../2026-12-08-border-band-preview-issue-127.md)).
 - `2026-12-09` The band fitted into v0.41-beta9, made solid in the viewfinder, and placed at the picture edges at Styles 1 / 2 ([code space](../2026-12-09-border-band-on-v0-41-beta9-code-space.md), [see-through](../2026-12-09-border-band-see-through-in-the-viewfinder.md), [Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md)).
 - `2026-12-10` The Style 3 flicker gone on the camera. The gray line removed and the grid lines scaled into the picture inside the band ([flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).
+- `2026-12-18` The band kept off screens without the live picture, #207 ([#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md)).

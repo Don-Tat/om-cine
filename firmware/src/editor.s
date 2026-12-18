@@ -23806,7 +23806,29 @@ bl_binit:
  * kept and put back. */
 .set BANDEXTRA, 16
 .set CLR_MINW, 800                /* a layer-0 clear this wide or wider is a whole-screen one (the GUI is 800 wide) */
+.set PNL_NOW, 0x6037e8cc          /* u16: the panel on screen, set by the panel switch 0x61296e8e before its draws */
+.set PNL_LV, 10                   /* the live-view panel, every display style */
+.set PNL_REC, 11                  /* the same while a movie records */
+.set PNL_SCP, 467                 /* the super control panel */
+.set GS_REC, 2                    /* the GUI state's parents (its first byte) whose screens show the live picture, */
+.set GS_MENU_LV, 4
+.set GS_LV_SCP, 3                 /* but for this child of GS_MENU_LV: the super control panel */
 bl_band:
+ mov a0,(bb_a0)
+ mov a1,(bb_a1)
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ calls bz_scr
+ add 4,sp
+ mov (bb_a0),a0
+ cmp 0,d0
+ bne 30f
+ add -4,sp                        /* #207: no live picture on this screen: a band still there goes, the rect as stock */
+ call bz_off,[d2,d3,a2,a3],16
+ add 4,sp
+ mov (bb_a0),a0
+ mov (bb_a1),a1
+ jmp bl_brep
+30:
  mov (24,sp),d0
  cmp BLC_CLR,d0
  bne 20f
@@ -24134,6 +24156,23 @@ bz_old:
  bcs 1b
  bra 7f                           /* the same rect */
 2:
+ calls bz_olc
+7:
+ mov bb_x0,a0
+ mov bz_lst,a1
+ clr d1
+8:
+ mov (d1,a0),d0
+ mov d0,(d1,a1)
+ add 4,d1
+ cmp BZ_RW,d1
+ bcs 8b
+ add 4,sp
+ rets
+
+/* bz_olc <- calls: the band at bz_lst's rect cleared from both layer-0 records. Keeps a2 / a3. */
+bz_olc:
+ add -4,sp
  calls bz_swp                     /* the last rect in place */
  mov (bb_c),d0
  mov d0,(bz_lc)
@@ -24151,19 +24190,69 @@ bz_old:
  mov (bz_lc),d0
  mov d0,(bb_c)
  calls bz_swp                     /* this band's rect back */
-7:
- mov bb_x0,a0
- mov bz_lst,a1
- clr d1
-8:
- mov (d1,a0),d0
- mov d0,(d1,a1)
- add 4,d1
- cmp BZ_RW,d1
- bcs 8b
  add 4,sp
  rets
 
+.section .ext15,"ax"
+/* bz_scr <- calls from bl_band: d0 = 1 when the screen shows the live picture, so the band may be on it, else 0
+ * (#207). The panel first: at live view's own GUI state 0x0108 the camera also opens the rear super control panel and
+ * Device Connection (panel 447), and the band went over both. Live view's first draws can come before the state
+ * changes. Any other panel goes by the state, and the parent of 0x0108 is not enough. Uses a0, d0, d1. */
+bz_scr:
+ movhu (PNL_NOW),d0
+ cmp PNL_LV,d0
+ beq 1f
+ cmp PNL_REC,d0
+ beq 1f
+ cmp PNL_SCP,d0
+ beq 8f
+ mov (0x603713a4),a0
+ cmp 0,a0
+ beq 8f                           /* no GUI yet */
+ movbu (a0),d0
+ cmp GS_REC,d0
+ beq 1f
+ cmp GS_MENU_LV,d0
+ bne 8f
+ movbu (1,a0),d1
+ cmp GS_LV_SCP,d1
+ bne 1f
+8:
+ clr d0
+ rets
+1:
+ mov 1,d0
+ rets
+
+/* bz_off <- call from bl_band at each rect of a screen without the live picture: live view's band and the page's, if
+ * drawn, cleared from both layer-0 records through the RECT port. In its queue the clear follows the band's own
+ * draws and comes before the screen's. */
+bz_off:
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ mov (bz_lst + BZ_RW - 4),d0
+ cmp 0,d0
+ beq 1f
+ clr d0
+ mov d0,(bb_l)
+ calls bz_olc
+ clr d0
+ mov d0,(bz_lst + BZ_RW - 4)      /* none drawn */
+1:
+ mov (bp_b),d0
+ cmp 0,d0
+ beq 2f
+ mov 1,d0
+ mov d0,(bt_on)                   /* through the RECT port */
+ clr d0
+ mov d0,a2
+ call bz_page,[d2,d3,a2,a3],16
+ clr d0
+ mov d0,(bt_on)
+2:
+ add 4,sp
+ ret [d2,d3,a2,a3],16
+
+.section .ext12,"ax"
 /* bz_swp <- calls: bb_x0 .. bb_b and bz_lst change places. */
 bz_swp:
  mov bb_x0,a0
