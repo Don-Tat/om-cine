@@ -2,7 +2,7 @@
 date: 2026-12-17
 status: analysis
 areas: [looklab, tone-colour]
-branch: feature/fit-rgb-curves
+branch: feature/lightroom-presets
 issues: [209]
 ---
 
