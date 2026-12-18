@@ -10,7 +10,7 @@ BUILD_DIR is a firmware/build.py --out folder (main.bin, p.elf). --stock is the 
 Importers use CHECKS: name -> fn(build: Path, stock: Path) -> list of failure strings (empty = pass).
 A check that cannot run soundly raises Skip.
 """
-import argparse, ast, bisect, functools, hashlib, json, os, pathlib, re, struct, subprocess, sys, tempfile, time
+import argparse, ast, bisect, functools, hashlib, json, math, os, pathlib, re, struct, subprocess, sys, tempfile, time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 HOOKS_FILE = REPO / 'tools/test/hooks.json'
@@ -32,6 +32,7 @@ EXT_SPACE_LIMIT = 0x6103f000              # camera-proven end of the extended sp
 BUILTIN_START = 0x60f79800                # Keep in sync with EXT12[1] in build.py (#124: was 0x60f99800)
 CHUNK = 256
 SHT_PROGBITS, SHF_ALLOC = 1, 2
+SHT_SYMTAB = 2
 RELEASE_TIMEOUT_S = 300
 MAX_LISTED = 12
 REVIEW_HOOK = ('review it against the start-up rule in AGENTS.md (no work of ours while the camera starts), '
@@ -64,6 +65,23 @@ def elf_sections(path):
             n = d[names + name:d.index(b'\0', names + name)].decode()
             out[n] = (addr, size, off)
     return out, d
+
+
+def symbol(path, name):
+    """A symbol's address, from the ELF's symbol table."""
+    d = path.read_bytes()
+    shoff, = struct.unpack_from('<I', d, 0x20)
+    entsize, num = struct.unpack_from('<HH', d, 0x2e)
+    secs = [struct.unpack_from('<10I', d, shoff + i * entsize) for i in range(num)]
+    for _, typ, _, _, off, size, link, *_ in secs:
+        if typ != SHT_SYMTAB:
+            continue
+        for p in range(off, off + size, 16):
+            n, value = struct.unpack_from('<II', d, p)
+            q = secs[link][4] + n
+            if d[q:d.index(b'\0', q)].decode() == name:
+                return value
+    raise Skip(f'{path} has no symbol {name}')
 
 
 def patched_sections(build):
@@ -564,9 +582,86 @@ def comment_swallow(build, stock):
     return fails
 
 
+COLOUR_AREAS, AREA_BYTES, AREA_CIRCLE = 0x606ba608, 28, 32768      # the stock colour areas: hue start and length first
+AREA_OF_SLICE = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11]             # slice (clockwise from Yellow) -> its record
+BAR_HUES = 11 * 11 * 3 * 2                                         # hv_s bytes per slice: Hue, Saturation, R G B (s16)
+BAR_HUE_OFF = 3                                                    # degrees of the Cb / Cr angle
+AREA_STEPS, AREA_GAIN = 0x606d413c, 14                             # per record: -> its Saturation + / - amounts; its gain
+TINTS, BAR_TINT_OFF = 12, 3                                        # the tints; degrees of the Cb / Cr angle allowed
+SAT_UNIT, BAR_SAT_OFF = 0.00237, 0.03                               # the strength a unit changes (camera photos); allowed
+
+
+def bar_hues(build, stock):
+    """The H / S / L bar shows each colour of the wheel (hv_s at Hue 0, Saturation 0) at the hue where the camera's
+    slider acts most: the one start of an area of the other ring inside its own area."""
+    secs, d = elf_sections(build / 'p.elf')
+    at = symbol(build / 'p.elf', 'hv_s')
+    where = [(a, off) for a, size, off in secs.values() if a <= at < a + size]
+    if not where:
+        return ['hv_s is in no loaded section']
+    table = where[0][1] + at - where[0][0]
+    m = stock_main(stock)
+    area = [struct.unpack_from('<2H', m, COLOUR_AREAS - MAIN_BASE + AREA_BYTES * r) for r in AREA_OF_SLICE]
+    fails = []
+    for c, (start, length) in enumerate(area):
+        peaks = [o for k, (o, _) in enumerate(area) if (k - c) % 2 and (o - start) % AREA_CIRCLE < length]
+        r, g, b = struct.unpack_from('<3h', d, table + BAR_HUES * c + 2 * 3 * (5 * 11 + 5))
+        shown = math.degrees(math.atan2(.5 * r - .4187 * g - .0813 * b, -.1687 * r - .3313 * g + .5 * b))
+        if len(peaks) != 1:
+            fails.append(f'slice {c}: {len(peaks)} peaks in the stock table')
+        elif abs(off := (shown - peaks[0] * 360 / AREA_CIRCLE + 180) % 360 - 180) > BAR_HUE_OFF:
+            fails.append(f'slice {c}: the bar shows a hue {off:+.0f} degrees from where the slider acts most')
+    return fails
+
+
+def bar_saturation(build, stock):
+    """The H / S / L bar's colours at Saturation +5 and -5 (hv_s at Hue 0) are as strong, against Saturation 0, as the
+    stock firmware's amounts for that colour make them."""
+    secs, d = elf_sections(build / 'p.elf')
+    at = symbol(build / 'p.elf', 'hv_s')
+    where = [(a, off) for a, size, off in secs.values() if a <= at < a + size]
+    if not where:
+        return ['hv_s is in no loaded section']
+    table = where[0][1] + at - where[0][0]
+    m = stock_main(stock)
+
+    def strength(c, s):
+        r, g, b = struct.unpack_from('<3h', d, table + BAR_HUES * c + 2 * 3 * (5 * 11 + s + 5))
+        return math.hypot(.5 * r - .4187 * g - .0813 * b, -.1687 * r - .3313 * g + .5 * b)
+
+    fails = []
+    for c, r in enumerate(AREA_OF_SLICE):
+        steps, = struct.unpack_from('<I', m, AREA_STEPS - MAIN_BASE + 4 * r)
+        gain, = struct.unpack_from('<H', m, COLOUR_AREAS - MAIN_BASE + AREA_BYTES * r + AREA_GAIN)
+        for s, amount in zip((5, -5), struct.unpack_from('<2H', m, steps - MAIN_BASE)):
+            want = max(0, 1 + (s // 5) * (amount * gain >> 8) * SAT_UNIT)   # no colour is less than grey
+            shown = strength(c, s) / strength(c, 0)
+            if abs(shown - want) > BAR_SAT_OFF:
+                fails.append(f'slice {c}: at Saturation {s:+} the bar shows {shown:.2f} of the colour, the camera {want:.2f}')
+    return fails
+
+
+def bar_tints(build, stock):
+    """The Split toning bar shows each tint (hv_tint) at the hue the firmware's curve bend gives a grey (st_k)."""
+    secs, d = elf_sections(build / 'p.elf')
+
+    def read(name, fmt):
+        at = symbol(build / 'p.elf', name)
+        where = [off + at - a for a, size, off in secs.values() if a <= at < a + size]
+        return list(struct.iter_unpack(fmt, d[where[0]:where[0] + TINTS * struct.calcsize(fmt)]))
+
+    angle = lambda r, g, b: math.degrees(math.atan2(.5 * r - .4187 * g - .0813 * b, -.1687 * r - .3313 * g + .5 * b))
+    fails = []
+    for c, (k, (_, b, g, r)) in enumerate(zip(read('st_k', '<3b'), read('hv_tint', '<4B'))):
+        if abs(off := (angle(r, g, b) - angle(*k) + 180) % 360 - 180) > BAR_TINT_OFF:
+            fails.append(f'tint {c}: the bar shows a hue {off:+.0f} degrees from the tint in the photo')
+    return fails
+
+
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
           'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
-          'section-order': section_order, 'comment-swallow': comment_swallow}
+          'section-order': section_order, 'comment-swallow': comment_swallow, 'bar-hues': bar_hues,
+          'bar-saturation': bar_saturation, 'bar-tints': bar_tints}
 
 
 # ---------------------------------------------------------------- command line

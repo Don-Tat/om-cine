@@ -5,18 +5,20 @@
 // so every preset here sets every key it uses (a look switch leaves nothing of the previous look behind).
 //
 // It is an approximation. RapidRAW starts from its own raw rendering, not the camera's JPEG engine, so the looks keep
-// their character, not exact colour. The mapping follows the LookLab preview (src/preview.ts):
-//   12-sector Hue / Light / Saturation -> the 8 HSL bands: the preview's colour engine is run on sample colours
-//     around the HSV hue circle and the 8 band values are least-squares fitted to RapidRAW's own HSL maths
+// their character, not exact colour. No photo has been compared: the camera's side is measured (src/camcolour.ts),
+// RapidRAW's side is read from its shader.
+//   12-sector Hue / Light / Saturation, Color Mix, Channel Swap -> the 8 HSL bands: the camera's change is worked out on
+//     sample colours around the HSV hue circle and the 8 band values are least-squares fitted to RapidRAW's own HSL maths
 //     (shader.wgsl apply_hsl_panel: Gaussian bands, hue 0.6 deg per unit, sat and linear luma as 1 + v/100).
-//   Tone (H/M/S/Blacks/Whites) + contrast advice -> the luma point curve (the preview's tone LUT, 0..255).
+//   Tone (H/M/S/Blacks/Whites) + contrast -> the luma point curve (0..255).
+//   Split toning, RGB curves -> the red / green / blue point curves (apply_all_curves runs them after the luma curve).
 //   WB fine-tune A-B / G-M -> Temperature / Tint (A+ warmer = Temperature+, G+ greener = Tint-).
 //   Bloom -> Glow, red-tinted bloom / halation -> Halation, Clarity -> Clarity, vignette -> Vignette.
 //   Mono looks -> Monochrome on, with the look's colour filter.
 // Not mapped: noise reduction (a camera setting), Art Effects.
 import { type Look, type Pack } from './pack';
-import { contrastCurve, sectorLut } from './preview';
-import { previewToneLut } from './tone';
+import { CURVE_X, mixAndHsl, tintCurves, toneCurve } from './camcolour';
+import { isBwSwap } from './curves';
 
 export const RR_BANDS = ['reds', 'oranges', 'yellows', 'greens', 'aquas', 'blues', 'purples', 'magentas'] as const;
 const RR_CENTRE = [358, 25, 60, 115, 180, 225, 280, 330];      // shader.wgsl HSL_RANGES
@@ -35,7 +37,6 @@ const MONO_FILTER: Record<string, { hue: number; strength: number }> = {   // Ra
   yellow: { hue: 55, strength: 60 }, green: { hue: 120, strength: 70 }, blue: { hue: 225, strength: 80 },
 };
 
-const BINS = 720;
 const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
 const dec = (x: number) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
 const luma = (r: number, g: number, b: number) => 0.2126 * dec(r) + 0.7152 * dec(g) + 0.0722 * dec(b);
@@ -59,25 +60,6 @@ function bandWeights(h: number): number[] {
   });
   const t = w.reduce((a, b) => a + b, 0);
   return w.map((x) => x / t);
-}
-
-/** The preview's colour engine (hue / sat / light only) on one sRGB colour, as in renderLook step 3. */
-export function engine(rgb: [number, number, number], lut: ReturnType<typeof sectorLut>): [number, number, number] {
-  const [r, g, b] = rgb;
-  let y = 0.299 * r + 0.587 * g + 0.114 * b;
-  let cb = -0.168736 * r - 0.331264 * g + 0.5 * b;
-  let cr = 0.5 * r - 0.418688 * g - 0.081312 * b;
-  const chroma = Math.hypot(cb, cr);
-  if (chroma > 1e-5) {
-    let hd = (Math.atan2(cr, cb) * 180) / Math.PI;
-    if (hd < 0) hd += 360;
-    const bin = Math.min(BINS - 1, (hd * (BINS / 360)) | 0);
-    const ang = (hd * Math.PI) / 180 + lut.shift[bin];
-    const ch = chroma * lut.satMul[bin];
-    y += lut.lsum[bin] * Math.min(1, chroma / 0.25);
-    cb = ch * Math.cos(ang); cr = ch * Math.sin(ang);
-  }
-  return [clamp(y + 1.402 * cr, 0, 1), clamp(y - 0.344136 * cb - 0.714136 * cr, 0, 1), clamp(y + 1.772 * cb, 0, 1)];
 }
 
 /** Least squares with a small ridge: rows A (m x 8), targets t -> x (8). */
@@ -106,11 +88,10 @@ export function fit(A: number[][], t: number[], ridge = 1e-4): number[] {
 export type Hsl = Record<(typeof RR_BANDS)[number], { hue: number; saturation: number; luminance: number }>;
 
 /** The 8 RapidRAW HSL bands that best reproduce the look's 12-sector Hue / Light / Saturation. */
-export function hslFor(look: Look, withSat = true): Hsl {
-  const lut = sectorLut(look.hue, look.light, withSat ? look.sat : new Array(12).fill(0));
+export function hslFor(look: Look): Hsl {
   const A: number[][] = [], th: number[] = [], ts: number[] = [], tl: number[] = [];
   for (let h = 0; h < 360; h += 2) {
-    const src = hsvToRgb(h, SAMPLE_S, SAMPLE_V), out = engine(src, lut);
+    const src = hsvToRgb(h, SAMPLE_S, SAMPLE_V), out = mixAndHsl(look, src).map((v) => clamp(v, 0, 1)) as [number, number, number];
     const [ho, so] = rgbToHsv(...out);
     A.push(bandWeights(h));
     th.push((((ho - h + 540) % 360) - 180) / RR_HUE_DEG);
@@ -121,30 +102,28 @@ export function hslFor(look: Look, withSat = true): Hsl {
   return Object.fromEntries(RR_BANDS.map((b, i) => [b, { hue: vh[i] + 0, saturation: vs[i] + 0, luminance: vl[i] + 0 }])) as Hsl;
 }
 
-const CURVE_X = [0, 32, 64, 96, 128, 160, 192, 224, 255];
 const identity = () => [{ x: 0, y: 0 }, { x: 255, y: 255 }];
 
-/** Luma point curve from the look's tone and contrast advice (identity when both are zero). */
+/** Luma point curve from the look's tone and contrast (identity when both are zero). */
 export function lumaCurve(look: Look): { x: number; y: number }[] {
-  const con = look.advice.contrast ?? 0;
-  const t = look.tone;
-  if (!con && !t.highlights && !t.shadows && !t.midtones && !t.blacks && !t.whites) return identity();
-  const lut = previewToneLut(t, 255, con ? contrastCurve(con) : undefined);
-  return CURVE_X.map((x) => ({ x, y: Math.round(clamp(lut[x] * 255, 0, 255)) }));
+  const tone = toneCurve(look), pts = CURVE_X.map((x) => ({ x, y: Math.round(clamp(tone(x / 255) * 255, 0, 255)) }));
+  return pts.every((p) => p.x === p.y) ? identity() : pts;
 }
 
 /** RapidRAW adjustments for one look. */
 export function rrAdjustments(look: Look): Record<string, unknown> {
-  const mono = look.kind === 'mono';
+  const mono = look.kind === 'mono' || isBwSwap(look.swap);
   const e = look.effect, st = e ? clamp(e.strength, 0, 5) : 0;
   const halation = !!e && (e.type === 'halation' || (e.type === 'bloom' && e.tint === 'red'));
   const glowy = !!e && (e.type === 'bloom' || e.type === 'halation');
   const mf = MONO_FILTER[look.advice.mono_filter?.colour ?? 'none'] ?? MONO_FILTER.none;
   const mfk = clamp(look.advice.mono_filter?.strength ?? 0, 0, 3) / 3;
   const zeroHsl = Object.fromEntries(RR_BANDS.map((b) => [b, { hue: 0, saturation: 0, luminance: 0 }]));
+  const tint = tintCurves(look, false);                         // the WB shift goes to Temperature / Tint
+  const points = (c: 'r' | 'g' | 'b') => tint[c]?.map(([x, y]) => ({ x, y })) ?? identity();
   return {
     hsl: mono ? zeroHsl : hslFor(look),
-    curves: { luma: lumaCurve(look), red: identity(), green: identity(), blue: identity() },
+    curves: { luma: lumaCurve(look), red: points('r'), green: points('g'), blue: points('b') },
     curveMode: 'point',
     temperature: (look.wb?.a_b ?? 0) * TEMP_PER_AB,
     tint: -(look.wb?.g_m ?? 0) * TINT_PER_GM + 0,

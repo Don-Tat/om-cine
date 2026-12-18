@@ -30,6 +30,20 @@ describe('rapidraw export', () => {
     expect(a.monochromeFilterHue).toBe(120);
   });
 
+  it('turns a colour the way the camera does', () => {           // camera Hue + turns orange to red, RapidRAW + to yellow
+    const l = flat(); l.hue[1] = 3;
+    expect(hslFor(l).oranges.hue).toBeLessThan(-10);
+    l.hue[1] = -3;
+    expect(hslFor(l).oranges.hue).toBeGreaterThan(10);
+  });
+
+  it('puts split toning in the red, green and blue curves', () => {
+    const c = rrAdjustments({ ...flat(), split: { sh_color: 6, sh: 3, hl_color: 1, hl: 0 } }).curves as any;
+    const dark = (ch: string) => c[ch].find((p: any) => p.x > 50).y - c[ch].find((p: any) => p.x > 50).x;
+    expect(dark('blue')).toBeGreaterThan(3);
+    expect(dark('red')).toBeLessThan(0);
+  });
+
   it('writes a RapidRAW preset file (folder + single)', () => {
     const all = JSON.parse(rrpreset(pack));
     expect(all.presets).toHaveLength(1);

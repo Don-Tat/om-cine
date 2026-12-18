@@ -187,7 +187,7 @@ static class U {
     }
 
     static int Main(string[] a) {
-        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || a[1] == "writetest" || a[1] == "verstamp" || a[1] == "verrestore" || (a[1] == "fwset" && a.Length >= 3) || (a[1] == "read" && a.Length == 4))) {
+        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || a[1] == "writetest" || a[1] == "verstamp" || a[1] == "verrestore" || (a[1] == "fwset" && a.Length >= 3) || (a[1] == "read" && a.Length == 4) || (a[1] == "poke" && a.Length == 4))) {
             Console.WriteLine("usage: Om3Usb DEVICE_PATH writetest        (prove the write path, self-restoring)");
             Console.WriteLine("       Om3Usb DEVICE_PATH verstamp         (write USB! over the version string in RAM)");
             Console.WriteLine("       Om3Usb DEVICE_PATH verrestore       (put v0.4 back)");
@@ -195,6 +195,7 @@ static class U {
             Console.WriteLine("       Om3Usb DEVICE_PATH version          (the running build's name)");
             Console.WriteLine("usage: Om3Usb DEVICE_PATH log [OUT.TXT]   (the Caduceus debug log, live)");
             Console.WriteLine("       Om3Usb DEVICE_PATH read ADDR LEN   (hex; prints a hex dump)");
+            Console.WriteLine("       Om3Usb DEVICE_PATH poke ADDR HEX   (write bytes in RAM, mem_put1 each; power-off reverts)");
             return 2;
         }
         dev = (IPortableDevice)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("728a21c5-3d9e-48d7-9810-864848f0f404")));
@@ -227,6 +228,15 @@ static class U {
                 uint restored = Get(target);
                 Console.WriteLine("{0:x8}: restored = {1:x8} -> {2}", target, restored, restored == before ? "ok" : "RESTORE FAILED");
                 return (after == marker && restored == before) ? 0 : 1;
+            } else if (a[1] == "poke") {
+                uint addr = Convert.ToUInt32(a[2], 16);
+                string hex = a[3];
+                if (hex.Length == 0 || hex.Length % 2 != 0) throw new Exception("HEX must be an even number of hex digits");
+                var want = new byte[hex.Length / 2];
+                for (int i = 0; i < want.Length; i++) want[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+                Console.WriteLine("before: {0}", BitConverter.ToString(ReadMem(addr, (uint)want.Length)).ToLower());
+                for (uint i = 0; i < want.Length; i++) PutByte(addr + i, want[i]);
+                Console.WriteLine("after : {0}", BitConverter.ToString(ReadMem(addr, (uint)want.Length)).ToLower());
             } else if (a[1] == "read") {
                 uint addr = Convert.ToUInt32(a[2], 16), len = Convert.ToUInt32(a[3], 16);
                 var b = ReadMem(addr, len);

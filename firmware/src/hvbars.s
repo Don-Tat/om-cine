@@ -76,15 +76,6 @@ hv_put:
  add 20,a0
  ret [d2],8
 
-/* d1 = the Saturation index of hv_hsl's frame, HV_SMIN or more (card/mkhbar.py S_SHOWN_MIN) */
-.macro HV_SHOWN_S
- mov (16,sp),d1
- cmp HV_SMIN,d1
- bge 99f
- mov HV_SMIN,d1
-99:
-.endm
-
 /* hv_hsl: `call hv_hsl,[d2,d3,a2,a3],48` after hb_rd's join: hb_val's colours (the swatch, then H, S, L's steps) ->
  * hv_sw, hv_buf, kind 1. Locals: (4) where, (8) the step, (12) h + 5, (16) s + 5, (20) l + 5, (24) the slice, (28) the
  * array. */
@@ -104,16 +95,16 @@ hv_hsl:
  mov d0,(20,sp)
  movbu (hb_val + 4),d0
  mov d0,(24,sp)
- mov (12,sp),d0                   /* the swatch */
- mov (16,sp),d1
- mov (20,sp),a0
+ mov 5,d0                         /* the swatch: the slice at H, S, L 0 */
+ mov d0,d1
+ mov d0,a0
  mov (24,sp),a1
  call hv_pix,[d2,d3],12
  call hv_sw,[d2,d3,a2,a3],20
  clr d0
 1:                                /* H: v, s, l */
  mov d0,(8,sp)
- HV_SHOWN_S
+ mov (16,sp),d1
  mov (20,sp),a0
  mov (24,sp),a1
  call hv_pix,[d2,d3],12
@@ -140,7 +131,7 @@ hv_hsl:
  mov d0,(8,sp)
  mov d0,a0
  mov (12,sp),d0
- HV_SHOWN_S
+ mov (16,sp),d1
  mov (24,sp),a1
  call hv_pix,[d2,d3],12
  HV_PUT

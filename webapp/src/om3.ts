@@ -38,7 +38,7 @@ export const sharpLabel = (v: number) => (v <= SHARP.lo ? 'Off' : v > 0 ? `+${v}
 /** Firmware the LOOKS.BIN is for: 24 = v0.25 and later (fast colour grain with everything; Art Effect = Frame only),
  * 23 = v0.24.1 (NR High; Shading saved as 0: the row is hidden there), 22 = v0.22 (Sharp), 21 (Grain, VigFix),
  * 20 = v0.20 and older / PROFILES.BIN. */
-export type Fw = 20 | 21 | 22 | 23 | 24 | 25 | 26 | 28 | 41 | 42 | 43 | 44;   // 44 = v0.42 (as 43; every colour's Hue step turns 6 degrees, #172: the preview and the films' Hue numbers follow); 43 = v0.41-b10 (as 42, the card files in one FILMS.BIN); 42 = v0.41-b8 (as 41, plus FILMISO.BIN: each film's ISO); 25 = v0.26 (split toning, record +53..+56); 26 = v0.26.1 (WB -7..7); 28 = v0.28 (+57..+62, half steps, Blacks / Whites -7..7); 41 = v0.41-b6 (LOOKS.BIN as 28, CURVES.BIN v2 with grain and Halation Radius)
+export type Fw = 20 | 21 | 22 | 23 | 24 | 25 | 26 | 28 | 41 | 42 | 43 | 44;   // 44 = v0.42 (as 43; every colour's Hue step 860 raw, #172: the preview and the films' Hue numbers follow); 43 = v0.41-b10 (as 42, the card files in one FILMS.BIN); 42 = v0.41-b8 (as 41, plus FILMISO.BIN: each film's ISO); 25 = v0.26 (split toning, record +53..+56); 26 = v0.26.1 (WB -7..7); 28 = v0.28 (+57..+62, half steps, Blacks / Whites -7..7); 41 = v0.41-b6 (LOOKS.BIN as 28, CURVES.BIN v2 with grain and Halation Radius)
 /** WB shift that firmware `fw` accepts in LOOKS.BIN: v0.26 and older refuse the whole file beyond -5..5. */
 export const wbMax = (fw: Fw) => (fw >= 26 ? 7 : 5);
 /** Blacks / Whites that firmware `fw` accepts in LOOKS.BIN: before v0.28 it refuses the whole file beyond -5..5. */

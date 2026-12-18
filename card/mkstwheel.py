@@ -21,7 +21,7 @@ import mkhbar
 import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
-from mkhbar import (hsv, HUE, BG, W, H, TW, CAP, MID2, SW, GRAD,
+from mkhbar import (hsv, BG, W, H, TW, CAP, MID2, SW, GRAD,
                     row_tokens, pack, mark_part, swatch_rows, sw_fill, sl_fill, _fit, SWF0, SWF1, SLF0, SLF1)
 
 LETTERS = 'SBH'                           # the fields left to right: Shadows, Balance, Highlights
@@ -34,11 +34,12 @@ HINT = 'Split Tone'                       # v0.41-a4 / a5 (owner, a3 on the came
 
 
 GREY = (128, 128, 128)                    # no tint
+TINT_HUE = [60, 35, 18, 0, 309, 270, 235, 205, 180, 155, 120, 85]   # the tints' own hues (editor.s st_k), tints 0..11
 TENTH = 6554                              # 1 / 10 x 65536 (hvbars.s hv_mix)
 
 
 def tint(c):
-    return GREY if c == NONE else hsv(HUE[c])
+    return GREY if c == NONE else hsv(TINT_HUE[c])
 
 
 def mix(a, b, n):

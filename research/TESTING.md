@@ -142,6 +142,9 @@ The gate and the digest have unit tests that need no firmware:
 | `static:start-up-copy` | Section 6 is loaded no further than 0x60fbd000: what it loads at switch-on delays the viewfinder (#124), so scratch RAM stays above the end word |
 | `static:section-order` | No hook or patch site in sections 1..5 reaches our code or data in a later section (copied later while the camera starts), unless behind the camera's own ready check for that section |
 | `static:comment-swallow` | No instruction line (one space, then a mnemonic) starts inside a `/* */` comment in `firmware/src/*.s`: a comment opened on the line above swallows it and it is never assembled (2026-11-18: a `blt` and a `bne` of the day's work, and two older ones) |
+| `static:bar-hues` | The H / S / L bar shows each colour of the wheel at the hue where the camera's slider acts most, within 3 degrees (`hv_s` at Hue 0, Saturation 0 against the stock colour areas at 0x606ba608) |
+| `static:bar-saturation` | The H / S / L bar's colours at Saturation +5 and -5 are as strong as the stock firmware's amounts make them, within 0.03 (`hv_s` against 0x606ba608 and 0x606d413c) |
+| `static:bar-tints` | The Split toning bar shows each tint at the hue the firmware's curve bend gives a grey, within 3 degrees (`hv_tint` against `st_k`) |
 
 Results, emulator only:
 
