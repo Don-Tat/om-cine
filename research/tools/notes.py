@@ -62,6 +62,7 @@ AREAS = {
     "releases": r"^v0\.\d|\brelease|test \d+[:a-z ]|-dev test|beta\d*\b|\balpha\b|candidate|fixes2?\b|"
                 r"combined test|r[345]:",
     "tooling": r"\btools?\b|emulator traces|hooks\.json|e-p7|porting|cakelesscoder",
+    "stock-reuse": r"stock reuse|reuse stock|stock routine",
 }
 DATE = re.compile(r"(20\d\d-\d\d-\d\d)")
 FENCE = re.compile(r"^(```|~~~)")
@@ -222,8 +223,34 @@ def check():
         elif sections(below.splitlines(True))[1]:
             bad.append("NOTES.md has sections below the marker: run python3 research/tools/notes.py split")
     bad += check_summaries()
+    bad += check_stock_index()
     print("\n".join(bad) or "notes: ok")
     return 1 if bad else 0
+
+
+STOCK_INDEX = SUMMARIES / "stock-reuse.md"
+STOCK_ADDR = re.compile(r"0x6[0-2][0-9a-f]{6}\b", re.I)
+OUR_CODE = (0x60F49800, 0x60F99800)  # section 6 extension: our code, not stock
+
+
+def check_stock_index():
+    """An entry newer than the stock-reuse index must list each stock address it names there, or say 'stock-index: none'."""
+    if not STOCK_INDEX.exists():
+        return []
+    fields, body = read_header(STOCK_INDEX)
+    through, listed = (fields or {}).get("through", ""), body.lower()
+    bad = []
+    for p, f, _ in entries():
+        if f.get("date", "") <= through or f.get("stock-index") == "none":
+            continue
+        text = read_header(p)[1]
+        missing = sorted({a.lower() for a in STOCK_ADDR.findall(text)
+                          if not OUR_CODE[0] <= int(a, 16) < OUR_CODE[1]} - set(re.findall(STOCK_ADDR, listed)))
+        if missing:
+            bad.append(f"{p.name}: names stock addresses not in areas/stock-reuse.md ({', '.join(missing[:6])}"
+                       f"{', ...' if len(missing) > 6 else ''}): add the ones we call or hook there and set its "
+                       f"'through:' to this entry's date, or add 'stock-index: none' to the entry's header")
+    return bad
 
 
 def check_summaries():

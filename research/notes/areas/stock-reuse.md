@@ -1,0 +1,148 @@
+---
+area: stock-reuse
+through: 2026-12-19
+---
+
+# Stock routines and assets we can reuse
+
+The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here before you write a routine, picture or font. Add a line when you find or call a stock routine: address, arguments, return value, what it clobbers, status, and the entry that shows it. Addresses are firmware 1.1 only. "unknown" means the notes do not say. No entry states what a routine clobbers beyond the calling convention (`call` overwrites MDR), so read the call sites before you rely on a register. This list came from one sweep of the notes, not all of them, and its addresses were spot-checked against the cited entries (12 of about 60). The areas menus, screen-info and start-up would add more.
+
+## Text and fonts
+- DrawText 0x610e7818: a0 gc, d0 24-byte style {colour, 2 words, h-align, v-align, 4 margins, edge}, d1 UTF-16 string, a1 box {x1,y1,x2,y2}, `call ..,[d2,d3,a2,a3],16`. Camera-tested ([row page titles](../2026-12-13-row-page-titles-in-camera-font.md)).
+- DrawTextById 0x610eaf25: d0 string id, calls the string getter then DrawText. Analysis (same entry).
+- Slider title gc 0x62bb6cd8: colour 13/15/15, centered, edge 7, box 409 x 61 at (245,446). Camera-tested (same entry).
+- GcSetFontById 0x610f459d (id 1), font lookup 0x610f55f8: table[language] at 0x603794ec, + 74 x id. Only id 1 is filled. Camera-tested ([font table over USB](../2026-12-14-camera-font-table-read-over-usb.md)).
+- String getter 0x610f56a6: `call ..,[d2],8`, d0 id returns a0 UTF-16 string. Camera-tested via the version screen ([version screen](../2026-11-18-our-version-on-the-firmware-version-screen.md)).
+- Wide sprintf 0x610fc42c, wide copy 0x610fce25: arguments unknown. Analysis.
+
+## Pictures and icons
+- Picture table `*(0x60379740) + 4 x id` gives the descriptor (WB± 12545 is type 11, 82 x 30). Camera-tested ([design language](../../../docs/DESIGN.md)).
+- Picture lookup 0x610f5611: d0 picture id returns the descriptor ([HS curve](../2026-11-13-the-highlight-shadow-curve-on-the-camera-s.md)).
+- Picture draw 0x610eb153: d0 id, d1 / a1 x / y, (4,sp) / (8,sp) w / h. Analysis. GUI bitmap draw 0x610f784f: arguments unknown. Analysis.
+- Guide picture widget place 0x61451e50 / 0x61451e58. Camera-tested ([Lightroom-order rows](../2026-12-12-picture-mode-rows-in-lightroom-order.md)).
+
+## Menus and row pages
+- Wheel screen constructor 0x61176e92, vtable 0x61452398, pointer list 0x60377954 + 4k (12 slots, none free). Analysis ([row page titles](../2026-12-13-row-page-titles-in-camera-font.md)).
+- Label widget 0x6128b0fd (record type 4 uses the string getter). Analysis.
+- GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md)).
+- Colour-profile descriptor table 0x615ae61c, router 0x61223ca6, child refresh 0x611b20ea. Emulator only ([emulator traces](../2026-11-04-colour-profile-editor-emulator-traces-om-emu.md)).
+
+## Files and card
+- fopen 0x608d4d22, fclose 0x608d4d2b, fseek 0x608d4fb1 (2 SET, 0 CUR, 1 END), ftell 0x608d4f47, fread 0x608d4eb7, fwrite 0x608d4da9. Camera-tested ([proven on the camera](../2026-11-04-proven-on-the-camera.md)). The camera's fopen "w" does not truncate ([curves build](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
+- malloc 0x60024068 (pools up to 192 / 2112 / 16448 B, larger returns 0), free 0x6002409a. Camera-tested (same entry).
+- Card gate: media word 0x603692f8 == 0xF000, get_tid 0x6003193e. Camera-tested (same entry).
+
+## Settings storage
+- Settings getter 0x60063380: d0 id, d1 0, a0 0, `[d2,d3],12`, returns the value. Camera-tested. Not safe during the capture (v0.24 reboot) (same entry).
+- Setters 0x603f1b24 and the facade setter 0x61085d05. The facade is camera-tested ([Fn lever](../2026-12-04-31-fn-lever-keeps-drive-and-subject.md)).
+- Validator table 0x6061912c: 1712 records of 20 B. Analysis ([arrow keys](../2026-11-09-arrow-keys-and-button-function.md)).
+
+## Other
+- Colour builder 0x60518381 (records at output + 836, stride 24). Camera-tested (proven on the camera).
+- Stock 12 colour areas, table 0x606ba608. Camera-tested ([colour areas](../2026-12-17-stock-colour-areas-found.md)).
+- Section loader 0x60045ed5, loaded-end word 0x60045e9c. Camera-tested (proven on the camera).
+- OpenVG calls (vgCreatePath 0x617b4958, vgDrawPath 0x617b4b80, vgSetPaint 0x617b4beb, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
+
+## Patch sites
+
+Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 97 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
+
+| Address | Hook | Stock code there | Our use | Source |
+|---|---|---|---|---|
+| 0x60061183 | hook_crs | Stock: mov a1,(12,sp), mov a0,a3, call 0x60060eff (start of the stills rule setup). | cr_g1 adds the crop ratios to the stills rule once section 6 is in. | crop.s |
+| 0x6006120e | hook_crb | Stock: mov 0xa373d280,d3 (in the rule setup, after 0x60061214 clears d0). | cr_g2 is the crop mode counterpart of cr_g1. | crop.s |
+| 0x601f368f | hook_evl | The OSD level setter 0x601f3639 makes its OSD1 call: clr d1, mov a2,a0, call 0x60211d01. | bz_osd1 sets OSD1 to full level 128 so the black band is not see-through. | editor.s |
+| 0x6020dcaa | hook_evm | The camera's other OSD level write 0x6020dc80 makes its OSD1 call: clr d1, mov a2,a0, mov d3,d0, call 0x60211d01. | bz_osd2 sets OSD1 to full level 128, as bz_osd1 does. | editor.s |
+| 0x603c8038 | hook_nr1 | Calls the stills Noise Filter getter (0x9719): call getter, 12 byte frame. | s_nr lets the code block answer the value, else stock getter. | editor.s |
+| 0x603e767f | hook_sh | Calls the Sharpness getter (0x8119, capture +37648). | s_nr lets the code block answer the value, else stock getter. | editor.s |
+| 0x603e7891 | hook_nr2 | Calls the noise filter getter at capture +37674. | s_nr lets the code block answer the value, else stock getter. | editor.s |
+| 0x60415216 | hook_shutter | The half-press path calls 0x60415343,[d2,d3,a2,a3],36 inside the frame of 0x60415111. | pr_hook runs the displaced call, then loads the code block and card files on the first event per power-on. | 2026-11-04-proven-on-the-camera.md |
+| 0x60455d39 | hook_xmp | The EXIF APP1 writer copies the 2301-byte packet 0x62a982e6, then does mov 2301,a0, add d2,a0 and returns d2+2301. | xm_g jumps to s_xmp, which writes the look into the copy, else the stock instructions. | editor.s |
+| 0x60457578 | hook_ex | The per-shot EXIF fill after Artist and Copyright: mov (8,sp),a0, movhu (37666,a0),d0. | ex_hook writes the film name into ImageDescription and UserComment when COLOR k holds a film. | 2026-11-10-v0-27-buttons-release-plan-and-first-research.md |
+| 0x6046b8bb | hook_lv | Record to development request, Art Effect gate: checks record+234 and record+644, then the picture mode (record+250). | Same checks in fewer bytes, plus COLOR (mode 11) goes to s_lv. | editor.s |
+| 0x604955f1 | hook_cl | Request configuration at 0x604955f1 calls a getter (12 byte frame, a0 = context). | s_cl asks the code block to mark a plain COLOR still for the camera grain. | editor.s |
+| 0x604b7730 | hook_su | The still set-up thunk calls 0x604b97db,[d2,d3,a2,a3],136. | xs_su runs the stock set-up, then the code block adds a grain texture for COLOR stills with Grain. | editor.s |
+| 0x604b8d91 | hook_wl | The work-list builder reads the job key: mov d3,a0, mov (a0),a0, mov (5352,a0),d2. | s_wl lets the code block give Grainy Film II's key for the list pick only. | editor.s |
+| 0x604cf156 | hook_trs | The texture builder 0x604cf0b9 calls 0x601d7546,[d2,d3,a2],16 for the grain tile size. | tr_sz returns our 1536 x 1536 tile size and format while our texture is asked for. | editor.s |
+| 0x604cf1a4 | hook_trl | The texture builder calls 0x604ce6c9,[d2,d3,a2,a3],24 to load the grain tile. | tr_ld writes our own grain tile into the buffer instead, while our texture is asked for. | editor.s |
+| 0x605048c1 | hook_wt | mov (48,a0),a1, mov 600,d0 in the combiner context (job key at +48). | s_wt handles job key 11 (COLOR) through the code block, else the stock path. | editor.s |
+| 0x60504b5d | hook_sel2 | The combiner set-up calls the selector 0x6052cf39,[d2,a2],12. | s_sel2 asks the code block to answer combiner 1 for textured COLOR development. | editor.s |
+| 0x605053cc | hook_c1e | End of the combiner set-up tail: mov d0,(152,a2), ret [d2,d3,a2,a3],28. | s_c1e runs the stock store, then the code block restores COLOR's chroma when flagged. | editor.s |
+| 0x6051485a | hook_mx | The matrix function calls 0x605144ef,[d2,d3,a2,a3],20 (row scaling). | mx_g runs the colour mix for a COLOR job once section 6 is in, else the stock call. | colourmix.inc |
+| 0x60518615 | hook_color | The Hue/lightness builder 0x60518381 makes a single call 0x60518615,[d2,d3,a2,a3],96 (color_builder). | hl_pp runs the stock call, then applies Hue and Light into the output records. | 2026-11-04-proven-on-the-camera.md |
+| 0x605197d7 | hook_tone | mov d3,a0, call 0x60518fa4,[d2,d3,a2,a3],56. | tn_g runs the tone change once section 5 and 6 are in. | editor.s |
+| 0x6054fffd | hook_dp1 | Development parameters +323 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g1 answers Detail Priority for a photo that takes our grain texture. | editor.s |
+| 0x60555e50 | hook_fx | movbu (a1),d0, cmp 0,d0, blt 0x60555ebc (capture flags read). | s_cap lets the code block set capture flags for the Extras effects. | editor.s |
+| 0x60558041 | hook_dp2 | Capture +7482 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g2 answers Detail Priority for a photo that takes our grain texture. | editor.s |
+| 0x60b0cdad | hook_rel* | ctrlRelease calls isCtrlReleaseEnable,[],12. | fc_rel is the Film Rolls card release check. | frcard.s |
+| 0x60b8798b | hook_set | The facade SetValue calls the settings manager 0x60bb528f,[d2,d3,a2,a3],68. | cv_sv keeps the camera's H&S values while our rgb-curves page is on, else sl_set. | editor.s |
+| 0x60c13f97 | hook_cz2 | adjustZoomFrameLimitPos calls 0x60c14644,[d2],16. | cr_za2 makes Magnify work inside a crop. | crop.s |
+| 0x60c15483 | hook_cz1 | getZoomArea calls 0x60c14644,[d2],16. | cr_za1 makes Magnify work inside a crop. | crop.s |
+| 0x60c7c18a | hook_crq* | mov d0,d3, mov 57,a3, mov a3,(sp) in a [d2,d3,a2,a3],20 frame. | cr_pqo handles crop picture records for the playback label. | crop.s |
+| 0x60dc4bb1 | hook_crh* | movm [d2,d3,a2,a3],(sp), add -256,sp at the function start. | cr_dhm draws the live histogram for a crop. | crop.s |
+| 0x61050bbb | hook_hv | The command 13 renderer calls 0x610502fc,[],16 just before its frame swap, then ret [a2,a3],28. | hv_c13 draws the sliders' gradients when the guide shows the published buffer. | hvbars.s |
+| 0x61050dcf | hook_hvb | Command 13's wheel drawing calls vg_seti,[d2,d3],12 after the background picture (sprite 350). | hv_bg dims the wheel background for Split toning's Balance step. | hvbars.s |
+| 0x61083040 | hook_dsk | The key dispatcher: mov d3,d0, call 0x610830c9,[d2,d3,a2,a3],20. | ds_k1 records the key event and the key handler's questions, then the stock code. | dialswap.s |
+| 0x61083052 | hook_dsv | mov d0,d2, mov d3,d0, call 0x610831c2,[d2,d3],8. | ds_val logs the button's function code and setting, then goes on. | dialswap.s |
+| 0x610833b3 | hook_ag | The key dispatcher's value read: mov d0,d2, mov 3413,d1, mov d1,d0. | ar_get adds the up and left arrow keys as buttons. | editor.s |
+| 0x61083554 | hook_dsr | call 0x610835de,[d2,d3,a2,a3],28, mov a0,a2 in the dial event handler 0x610834f4. | ds_res swaps the dial event for the chosen Dial Swap position. | dialswap.s |
+| 0x610836d8 | hook_dss | cmp 8,d0, beq +5, jmp 0x6108376c in the Fn Lever Function selector. | ds_sel picks the position 1 or position 2 tables for the lever. | dialswap.s |
+| 0x6108c7a4 | hook_fl* | changeLeverSwitch: mov d2,(0x62b7f7d8). | fnl_g runs our Fn Lever handling. | fnlever.s |
+| 0x6109355f | hook_dmg | The Creative Dial handler: cmp d2,d0, beq +0x16 skipped writing 897 when the family was unchanged. | Patched to never skip, so a mapped dial position acts even then. | editor.s |
+| 0x610ba015 | hook_dl | The state block walk's end: cmp 0,a2, beq, mov sp,a0. | pm_look handles Picture Mode on a button, then dl_look. | editor.s |
+| 0x610cd5c4 | hook_rv | The GUI variable setter 0x610cd5c4 starts with call ..,[d2,a2],16 (d0 the variable, a0 its value). | rl_vg sets variable 34 (shots left) for Film Rolls when the block is loaded. | frcard.s |
+| 0x610cdf05 | hook_sc | A holder element gets its scene: mov d0,a3, mov a0,d3, mov 1,d0. | sc_cap remembers the start-up holder of scene 485 (WB fine-tune grid) for our row. | editor.s |
+| 0x610dabe4 | hook_rt | mov (36,sp),a0, mov a3,a1, call 0x610e59ef,[],4. | rt_draw draws the title of our row pages. | rowtitle.s |
+| 0x610f5611 | hook_ic | Picture id to its slot in the picture table: mov d0,d1, exthu d1, cmp 0,d1, bne 0x610f561b. | cv_ic gives pictures for the rgb-curves rows and the arrow pictures, then ic_get. | editor.s |
+| 0x610f56a6 | hook_str | The string getter: mov d0,d2, call 0x610f56bd,[],0 (language index). | st_get returns our own strings, else the stock lookup. | editor.s |
+| 0x610f6016 | hook_gx | After a screen handler (d0 = next state): mov d0,d3, exthu d3, mov d3,d2, asr 8,d2. | cv_gx turns the curves page off on any state change, then gx_map. | editor.s |
+| 0x610f66d3 | hook_band | The grid helper's RECT branch: movhu (16,sp),d1, mov a2,d0, exth d0, exth d1, before its own RECT call. | bl_band fills the band's four rects. | editor.s |
+| 0x611133cd | hook_crr* | SimplePlayCommon: mov (1012,sp),d0, mov (1016,sp),d1 (file type, record mode). | cr_pqg handles the crop record for playback. | crop.s |
+| 0x6111341e | hook_crk* | mov (2844,sp),d2, mov 78,a0 in the playback code. | cr_pbk1 updates the playback ratio label for crops. | crop.s |
+| 0x611356e6 | hook_rr | Property 275's handler, the row refresh: movm [d2,a2,a3],(sp), add -16,sp, mov a0,a2. | rr_g runs the row refresh for our rows once section 6 is in. | editor.s |
+| 0x61157d30 | hook_scw | The super control panel update calls 0x6128abe0,[d2,a2],12 (a0 the Picture Mode cell widget, d0 its choice). | fl_scw redraws the cell after a film change by setting the neighbouring choice first. | editor.s |
+| 0x6119a063 | hook_pmp | The application table post: mov sp,a2, add 36,a2, mov a2,(4,sp), mov 0,a0, mov a0,a1. | pm_post requests Picture Mode after our button's release. | pmbtn.s |
+| 0x611b201b | hook_stp | A bar stops at its ends if its id is in table 0x6152d520: clr d0, mov 116,a0, add a3,a0, mov d0,(a0). | st_chk makes Blacks and Whites stop at their ends. | editor.s |
+| 0x611b21e8 | hook_rev | A bar's value list is top-down if its id is in table 0x6152d6fe. | rv_chk builds our slider bars top-down too. | editor.s |
+| 0x611c296f | hook_rsi | The held-OK reset in the column's row event function (5052, 5396 to 5398). | cv_rsi also resets the Mix row and our own rows. | rgbcurves.inc |
+| 0x611c29c2 | hook_inf | The row event function sends INFO to the row's panel for 5397 and 5398. | cv_inf also sends INFO to the Mix panel and cycles the film curve pages. | rgbcurves.inc |
+| 0x611c3709 | hook_pg2 | Cursor to slot: cursor > 4 ? cursor - 5. | pg_mod uses cursor mod 5 so pages of 5 work for 11 rows. | editor.s |
+| 0x611c3cb5 | hook_rsp | The held-OK reset's end: mov (20,sp),a0, movhu (32,sp),d0, movhu d0,(88,a0) (cursor place on screen). | rs_pos keeps the cursor's place when it still fits the index. | editor.s |
+| 0x611c7922 | hook_blk | inc d3, add 68,a1, cmp d1,d3, lcs (grid line loop tail). | bl_tail computes the band's rects and colors in the first empty slots. | editor.s |
+| 0x611cb24d | hook_crg | mov (8,sp),a0, mov (a0),d0, movbu d0,(9,a3) (store the ratio into the spec). | cr_spec maps a crop ratio to its base ratio so layouts and AF target draw. | crop.s |
+| 0x611cb433 | hook_bgb | The grid builder 0x611cb359 calls 0x610fd8ef,[d2,d3,a2,a3],28 (line color read). | bl_gv returns our band colors. | editor.s |
+| 0x611d04ec | hook_pu | Picture Mode update: mov (0x6037a360),d0. | cv_pu keeps the rgb-curves and mix rows on, then pu_hook. | editor.s |
+| 0x611d059c | hook_pe | The Picture Mode update's end: mov (12,sp),d0, cmp 0,d0, bne 0x611d05b2. | gr_end gives the holder its bottom bar back after the new row's values publish. | editor.s |
+| 0x611d07a4 | hook_pg | Left column window: 2 pages of 5 rows max. | pg_fix pages of 5 rows, as many as needed. | editor.s |
+| 0x611d0be0 | hook_arw | Scroll arrows: up on page 2, down on page 1. | pg_arw shows the arrows for more than two pages. | editor.s |
+| 0x611d1035 | hook_bar | Bar setup: cmp 59,d0, beq, cmp 5399,d0, beq, bra 0x611d1092 (no value). | rw_bar sets Blacks and Whites bar value and the -5..+5 ends. | editor.s |
+| 0x611d1041 | hook_rng | The Sharpness slider bar setup: call facade, mov 7,d0, bra (range -2..+2). | sl_rng gives -5..+2 on COLOR 1 to 4, else stock. | editor.s |
+| 0x611d10fb | hook_dot | The slider dot: mov (8,sp),a0, mov a2,d1, mul 155,d1. | bz_dot runs bz_page on the Border row, then sl_dot. | editor.s |
+| 0x611d16b4 | hook_rda | Readout sign glyph lookup: cmp 1011, beq, cmp 5397, beq, bra. | rd_a adds Blacks and Whites to the -5..+5 table. | editor.s |
+| 0x611d1725 | hook_rdb | Readout digit glyph lookup, as the sign lookup. | rd_b adds Blacks and Whites to the -5..+5 table. | editor.s |
+| 0x611d1982 | hook_lc | Left-column id lookup: cmp 5400,d0, beq 0x611d19ac, bra 0x611d19b4. | gr_lc searches our grain table gr_tab for Film Grain Effect. | editor.s |
+| 0x611d33d8 | hook_lv2 | mov 2664,a2, add d3,a2 in the viewfinder level updater (shutter speed and ISO buffers). | hz_h2 puts the dial's mark on shutter speed and ISO after the level. | level.s |
+| 0x611e44d7 | hook_bgc | The grid builder 0x611e4221 makes the same line color read. | bl_gv returns our band colors. | editor.s |
+| 0x611eae1e | hook_bgd | The grid builder 0x611eab68 makes the same line color read. | bl_gv returns our band colors. | editor.s |
+| 0x611f965a | hook_cz3 | add 0x61577278,a1 (size record in the Image Aspect screen builder 0x611f9572). | cr_szr uses our size records for 5:4, XPan and 21:9. | crop.s |
+| 0x6120b698 | hook_fv | mov (20,sp),a0, mov a3,d0, movbu d0,(a0) when the version page opens. | fv_add adds our own line to the firmware version page. | fwver.s |
+| 0x6122d5b9 | hook_df1 | Screen state filler 0x6122d04b: mov (68,sp),d0, cmp 4,d0, beq +6. | ds_f1 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122d67c | hook_df2 | Screen state filler 0x6122d04b: mov (68,sp),d0, cmp 4,d0, beq +6. | ds_f2 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122d73f | hook_df3 | Screen state filler 0x6122d04b: mov (68,sp),d0, cmp 4,d0, beq +6. | ds_f3 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122d802 | hook_df4 | Screen state filler 0x6122d04b: mov (68,sp),d0, cmp 4,d0, beq +6. | ds_f4 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122d8c5 | hook_df5 | Screen state filler 0x6122d04b: mov (44,sp),d0, cmp 4,d0, beq +6. | ds_f5 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122d986 | hook_df6 | Screen state filler 0x6122d04b: mov (44,sp),d0, cmp 4,d0, beq +6. | ds_f6 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122da47 | hook_df7 | Screen state filler 0x6122d04b: mov (44,sp),d0, cmp 4,d0, beq +6. | ds_f7 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122db08 | hook_df8 | Screen state filler 0x6122d04b: mov (44,sp),d0, cmp 4,d0, beq +6. | ds_f8 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6122db7e | hook_df9 | Screen state filler 0x6122d04b: mov (44,sp),d0, cmp 4,d0, beq +6. | ds_f9 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
+| 0x6123043d | hook_si | mov 0x62ceeb54,a0 in the screen info updater. | si_upd clears items the screen should not show. | screeninfo.s |
+| 0x6123825e | hook_bga | The grid builder 0x612380bf calls 0x610fd8ef,[d2,d3,a2,a3],28 (line color read). | bl_gv returns our band colors. | editor.s |
+| 0x6124433d | hook_dm1 | mov (68,sp),d0, cmp 4,d0, beq 0x61244369 in the Dial Function builder. | ds_m1 picks position 1 or 2 tables. | dialswap.s |
+| 0x61244ae3 | hook_dm2 | mov (68,sp),d0, cmp 4,d0, beq 0x61244b0f in the Dial Function builder. | ds_m2 picks position 1 or 2 tables. | dialswap.s |
+| 0x61245084 | hook_dm3 | mov (156,sp),d0, cmp 4,d0, beq 0x612450b2 in the Dial Function builder. | ds_m3 picks position 1 or 2 tables. | dialswap.s |
+| 0x6125becc | hook_pme | Picture Mode's event handler start: movm [d2,a2,a3],(sp), add -60,sp. | cv_ev handles the rgb-curves rows' events, then pm_ev. | editor.s |
+| 0x6128b1d3 | hook_stw | A text widget's string id from d0: call 0x6128ab86,[],4, jmp 0x6128b2c6. | fl_stw draws the film's name for the Color Profile panel title. | editor.s |
+| 0x6128f5ab | hook_msr1* | mov 0x6037e2c4,d0, bra 0x6128f628 (Dial Function screen A page, exposure comp.). | ls_rg handles the register read for our dial function. | minss.s |
+| 0x6128f5ba | hook_msr2* | mov 0x6037e2fc,d0, bra 0x6128f628 (Dial Function screen A page, flash comp.). | ls_rg handles the register read for our dial function. | minss.s |
+| 0x6129ba07 | hook_pmod | COLOR profile changed?: clr d3, mov 0x6037ec10,a2. | fl_pmod makes a COLOR holding a film follow its own settings flag, else ed_pmod. | editor.s |
+| 0x612a8db3 | hook_tch | A touch re-arms the idle timer: call 0x612970e8,[d2,d3],12 (d0 timer id, d1 ms). | s_tch extends Picture Mode's touch timer from 8000 to 30000 ms. | editor.s |
