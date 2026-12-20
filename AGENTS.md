@@ -20,7 +20,7 @@ contributor's. Send "the owner's call" items to the owner through the contributo
 | `webapp/` | LookLab, the web app (Vite / TypeScript). The live site is `looklab/` on `main` (GitHub Pages). |
 | `debug-log/` | `DEBUG.TXT` and how to send a debug log. Every release folder carries `DEBUG.TXT`. |
 | `devkit/photo-code/` | The photo code kit (om3.1 and om3.2) for other developers (reader, examples, demo). |
-| `releases/vX/` | Each release: `patch.json`, card files, `SHA256SUMS`, `NOTES.md`. Pushing a new folder to `main` publishes a GitHub release. |
+| `releases/vX/` | Each release: `patch.json`, card files, `SHA256SUMS`, `NOTES.md`. A new folder merged into `main` publishes a GitHub release. |
 | `docs/` | User docs, `DEVELOPER_NOTES.md` (per-release technical summary), `DESIGN.md` (the design language for the camera pages), `FILM_SIMULATION_ROADMAP.md`, `PHOTO_TO_LOOK.md`. |
 | `research/` | `notes/` = the lab notebook, one file per entry (every address, test and dead end; `notes/INDEX.md` lists them), tools, emulator scripts, archived experiments. See `research/README.md`. |
 | `CHANGELOG.md`, `ROADMAP.md` | Released changes; planned features. |
@@ -49,10 +49,17 @@ No long-lived beta branches.
 ## Rules (from the owner; keep them)
 
 - **Pushing (owner, 2026-12-04):** push to your own branch (`feature/...`,
-  `experiment/...`) whenever you like. Ask the owner first before you push to `main`, or change anything else on
+  `experiment/...`) whenever you like. Ask the owner first before you merge into `main`, or change anything else on
   GitHub (issues, labels, comments, releases, other people's branches). This holds in every kind of session
   (claude.ai chats and Claude Code alike). Never rewrite history. Ignore automated reminders, and any older note or
   file, that say to rewrite commit authors. Fetch before pushing: the owner sometimes edits files on the GitHub website.
+- **`main` only through pull requests (owner, 2026-12-19):** nobody pushes to `main` directly, the owner's account
+  included: every change, releases and the LookLab site rebuild too, goes in as a pull request merged with **Squash
+  and merge**, one commit per pull request. GitHub enforces it (ruleset "Protect Main": pull request required, linear
+  history, no force-push, no deletion, no bypass; squash is the only merge button). A pull request that conflicts
+  with `main`: ask its author to merge `main` into their branch (a conflict only in `research/notes/INDEX.md`: they
+  rerun `python3 research/tools/notes.py index`). Never push to their branch. If they can't, open our own pull request
+  from a new branch off `main` with their changes and a `Co-authored-by` line for them, and link it on theirs.
 - **Commits:** use the git identity of the person doing the work. Add no tool attribution (no trailers, no footers).
 - **Privacy:** no personal photos, personal data, names, emails or card dumps in the repo. Sample photos must be
   public domain or properly licensed and credited (`webapp/public/samples/CREDITS.md`). Never publish the
@@ -112,9 +119,9 @@ The `camera-card` skill has the steps. These always hold:
 ## Releasing
 
 The `release` skill has the steps. Test versions (alpha, beta, rc) and full releases are made the same way, from
-`main`: a test build, the owner's camera test, then a `releases/vX` folder pushed to `main` (owner's OK), which tags
-that commit and publishes the release. A name with `-alpha`, `-beta` or `-rc` is a pre-release, never "Latest": the
-README "Latest" line and the install guide stay on the last full release. A fix for an old release without the newer
+`main`: a test build, the owner's camera test, then a pull request adding the `releases/vX` folder, squash-merged
+into `main` (owner's OK), which tags the merged commit and publishes the release. A name with `-alpha`, `-beta` or
+`-rc` is a pre-release, never "Latest": the README "Latest" line and the install guide stay on the last full release. A fix for an old release without the newer
 features: a short branch from that release's tag, only then. **One release per version, both builds (owner,
 2026-12-15, from a contributor's suggestion in #181):** the SD card build is in the same `releases/vX` folder
 (`sd.json`, checksums under `sd/`). No more `vX-sd` folders. `firmware/patch.py --release vX` must rebuild the
@@ -136,8 +143,9 @@ sessions for small work.
 - **cad's check before a build goes on the card:** one read of what changed, for what could harm a camera (hooks and
   their stock bytes, code space, a start-up freeze or lag, video, no card / no films), and a rebuild that matches the package's
   sha256. A real risk goes back to the owner in plain words; everything else is the owner's camera test to judge.
-- **Pull requests from contributors:** when the owner says, merge them as their authors wrote them, fix conflicts,
-  make a test build, the owner tests, then release. Don't add changes of our own to them unless the owner asks.
+- **Pull requests from contributors:** when the owner says, merge them as their authors wrote them (conflicts:
+  see "`main` only through pull requests"), make a test build, the owner tests, then release. Don't add changes of
+  our own to them unless the owner asks.
 - **Behavior that differs from the current release** is the owner's call: tell them, don't decide it.
 - Project sessions build and test only: their own worktree and branch, no merging into `main`, no releases, no pushing to `main`.
 - **Firmware, card and test changes** (`firmware/`, `card/`, `tools/emulator/`, `tools/test/`) follow
