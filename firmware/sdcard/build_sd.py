@@ -34,6 +34,7 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'fe_back': 0x60217eb0, 'trig': 0x60415343, 'trig_resume': 0x6041521b,
     'sdl_heap_alloc': 0x60dd92e0, 'sdl_heap_tag': 0x60de941d, 'sdl_task_create': 0x6004da3f,
     'sdl_task_start': 0x60030899, 'sdl_dly_tsk': 0x60031581, 'sdl_ext_tsk': 0x60031808,
+    'gp_build': 0x610f48c3, 'gp_send': 0x610f48ef,   # a GUI event's message (editor.ld), its send (0x6119a080)
     'key_state': 0x601780e5, 'malloc': 0x60024068, 'free': 0x6002409a,
     'OS_FOPEN': 0x608d4d22, 'OS_FREAD': 0x608d4eb7, 'OS_FCLOSE': 0x608d4d2b, 'fwrite': 0x608d4da9,
     'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
@@ -139,7 +140,7 @@ def body(t, out, src, stock_main):
             assert not any(code[at + 12 * k + 4:at + 12 * k + 12])
             code[at + 12 * k + 4:at + 12 * k + 12] = stock_main[fa - BASE:fa - BASE + 8]
             k += 1
-        assert k == {'pr_ids': 6, 'k_ids': 14}[ids], k
+        assert k == {'pr_ids': 6, 'k_ids': 16}[ids], k
     blk = bytes(code) + b''.join(struct.pack('<I', e) for e in rel)
     assert len(blk) % 4 == 0 and 4 <= len(blk) <= BODY_MAX, len(blk)
     hdr = struct.pack('<IIIIII8x', MAGIC, ABI, len(blk), wordsum(blk), 0, FWID)

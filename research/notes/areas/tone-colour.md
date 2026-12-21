@@ -1,6 +1,6 @@
 ---
 area: tone-colour
-through: 2026-12-17
+through: 2026-12-19
 ---
 
 # Tone and color
@@ -12,6 +12,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - OK held on Tone, Red, Green or Blue resets all four together, to the film's values or to 0 without a film. The guide shows on all four (camera-tested, [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
 - The COLOR's own '*' and reset cover the whole curves record: curves, Color Mix, Channel Swap, filter, grain and Halation Radius (camera-tested, [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
 - The RGB curves run in `st_run` with split toning's delta: five even points, step 48, photos only. Live view takes a change at the next half-press (camera-tested, [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
+- Live view keeps the finished tone tables and the stock gamma stage copies them, so only a change costs a rebuild (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 - Color Mix is a 3 x 3 matrix put in front of the camera's color matrix, after white balance and before the gamma stage, photos only (camera-tested, [RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
 - Channel Swap swaps the channels before the mix (emulator, [Channel Swap](../2026-12-11-channel-swap-row-and-per-film-swap.md)). Its black and white choices work with five filters, gray Halation and gray grain (camera-tested, [test 3](../2026-12-13-black-and-white-grey-grain-camera-result.md), [test 4](../2026-12-14-black-and-white-test-4-camera-result.md)).
 - CURVES.BIN gives each film its built-in curves and mix (v1), and grain, Halation Radius and swap (v2). A part the user edits stops following the film until its reset (emulator, [v1](../2026-11-15-v0-30-test-9-curves-bin-each-film-s-built-in.md), [v2](../2026-12-01-card-grain-cg1-film-grain-grain-size-and.md)).
@@ -31,6 +32,8 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | `ed_pmod`, the COLOR's own "changed?" (from `fl_pmod`, `fl_sw`) | editor.s | camera-tested | [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md) |
 | Curve pages: `cv_on` 0 the camera's, 1 RGB, 2 Mix, 3 Tone. `cv_ev` events, `cv_sv` writes, `cv_dflt` defaults, `cv_zx` reset, `cv_rst` reset state | rgbcurves.inc, colourmix.inc, curve5.inc | camera-tested | [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md) |
 | `mx_go` (`.hook_mx` 0x6051485a), the matrix | `.ext16` | camera-tested | [RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
+| `gs_c` (`.hook_gs` 0x60516c89), kept curves for the stock gamma stage. `tw_go`, the kept Blacks / Whites table. `lv_ref`, the change check | livetone.s, colourmix.inc | emulator | [#216](../2026-12-19-live-view-keeps-its-tone-tables.md) |
+| Cost table and old / new sweep | `research/perf/emu_perf.py`, `research/perf/sweep.py` | emulator | [#216](../2026-12-19-live-view-keeps-its-tone-tables.md) |
 | `sw_bw`, `sw_bww`, `sw_eff`, Channel Swap and the filters' weights | swaprow.s | camera-tested | [filters](../2026-12-13-black-and-white-filters-and-grey-halation.md) |
 | `hue_tab`, made by `research/hue-steps/hue_table.py` | editor.s | camera-tested | [test 4](../2026-12-15-172-even-hue-steps-test-4-camera-result.md) |
 | H/S/L bar: `hb_rd`, palette 62 entries 108..120. Gradients: `hv_pub` (CPU 0), `hv_view` (CPU 1) | hbar.s, hvbars.s, `card/mkhbar.py` | camera-tested | [bar round 3](../2026-11-22-the-h-s-l-bar-round-3-h3-solid-colours-400-x.md), [gradients](../2026-12-14-openvg-function-table-and-gradient-bars.md) |
@@ -48,6 +51,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - The wheel editor keeps its own copies of the cursor. A cursor write alone does not move the dials ([dials after INFO](../2026-12-14-split-tone-dials-after-info-and-the-color-swatch.md)).
 - om-emu does not run CPU 1's renderer or the photo pipeline. Disassemble a changed renderer hook before it goes on a card: one bad build froze the camera ([Reset hint](../2026-12-15-reset-hint-hidden-by-the-band-and-viewfinder-styles-1-and-2.md)).
 - Measure hue on RAW copies developed in the camera, not on separate photos of a screen: the screen drifts by up to 10 degrees ([RAW check](../2026-12-15-172-even-hue-steps-raw-check.md)).
+- A kept curve needs the header of the camera curve it came from: the stock copier reads parameters from it ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 
 ## Open
 - The drawn tone curve has the wrong place and size for Shadows, Midtones and Highlights. The camera's shapes are measured, its rule for mixing them is not known ([measured](../2026-12-12-highlight-shadow-measured-over-usb.md)).
@@ -67,3 +71,4 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-14` Gradient bars ([gradient bars](../2026-12-14-hsl-gradient-bars-camera-result.md)).
 - `2026-12-15` #172: even Hue steps ([test 4](../2026-12-15-172-even-hue-steps-test-4-camera-result.md)).
 - `2026-12-17` #201: the '*', the COLOR's reset and the curve pages' shared reset ([#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
+- `2026-12-19` #216: kept tone tables in live view, four live view bugs fixed ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).

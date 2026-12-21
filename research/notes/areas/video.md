@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-11-16
+through: 2026-12-19
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -17,6 +17,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - A movie started with a button mapped to recording while the switch is at photo (mode code 0, switch 2) also looked stock (camera-tested, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - A video clip can still show dark corners from the film's own camera settings, which are left to video (camera-tested, [#72](../2026-11-16-72-scrolling-the-films-in-the-picture-mode.md)).
 - Mode code 10 means video and S&Q in om-emu. On the camera B reads code 0 and the switch gives photo, so B keeps its looks (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
+- Blacks / Whites, the one tone setting video has, reaches live view in video at once, not at the camera's next rebuild (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
+- Clarity has the same gate as Glow: not in video or S&Q (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 
 ## Code and addresses
 | What | Where | Status | Entry |
@@ -35,7 +37,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - om-emu cannot show the #53 freeze, because its video boot puts back no films on either build. Only the camera shows it ([video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - The v0.24-era changelog line "Movies recorded with such a look get the effect too" no longer holds ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - om-emu needs the movie switch set, because it reads an unset switch as photo ([v0.30 test 8](../2026-11-15-v0-30-test-8-issue-54-fixed-on-the-merged.md)).
-- The Glow gate has no om-emu test, because the live view request path is camera-only ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
+- `clarity-and-glow-show-in-live-view` calls the Glow / Clarity gate directly in om-emu. The picture stays camera-only ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 
 ## Open
 - Why a movie started from the photo position gets no look is not known. The camera may change the mode code while recording, or the frames may not reach `st_run` / `s_lv6` as a COLOR job. That is a guess, and no recording flag is needed for now ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).

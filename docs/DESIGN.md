@@ -229,7 +229,7 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
 13. **Menu rows** as the camera's: 62-row bars 64 apart, name from x 35, value to x 874, the tab's colour for the
     cursor, a drop-down for a value. Use the camera's own menu tables where we can. (A12)
 14. **Words:** the camera's terms; Title Case; short forms in cells, full names in titles. A slider whose two ends
-    are two effects is named for them in the slider's order, left end first ("Clarity / Glow"). (A15)
+    are two effects is named for them in the slider's order, left end first ("Glow / Clarity"). (A15)
 15. **Space:** a page picture's stream must fit `HB_BUF`, 16,384 B (`firmware/build.py` asserts it). Code space at
     PR #152's build: `.ext11` 49,072 of 65,536 B; `.ext12` 130,144 of 131,072; `.ext13` 81,728 of 81,920; `.ext14`
     15,776 of 16,384; `.ext15` 130,640 of 139,264. Read the build's own SIZE lines before designing: these move
@@ -266,14 +266,14 @@ camera, and a new page that departs from them needs the owner's word.
 | C3 | Corrections' choices | 112 px cells, centred, the cell the band's full height. | Words spread to the band's ends; the box one row high. | The owner (camera-titles-3) |
 | C4 | Dial signs | One, at the title line's right end. | One per row, at its left: the camera's pictures (B16), ink x 59..100, as far from the edge as each row's `+`. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
-| C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Clarity / Glow, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
+| C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain. Glow / Clarity shows in live view and has none, its ends named "Glow" and "Clarity". | PR #152, the owner (camera-titles-5) |
 | C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars, on the title line (B2); the bars 409 px from x 157, ending before the camera's Reset guide (#175), which is drawn again over the band (`rt_reset`). | PR #152, #175 |
 | C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
 | C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |
 | C10 | Knob colour | 212, 255, 0. | Was 211, 235, 0 ("matched by eye"); 212, 255, 0 since camera-titles-10. | Fixed (owner: "Yes, do both"; emulator only until its camera test) |
-| C11 | Knob size on Clarity / Glow | 36 px of lime. | Was 32 px; 36 since camera-titles-10. | Fixed (as C10) |
+| C11 | Knob size on Glow / Clarity | 36 px of lime. | Was 32 px; 36 since camera-titles-10. | Fixed (as C10) |
 | C13 | Knob size on Halation, Film Grain | 36 px of lime. | 22 px (26 with its edge), on a 3-row line: two sliders share the band's 90 rows. The end steps on the line's ends as B4 (line x 416..666, both rows the same length), since slider-ends. | Follows C2 |
-| C12 | Zero on Clarity / Glow | "±0". | Was "0" (camera text has no "±"); since slider-ends the camera's own value pictures (B16), which line up with "+1" and "−1" as on Contrast. | Fixed (camera-tested) |
+| C12 | Zero on Glow / Clarity | "±0". | Was "0" (camera text has no "±"); since slider-ends the camera's own value pictures (B16), which line up with "+1" and "−1" as on Contrast. | Fixed (camera-tested) |
 
 ---
 

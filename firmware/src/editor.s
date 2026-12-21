@@ -227,88 +227,10 @@
 hl_pp:
  call color_builder,[d2,d3,a2,a3],96
 hl_pp_cb:                         /* tools/test/emu_test.py enters here */
- mov 0x202,d1                     /* want 2 << 8 | mask 2 */
- mov 32 + 31,a0
- mov (SEC_READY),d0               /* section 6 (slot_any) ready? Before it STATE is 0: the same exit */
+ mov (SEC_READY),d0               /* section 6 (hl_go) ready? Before it STATE is 0: the same exit */
  and 0x20,d0
- beq 8f                           /* short, so the gate stays right before the call; Z still set at 8 */
- call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
- cmp 0,d0
-8:
  beq hl_out
- mov 63153,d0                     /* effective COLOR profile number (as capture population) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- add -1,d0
- cmp 4,d0
- bcc hl_out                       /* not COLOR1..4 */
- mov d0,d1                        /* d1 = slot 0..3 */
- movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
- add -1,d0
- mov d0,a1
- add POOL,a1                      /* a1 = block (uncached) */
- asl 6,d1
- add d1,a1
- add 32,a1                        /* a1 = slot entry */
- movbu (31,a1),d0
- btst 2,d0
- beq hl_out                       /* H/L not enabled for this slot */
- clr d1
-hl_v:                             /* all 24 values -7..7 before any write */
- movbu (d1,a1),d0
- extb d0
- add 7,d0
- cmp 14,d0
- bhi hl_out
- inc d1
- cmp 24,d1
- bne hl_v
- mov (SEC_READY),d0               /* #172: the hue table is in section 6 (ready since slot_any above; the gate */
- and 0x20,d0                      /* stays right before the call for static_check's section order) */
- beq hl_out
- call ht_get,[],4                 /* a0 = hue_tab */
- add -16,sp
- mov d2,(0,sp)
- mov d3,(4,sp)
- mov a3,(8,sp)
- mov a2,(12,sp)
- mov a0,d3
- mov (12,a2),a0
- add 854,a0                       /* output record 0, hue field (+18) */
- mov hl_lut,a3
- mov d3,a2                        /* a2 = hue_tab */
- clr d2
-hl_w:
- mov d2,d3
- add 30,d3
- movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
- movbu (d0,a1),d1
- extb d1
- add 7,d1
- mov d0,d3
- asl 4,d3
- add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
- add d1,d1
- movhu (d1,a2),d1                 /* hue table */
- movhu d1,(a0)
- add 12,d0
- movbu (d0,a1),d1
- extb d1
- add 7,d1
- add d1,d1
- movhu (d1,a3),d1                 /* lightness LUT */
- movhu d1,(4,a0)
- add 24,a0
- inc d2
- cmp 12,d2
- bne hl_w
- mov (0,sp),d2
- mov (4,sp),d3
- mov (8,sp),a3
- mov (12,sp),a2
- add 16,sp
+ jmp hl_go
 hl_out:
  jmp color_resume
 
@@ -595,11 +517,6 @@ ext1_end:
 
 /* ------------------------------------------------------------------ section-4 tail */
 .section .ext12,"ax"
-.balign 2
-ht_get:                           /* #172: a0 = hue_tab, for hl_pp in section 1 (behind its SEC_READY gate) */
- mov hue_tab,a0
- ret [],4
-
 .balign 2
 hue_tab:                          /* #172 even hue steps: raw hue for UI colour w, step ui at (16 w + ui + 7) x 2.
  * The camera turns every colour by the same amount per raw unit, less for a pale colour (2026-12-17,
@@ -1655,74 +1572,7 @@ t2:
  mov 1025,d0
  mul d0,d3
  mov d3,(44,sp)                   /* K = span * 1025 */
- mov a3,a0
- add 3832,a0                      /* a0 = O+3832 */
- mov (3828,a3),a1
- cmp a0,a1
- beq 1f
- clr d1
-2:
- movhu (d1,a1),d0
- movhu d0,(d1,a0)
- add 2,d1
- cmp 512,d1
- bne 2b
- mov a0,(3828,a3)                 /* O+3828 = O+3832 */
-1:
- mov (a3),d0
- and -65537,d0                    /* clear O+0 bit 16, as the stock tone step does */
- mov d0,(a3)
- mov a0,a1
- add 512,a1
- clr d3                           /* running max */
-10:
- movhu (a0),d0
- cmp 1023,d0
- bls 11f
- mov 1023,d0
-11:
- mov 1023,d1                      /* toe crush: y -= cB * ((t*t>>10)*t>>10) >> 10, t = 1023 - y */
- sub d0,d1
- mov d1,d2
- mul d1,d2
- lsr 10,d2
- mul d1,d2
- lsr 10,d2
- mov (36,sp),d1
- mul d1,d2
- lsr 10,d2
- sub d2,d0
- bge 12f
- clr d0
-12:
- mov d0,d2                        /* shoulder push: y += cW * ((y*y>>10)*y>>10) >> 10 */
- mul d0,d2
- lsr 10,d2
- mul d0,d2
- lsr 10,d2
- mov (40,sp),d1
- mul d1,d2
- lsr 10,d2
- add d2,d0
- cmp 1023,d0
- bls 13f
- mov 1023,d0
-13:
- mov (44,sp),d1                   /* y = lo + (y*K + 0xFFFFF) >> 20 */
- mul d1,d0
- add 1048575,d0
- lsr 20,d0
- mov (32,sp),d1
- add d1,d0
- cmp d3,d0                        /* running max */
- bcc 14f
- mov d3,d0
-14:
- mov d0,d3
- movhu d0,(a0)
- add 2,a0
- cmp a1,a0
- bne 10b
+ jmp tw_go                        /* the table (livetone.s; section 6 is in: tn_g); comes back at t9 */
 t9:
  mov (28,sp),d0
  mov d0,mdr
@@ -3044,7 +2894,7 @@ cr_stk:
 .balign 2
 abs_str:                          /* v0.25 the WB grid row's title; colour menu (test 7): "WB Compensation" */
  .short 87, 66, 32, 67, 111, 109, 112, 101, 110, 115, 97, 116, 105, 111, 110, 0
-glc_str:                          /* "Glow" (v0.25 owner: + Glow, - Clarity; the row is named for its + side); test 7 "Glow Effect" */
+glc_str:                          /* "Glow"; test 7 "Glow Effect" */
  .short 71, 108, 111, 119, 32, 69, 102, 102, 101, 99, 116, 0
 bdr_str:                          /* borders: "Border" (was "Frame") */
  .short 66, 111, 114, 100, 101, 114, 0
@@ -3340,10 +3190,8 @@ sl_slot:
 87:
  cmp 9,d1
  bne 83f
- movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot) */
+ movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot), shown as it is */
  extb d0
- not d0                           /* the row shows it the other way: + Glow, - Clarity (owner) */
- inc d0
  bra 99f
 83:
  cmp 10,d1
@@ -3956,8 +3804,6 @@ sl_set0b:
  blt 7f
  cmp 5,d1
  bgt 7f
- not d1                           /* the row's + Glow / - Clarity -> the slot's - Glow / + Clarity */
- inc d1
  mov d2,a3
  movbu d1,(81,a3)
  jmp s_dirty
@@ -5787,6 +5633,87 @@ fw_nf:
  * No state, nothing at a dial turn or a pick, nothing saved by us but the film's own edits (P+DIRTY, as its HSL). */
 .section .ext15,"ax"
  .balign 2
+/* hl_go <- hl_pp (section 1), in the COLOR stage's frame, a2 = C: COLOR k's Hue / Luminance into the 12 records. Every
+ * register but d0, d1, a0, a1 kept. Frame: (4..16) registers, (20) the 24 values + 7, read from the slot in words (P is
+ * uncached) and checked -7..7 before any write. */
+hl_go:
+ mov 0x202,d1                     /* want 2 << 8 | mask 2 */
+ mov 32 + 31,a0
+ call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
+ cmp 0,d0
+ beq 9f
+ mov 63153,d0                     /* effective COLOR profile number (as capture population) */
+ clr d1
+ mov 0,a0
+ call getter,[d2,d3],12
+ extbu d0
+ add -1,d0
+ cmp 4,d0
+ bcc 9f                           /* not COLOR1..4 */
+ mov d0,d1                        /* d1 = slot 0..3 */
+ movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
+ add -1,d0
+ mov d0,a1
+ add POOL,a1                      /* a1 = block (uncached) */
+ asl 6,d1
+ add d1,a1
+ add 32,a1                        /* a1 = slot entry */
+ movbu (31,a1),d0
+ btst 2,d0
+ beq 9f                           /* H/L not enabled for this slot */
+ add -44,sp
+ mov d2,(4,sp)
+ mov d3,(8,sp)
+ mov a2,(12,sp)
+ mov a3,(16,sp)
+ clr d2
+ .irp o, 0, 4, 8, 12, 16, 20      /* per byte v + 7, each 0..14: no borrow or carry between bytes while that holds */
+ mov (\o,a1),d0
+ xor 0x80808080,d0
+ add -0x79797979,d0
+ mov d0,(20 + \o,sp)
+ or d0,d2
+ add 0x01010101,d0
+ or d0,d2
+ .endr
+ and 0xf0f0f0f0,d2
+ bne 8f
+ mov (12,a2),a0
+ add 854,a0                       /* output record 0, hue field (+18) */
+ mov sp,a1
+ add 20,a1
+ mov hl_lut,a3
+ mov hue_tab,a2
+ clr d2
+1:
+ mov d2,d3
+ add 30,d3
+ movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
+ movbu (d0,a1),d1
+ mov d0,d3
+ asl 4,d3
+ add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
+ add d1,d1
+ movhu (d1,a2),d1                 /* hue table */
+ movhu d1,(a0)
+ add 12,d0
+ movbu (d0,a1),d1
+ add d1,d1
+ movhu (d1,a3),d1                 /* lightness LUT */
+ movhu d1,(4,a0)
+ add 24,a0
+ inc d2
+ cmp 12,d2
+ bne 1b
+8:
+ mov (4,sp),d2
+ mov (8,sp),d3
+ mov (12,sp),a2
+ mov (16,sp),a3
+ add 44,sp
+9:
+ jmp hl_out
+
 /* fw_cs: `call fw_cs,[d2,d3,a2,a3],20` -> a0 = the slot of the COLOR the camera is on (P + 32 + 64 k), a1 = P; a0 0
  * when the films are not in or the camera is on one of its own picture modes. Reads only. */
 fw_cs:
@@ -10993,13 +10920,13 @@ xm_ext:
  * (Highlights). v0.28 t2: strength s 0..10 in half the v0.26 step (>> 9; 10 = v0.26's 5), stored as a code -5..5
  * (v >= 0: s = 2v, so v0.26 values keep their strength; v < 0: s = -2v - 1), inside every firmware's range checks.
  * Camera-proven with fixed values (probe st1). Gates: COLOR still
- * (key 11, or 12 with +1731 0, as tone); P valid; a strength set; R, G and B tables identical before (stock COLOR
- * copies one curve three times: a repeated pass never bends twice and art curves are left alone).
+ * (key 11, or 12 with +1731 0, as tone); P valid; a strength or a curve set; gs_c's mark (livetone.s): the stage copied
+ * one curve three times in this pass (#216: a repeated pass never bends twice, also when R, G and B bend alike).
  * Frame: (0) getter return, (4..28) registers, (32..52) Ks R G B, Kh R G B (st_all reads them, keep in sync), (56)
- * strengths / curves mask, (64) d0, v0.28 (76) c, (80) f1 = 2^27 / c, (84) f2 = 2047 << 16 / (4095 - c),
- * rgb-curves (96) k, then the COLOR's curved channels (rgbcurves.inc:
- * each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
- * Stores: own stack frame, O+1252..O+3171, cv_pb / cv_pp. */
+ * strengths / curves mask, (60) k, (64) d0, (68) cv_set's area, (72) its gs_hd or 0, v0.28 (76) c, (80) f1 = 2^27 / c,
+ * (84) f2 = 2047 << 16 / (4095 - c), (88) P, (92) the mark, rgb-curves (96) k, then the COLOR's curved channels
+ * (rgbcurves.inc: each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
+ * Stores: own stack frame, O+1252..O+3171, the area (gs_own), this CPU's set (gs_put). */
 .section .ext11,"ax"
 /* s_lv6: s_lv's body. #68: no Glow / Art Effect flags in video or S&Q (recording, its live view), as mx_photo. */
 s_lv6:
@@ -11039,6 +10966,14 @@ slot_any:
  ret [d2,d3,a2],16
 
 st_run:
+ mov d0,a0                        /* #216: fresh tables only (gs_c's mark, livetone.s; tn_g's call frame is 56) */
+ mov (56 + 20,sp),d0
+ cmp GS_MINB,d0
+ mov a0,d0
+ bcc 1f
+ mov d3,a0
+ jmp tone_next
+1:
  add -100,sp
  mov d0,(64,sp)
  mov d1,(4,sp)
@@ -11083,34 +11018,25 @@ st_run:
  cmp d1,d0
  bne s9
  PVAL s9                          /* a2 = P (uses d3, a2) */
- clr d1                           /* any strength on COLOR 1-4? (else no getter call) */
- mov a2,a0
- mov 4,d2
-12:
- movbu (88,a0),d0
- or d0,d1
- movbu (90,a0),d0
- or d0,d1
- add 64,a0
- add -1,d2
- bne 12b
- cmp 0,d1
- bne 13f
- call cv_any,[d2],8               /* rgb-curves: or a curve point set on any COLOR */
- cmp 0,d0
- beq s9
-13:
- mov a2,(52,sp)                   /* P (the Kh B slot is written later) */
+ mov a2,(88,sp)                   /* P */
  mov 63153,d0                     /* effective COLOR profile number */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
- mov (52,sp),a2
+ mov (88,sp),a2
  add -1,d0
  cmp 4,d0
  bcc s9
  mov d0,(96,sp)                   /* rgb-curves: k */
- mov d0,d2
+ mov d0,(60,sp)                   /* k for gs_put ((96) is cv_set's mask later) */
+ call gs_own,[d2],8
+ mov a0,(68,sp)
+ mov d0,(72,sp)
+ mov a0,a1                        /* the look first, then the values: gs_put compares */
+ add GS_CVLK,a1
+ mov (96,sp),d0
+ call gs_look,[d2,d3,a2,a3],20
+ mov (96,sp),d2
  asl 6,d2
  add d2,a2                        /* a2 = P + 64k: the slot is at +32 */
  clr d2                           /* any strength? */
@@ -11160,14 +11086,15 @@ st_run:
  add 12,a1
  cmp 91,d3                        /* then Highlights: slot +57 / +58 */
  bne 2b
- mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (blocks, cv_pp), as a mask */
+ mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (into the area), as a mask */
  mov (96,sp),d0
+ mov (68,sp),a0
  call cv_set,[d2,d3,a2,a3],20
  mov d0,(96,sp)
  mov (56,sp),d2
  or d0,d2
  cmp 0,d2
- beq s9                           /* both strengths 0 and no curve */
+ beq s8                           /* both strengths 0 and no curve */
  movbu (65,a2),d1                 /* v0.28 Tone Balance b (slot +33), -5..+5 */
  extb d1
  cmp -5,d1
@@ -11194,26 +11121,27 @@ st_run:
  ext d0
  div d1,d0
  mov d0,(84,sp)
- mov a3,a0
- add 1252,a0                      /* a0 = R table */
- mov a0,a1
- add 640,a1                       /* a1 = G table */
- clr d1
-5:
- movhu (d1,a0),d0
- movhu (d1,a1),d2
- cmp d0,d2
- bne s9                           /* R != G: already toned, or not one curve */
- add 640,d1
- movhu (d1,a1),d2                 /* B (G + 640) */
- add -640,d1
- cmp d0,d2
- bne s9
- add 2,d1
- cmp 640,d1
- bne 5b
  mov sp,a0                        /* the table pass (rgbcurves.inc), with this frame's K, c, f1, f2 */
  call st_all,[d2,d3,a2,a3],132
+ mov (72,sp),d0
+ cmp 0,d0
+ beq s9
+ mov (12,sp),a0                   /* C */
+ mov (4,a0),a0
+ movhu (14,a0),d0                 /* a live view job's tables: the set for the next ones */
+ cmp 0x1000,d0
+ beq s8
+ mov (100 + 56 + 20,sp),d0
+ mov d0,(92,sp)
+ mov sp,a0
+ call gs_put,[d2,d3,a2,a3],28
+s8:
+ mov (72,sp),d0
+ cmp 0,d0
+ beq s9
+ mov d0,a0
+ clr d0
+ movbu d0,(8,a0)
 s9:
  mov (28,sp),d0
  mov d0,mdr
@@ -25117,6 +25045,7 @@ bb_l:
 
  .include "fwver.s"               /* our version on the camera's Firmware Version screen (ext13) */
 
+ .include "livetone.s"             /* #216: our tone tables through the camera's copier (ext1, ext15) */
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
 
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */

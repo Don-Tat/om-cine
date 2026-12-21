@@ -286,24 +286,6 @@ sw_def:
  mov 1,d0
  ret [d2,d3,a2],16
 
-/* sw_any: `call sw_any,[d2],8` (mx_go, in place of mx_any) -> d0 != 0 when any COLOR has a mix or a swap. Uses d0, d1,
- * a0, a1. */
-sw_any:
- call mx_any,[d2],8
- mov cv_ram + CV_LV + 24,a1
- mov 4,d1
-1:
- movbu (a1),d2
- btst 0x80,d2
- beq 2f
- and 0x38,d2
- or d2,d0
-2:
- add CV_ESZ,a1
- add -1,d1
- bne 1b
- ret [d2],8
-
 /* sw_bw: `call sw_bw,[d2,d3,a2,a3],32` (mx_go, ours built), a0 = ours (3 x 3 s16, row-major), d0 = the filter 0..4
  * -> each row of ours = w x ours (w = sw_bww's three weights, sum 256, so each row still sums to 256): every
  * output channel the same grey. Locals (4..9) the row. Uses d0, d1, a0, a1, MDR. */

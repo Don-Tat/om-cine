@@ -72,6 +72,14 @@ b5_rd:
 /* cv_pu <- .hook_pu (the screen update's end, (4,sp) -> the current item): the RGB / Mix rows keep cv_on, the H&S row
  * has its page's, any other row -> off; off the H&S row our page ends. Then pu_hook. Uses d0, a0. */
 cv_pu:
+ movbu (gx_one),d0                /* the page opened again (cv_gx): its panel too */
+ cmp 2,d0
+ bne 2f
+ mov 1,d0
+ movbu d0,(gx_one)
+ clr d0
+ mov d0,(PNL_ASK)
+2:
  mov (4,sp),a0
  movhu (a0),d0
  cmp 5398,d0
@@ -91,11 +99,43 @@ cv_pu:
 1:
  jmp pu_hook
 
-/* cv_gx <- .hook_gx (d0 = the next GUI state; a0, a1, d1 free): any state change -> off; then gx_map */
+/* cv_gx <- .hook_gx (d0 = the next GUI state; a0, a1, d1 free): any state change -> off; then gx_map. Not at the
+ * half-press's own state (GX_HALF): the page is still on the screen there, and drawn again without cv_on it showed the
+ * camera's curve page. The next state change, which closes the page, turns it off. */
+ .set GX_HALF, 0x0104
+ .set GX_PM, 0x0418                /* Picture Mode; GX_PM_BYTES as the dispatcher keeps it, {parent, child} */
+ .set GX_PM_BYTES, 0x1804
+ .set PNL_ASK, 0x6037a360          /* the panel the GUI asked for last; Picture Mode's update (0x611d04ec) shows its own */
+/* SD card build: Picture Mode opened before our code went in is the camera's own page (no films, none of our rows). It is
+ * opened again, once, at the next event (the loader sends one). The camera would keep the screen's objects, in the stock
+ * places and sizes, as its panel is up already: cv_pu clears PNL_ASK (set anew when the page is made) just before the
+ * page's update looks at it, so that shows the panel anew (ShowPanelEx 0x61296e8e). The flashed build has had a state
+ * change by then. */
 cv_gx:
+ movbu (gx_one),d1
+ cmp 0,d1
+ bne 3f
  mov d0,d1
  exthu d1
  cmp 0,d1
+ bne 2f                           /* a state change of the camera's own */
+ mov (8,sp),a0
+ movhu (a0),d1
+ cmp GX_PM_BYTES,d1
+ bne 3f
+ mov GX_PM,d0
+ mov 2,d1
+ bra 4f
+2:
+ mov 1,d1
+4:
+ movbu d1,(gx_one)
+3:
+ mov d0,d1
+ exthu d1
+ cmp 0,d1
+ beq 1f
+ cmp GX_HALF,d1
  beq 1f
  mov 0,a1
  mov a1,(cv_on)
@@ -571,6 +611,8 @@ b5_sd2:                           /* b5_star's d2 around ck_star */
  .long 0
 b5_rec:
  .space 20
+gx_one:                           /* 1: a GUI state change was seen since our code went in; 2: and Picture Mode's panel is to be made anew */
+ .byte 0
 b5_pg:
  .byte 0
 b5_sh:

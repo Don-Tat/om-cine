@@ -80,6 +80,7 @@ SECTIONS {
   .hook_rr      0x611356e6 : { *(.hook_rr) }   /* the row refresh (property 275's handler): the holder's scene swap */
   .hook_inf     0x611c29c2 : { *(.hook_inf) }   /* rgb-curves: INFO goes to the row's panel for 5397 / 5398 / MX_IT */
   .hook_rsi     0x611c296f : { *(.hook_rsi) }   /* rgb-curves: the held-OK reset the same */
+  .hook_gs      0x60516c89 : { *(.hook_gs) }    /* #216: the RGB gamma stage's curve copy -> gs_g */
   .hook_mx      0x6051485a : { *(.hook_mx) }    /* colour mix: the matrix function's row-scaling call */
   .hook_bar     0x611d1035 : { *(.hook_bar) }
   .hook_rda     0x611d16b4 : { *(.hook_rda) }
@@ -312,6 +313,8 @@ GSTOCK_P      = 0xa49ebe40;
 GSTOCK_S      = 4022;
 stock_isdef   = 0x6129bad6;
 tone_next     = 0x60518fa4;
+GS_COPY       = 0x605169a4;   /* #216: the RGB gamma stage's curve copier */
+GS_BACK       = 0x60516c92;   /* #216: after the stage's call of it */
 MX_BACK       = 0x6051485f;   /* colour mix: after the matrix function's row-scaling call */
 MX_RET        = 0x605196fb;   /* colour mix: the matrix function's return in the development function (split toning's) */
 mx_mul        = 0x60514290;   /* colour mix: the camera's 3 x 3 multiply (a0 out = a1 x d0, s16, 256 = 1.0) */

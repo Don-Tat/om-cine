@@ -28,7 +28,7 @@ photos.
   sims.
 - **A color editor on the camera:** Color Mix, RGB curves, and a color wheel with hue, saturation, and lightness for 12
   colors. Also split toning, a five-point tone curve with Blacks and Whites, WB compensation, Sharpness, Noise Filter,
-  Shading, Clarity / Glow, Halation, Film Grain, Border, and Channel Swap for false-color looks such as infrared film.
+  Shading, Glow / Clarity, Halation, Film Grain, Border, and Channel Swap for false-color looks such as infrared film.
 - **Looks in live view:** you see each change while you make it, the whole Border included.
 - **Crop modes:** XPan (65:24), 21:9, and 5:4, with frame lines in live view.
 - **A film's own ISO:** a film can carry its own ISO (L80 to 102400), set in LookLab.

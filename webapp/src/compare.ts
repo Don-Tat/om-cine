@@ -62,7 +62,7 @@ export function settingRows(l: Look): SettingRow[] {
   add('lens_correction', 'Camera', 'Vignette Correction', l.lens_correction ? 'On' : 'Off', !l.lens_correction);
   num('shading', 'Camera', 'Shading Effect', l.vignette);
   const e = l.effect;
-  add('glow', 'Camera', 'Glow Effect', !e ? '0' : e.type === 'clarity' ? `Clarity ${e.strength}` : e.type === 'bloom' ? `Glow ${e.strength}` : `${e.type} ${e.strength}`, !e);
+  add('glow', 'Camera', 'Glow / Clarity', !e ? '0' : e.type === 'clarity' ? `Clarity ${e.strength}` : e.type === 'bloom' ? `Glow ${e.strength}` : `${e.type} ${e.strength}`, !e);
   num('halation', 'Camera', 'Halation Effect', l.halation ?? 0);
   if (l.halation) add('halation_radius', 'Camera', 'Halation Radius', ['Bloom', 'Tight', 'Medium', 'Wide'][l.halation_radius ?? 0], !l.halation_radius);
   const g = grainStrength(l);

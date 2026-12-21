@@ -42,7 +42,7 @@ Update this page when either project ships a feature, and regenerate the page wi
 | **Highlights / Midtones / Shadows** | Set by the look on the camera's tone screen | Set by the film; Highlight & Shadow box | Same |  |
 | **Blacks / Whites** | -5..+5 (Extras 6 / 7); camera-tested | -5..+5 (Blk / Wht rows); camera-tested | Same |  |
 | **WB shift A-B / G-M** | -7..+7 (Extras 3 / 4) | -7..+7 (WB grid row, v0.26.1) | Same |  |
-| **Glow / Clarity** | One slider (Extras 2); camera-tested | Glow row (+ Glow, - Clarity); camera-tested | Same |  |
+| **Glow / Clarity** | One slider (Extras 2); camera-tested | Glow / Clarity row (- Glow, + Clarity); camera-tested | Same |  |
 | **Tinted halation** | v0.31: Off / Low / Med / High, Red / Amber; set by the look | Not yet (roadmap: Next) | E-P7 only | Our export turns a halation look into plain glow today. Ours would use the Glow route; keep the same field (effect + tint). |
 | **Split toning** | No (E-P7 notes: portable, 1-2 sessions) | v0.26: Shadows / Highlights pages, 12 colours, -5..+5; camera-tested | OM-3 only | Field already shared (split); the E-P7 keeps it in packs but its card files ignore it. |
 | **Film grain** | v0.27: CPU grain on brightness only, 3-5 s extra per photo, stills; a COLOR profile setting, not part of the look | v0.25: colour grain by the image processor, no extra time; part of the film (film_grain) | Both, different | Biggest difference: speed, colour, and where it lives (profile vs look). The E-P7 notes rate our fast-grain route portable (2-3 sessions). |

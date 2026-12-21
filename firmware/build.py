@@ -84,6 +84,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rr': (0x611356e6, bytes.fromhex('cfb0f8fef092')),  # property 275's handler (the row refresh): movm [d2,a2,a3],(sp); add -16,sp; mov a0,a2
          '.hook_inf': (0x611c29c2, bytes.fromhex('1efaca1515')),   # rgb-curves: exthu d2; cmp 5397,d2 (INFO: the row's panel for 5397 / 5398)
          '.hook_rsi': (0x611c296f, bytes.fromhex('1efacabc13')),   # rgb-curves: exthu d2; cmp 5052,d2 (held-OK reset: 5052 / 5396 / 5397 / 5398)
+         '.hook_gs': (0x60516c89, bytes.fromhex('58105908cd17fdf020')),    # #216: mov (16,sp),d0; mov (8,sp),d1; call 0x605169a4,[d2,d3,a2,a3],32
          '.hook_mx': (0x6051485a, bytes.fromhex('cd95fcf014')),    # colour mix: call 0x605144ef,[d2,d3,a2,a3],20 (the matrix's row scaling)
          '.hook_pme': (0x6125becc, bytes.fromhex('cfb0f8fec4')),
          '.hook_rsp': (0x611c3cb5, bytes.fromhex('5c14f8bc20f87058')),
@@ -263,8 +264,9 @@ EXT13 = (0x60f84000, 0x60f98000)           # v0.30 test 10: the debug log, after
 EXT14 = (0x60f98000, 0x60f9c000)           # Halation Radius: its code
 EXT15 = (0x60f9c000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 132 KiB (#115: 4 KiB less); its end is section 6's loaded end
 EXT_END = 0x6103f000                       # section 7's start: the end of the camera-proven space (GX2 / GX3 / GX4)
-SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894))   # (start symbol, end symbol or None, size):
-                                           # back to back from EXT15[1] to EXT_END; the camera leaves unloaded RAM there alone (GX3)
+SD_CRUMBS = 0x6103ef00                     # the SD card build's breadcrumbs (BC in sdcard/v41.s): SCRATCH ends before them
+SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894), ('GS_DATA', 'GS_END', 0))   # (start symbol, end symbol or None, size):
+                                           # back to back from EXT15[1] to SD_CRUMBS; the camera leaves unloaded RAM there alone (GX3)
                                             # gentler Shading s1: + 16 KB for the vignette pass and its tables (still inside the reserve)
 EXT3 = (0x6081fe10, 0x6081fffc)            # section-3 tail (FF from 0x6081fe00, end 0x60820000)
 EXT5 = (0x60adb5b0, 0x60adb7f0)            # section-5 tail (FF from 0x60adb5a0, end 0x60adb800)
@@ -746,6 +748,7 @@ def build(defaults, testfile, out):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
     assert sy['CV_PALT'] == PAL + 4 * rgbpics.TINT0 and sy['CV_TINT0'] == rgbpics.TINT0
+    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.WHEEL0 + 3
     for c in range(3):   # menu-order: the Mix wheel's thirds (rgbpics.mix_wheel), each colour's tint, more see-through
         i = rgbpics.WHEEL0 + c
         for j in (i, i + 128):
@@ -1146,9 +1149,9 @@ def build(defaults, testfile, out):
     for lo_s, hi_s, size in SCRATCH:
         lo = sy[lo_s] - (0x40000000 if sy[lo_s] >= 0xa0000000 else 0)     # (CV_WRK is its uncached alias)
         hi = sy[hi_s] if hi_s else lo + size
-        assert lo == sa and hi > lo, (lo_s, hex(lo), hex(sa))
+        assert sa <= lo < sa + 64 and hi > lo, (lo_s, hex(lo), hex(sa))
         sa = hi
-    assert sa <= EXT_END, hex(sa)
+    assert sa <= SD_CRUMBS, hex(sa)
     assert set(m[o(vf_end):o(EXT_END)]) <= {0xff}, 'the scratch RAM is not free in the firmware image'
     struct.pack_into('<I', m, o(0x60045e9c), vf_end)
     print('BUILT IN: GUIDES, LABELS, TONES at 0x%x..0x%x, loader end word 0x%x' % (EXT12[1], at, vf_end))
@@ -1462,7 +1465,7 @@ def xmp_include():
 def make_xblock(out, sy, xtag):
     """Assemble the code block, link it at two bases, find the 32-bit fields that move (+delta absolute, -delta
     PC-relative to the firmware), check that relocating the first link gives the second, and pack the block."""
-    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'], c11_ret=0x60504edb,
+    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'],
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, SF_ENT=0x604be2aa, LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
                SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], XM_EXT=sy['xm_ext'], PF_CAP=sy['pf_cap'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], REFRESH=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
                FL_HAS=sy['fl_has'], FACADE=0x60b8696a, AGET=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, TWO=sy['TWO'], TW_LEN=sy['TW_LEN'], FV0=sy['FV0'],

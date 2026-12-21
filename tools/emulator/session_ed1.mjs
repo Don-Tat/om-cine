@@ -45,6 +45,9 @@ if (process.env.CFLUSH_ANY) {
     const o = C.prototype._k_cflush;
     C.prototype._k_cflush = function (hle, r) { try { return o.call(this, hle, r); } catch (e) { if (!String(e.message).startsWith('K-CFLUSH')) throw e; hle.finish(r); } };
   }
+  // CPU 0's cache control word 0x98100008 (v41.s CCR2), which om-emu skips at each CPU's entry: no caches here
+  const { Bus } = await import(EMU + '/src/dev/bus.mjs'), w = Bus.prototype.winregWrite;
+  Bus.prototype.winregWrite = function (off, value, size, dbg) { if (off !== 8 || value !== 16 || size !== 4) w.call(this, off, value, size, dbg); };
 }
 let c0 = cardFromImage(new Uint8Array(fs.readFileSync(CARD)));
 const card = { open: () => c0, save: (x) => { c0 = x; } };
@@ -216,6 +219,9 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   curStep = t + "#" + log.length;
   const m = /^(main|sub)([+-]\d+)$/.exec(t);
   if (t === 'scene:on') { s.scene_input({ liveview: true }); continue; }   // om-emu's stand-in sensor picture in live view (default: blank)
+  // ms:N lets N ms pass; kd:KEY / ku:KEY press and release a key with no time passing (an event at a set moment)
+  if (t.startsWith('ms:')) { s.idle_slice(lab.lab_time() + Number(t.slice(3)) * 1e6); continue; }
+  if (t.startsWith('kd:') || t.startsWith('ku:')) { s.key(t.slice(3), t[1] === 'd' ? 'down' : 'up'); s.camapp.pump(); continue; }
   if (t.startsWith('pset:')) { console.error('pset', pset(PHOTO_VIDEO_SWITCH, parseInt(t.slice(5), 10))); continue; }
   if (t.startsWith('mode:')) { s.switch_input('mode_dial', parseInt(t.slice(5), 10)); if (s.camapp) s.camapp.pump(); continue; }
   // #127: the eye at the viewfinder / away from it; the pixel checks then read that display
@@ -677,6 +683,8 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     dd.m.setRegs(saved); console.log('MALLOC', JSON.stringify(res));
   }
   else if (t === 'ncall') {   // a call's count: PCs, each one's hits before the stop in its result's count
+    // a call's cost {own: [[lo, hi], ...], flush, lock, unlock}: its result's cost has the instructions run in own, the
+    // uncached and bus window loads / stores, the FLUSH calls and the longest LOCK (research/perf/emu_perf.py)
     const spec = JSON.parse(fs.readFileSync(process.env.NCALL, 'utf8')), out = [];
     const dd = Debugger.attach(lab.sim, { lab }); const saved = dd.m.getRegs().slice();
     const st = u16(STATE), P = (POOL + st - 1) >>> 0;
@@ -691,8 +699,38 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
       if (!cs.regs || cs.regs.sp === undefined) r[8] = SP;
       r[9] = ev(cs.pc); dd.m.setRegs(r);
       const stops = (cs.stop || []).map(ev), counts = (cs.count || []).map(ev), hit = counts.map(() => 0); let n = 0;
-      for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) { const i = counts.indexOf(pc); if (i >= 0) hit[i]++; dd.m.step(); }
+      const cost = cs.cost ? { own: 0, stackRef: 0, read: 0, write: 0, readBytes: 0, writeBytes: 0, winRead: 0, winWrite: 0, winBytes: 0, flush: 0, lock: 0, lockMax: 0, stack: 0 } : null;
+      let own = [], lockAt = -1;
+      const prof = cs.cost?.profile ? new Map() : null;   // cost.profile: instructions per pc
+      if (cost) {
+        own = cs.cost.own.map((range) => range.map(ev));
+        const lo = r[8] - 0x1000, hi = r[8] + 0x100;   // the call's own stack: cached on the camera, uncached here
+        dd.m.setWatchpoints([{ id: 0, lo: 0xa0000000, hi: 0xc0000000, kind: 3, stop: false }], { onLog: (w) => {
+          if (w.addr >= lo && w.addr < hi) cost.stackRef++;
+          else if (w.addr >= 0xb8000000) { cost[w.dir === 'r' ? 'winRead' : 'winWrite']++; cost.winBytes += w.size; }
+          else if (w.dir === 'r') { cost.read++; cost.readBytes += w.size; } else { cost.write++; cost.writeBytes += w.size; }
+        } });
+      }
+      if (cs.fast) {   // a whole run to the stop with interrupts off, not step by step: no count or cost (research/perf/sweep.py)
+        dd.m.setRegs(r.map((v, i) => (i === 10 ? v & ~0x800 : v))); dd.m.setBreakpoints(stops);
+        if (dd.m.cont({ budget: cs.max || 200000 }) === 'paused') { dd.m.halt(); n = cs.max || 200000; }
+        dd.m.setBreakpoints([...lab.sim.breakpoints]);
+      } else for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) {
+        const i = counts.indexOf(pc); if (i >= 0) hit[i]++;
+        if (cost) {
+          const depth = r[8] - (dd.m.getRegs()[8] >>> 0); if (depth > cost.stack) { cost.stack = depth; cost.stackPc = pc.toString(16); }
+          if (prof) prof.set(pc, (prof.get(pc) || 0) + 1);
+          for (const [lo, hi] of own) if (pc >= lo && pc < hi) { cost.own++; break; }
+          if (pc === cs.cost.flush) cost.flush++;
+          else if (pc === cs.cost.lock) { cost.lock++; lockAt = n; }
+          else if (pc === cs.cost.unlock && lockAt >= 0) { cost.lockMax = Math.max(cost.lockMax, n - lockAt); lockAt = -1; }
+        }
+        dd.m.step();
+      }
+      if (cost) dd.m.setWatchpoints([]);
       const g = dd.m.getRegs(), o = { name: cs.name, steps: n, regs: {}, mem: [], count: hit };
+      if (cost) o.cost = cost;
+      if (prof) o.profile = [...prof];
       RN.forEach((k, i) => { o.regs[k] = (g[i] >>> 0).toString(16); });
       for (const [a, len] of cs.read || []) { try { o.mem.push(Buffer.from(rd(ev(a), len)).toString('hex')); } catch (e) { o.mem.push('ERR ' + e.message.slice(0, 40)); } }
       for (const [a, hex] of cs.restore || []) dd.write(ev(a), Uint8Array.from(Buffer.from(hex, 'hex')));

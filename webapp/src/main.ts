@@ -535,7 +535,7 @@ function pmIcon(kind: 'mix' | 'rgb' | 'wheel' | 'tb' | 'glow' | 'halo'): SVGSVGE
   } else if (kind === 'tb') {            // Split Tone Balance: a dark-to-light bar with a small triangle under its middle
     add('rect', { x: 2, y: 5, width: 20, height: 8, fill: grad('linearGradient', [[0, '#111', 1], [1, '#eee', 1]]), stroke: 'currentColor', 'stroke-width': 1 });
     add('path', { d: 'M12 15L9.5 20H14.5Z', fill: 'currentColor' });
-  } else if (kind === 'glow') {          // Glow Effect: a dot with a soft glow round it
+  } else if (kind === 'glow') {          // Glow / Clarity: a dot with a soft glow round it
     add('circle', { cx: 12, cy: 12, r: 10.5, fill: grad('radialGradient', [[0, 'currentColor', 0.6], [1, 'currentColor', 0]]) });
     add('circle', { cx: 12, cy: 12, r: 3.6, fill: 'currentColor' });
   } else {                               // Halation Effect: a dot in a red-orange ring
@@ -2601,14 +2601,15 @@ function renderOm3Editor(l: Look) {
         'Every level is strong: even 1 takes the corners most of the way, and each step adds a little more (measured on an OM-3).',
         'How to use: drag the slider or use − / +; double-click to zero.']),
       (() => {
-        const e = l.effect, v = !e ? 0 : e.type === 'clarity' ? -e.strength : e.strength;
+        const e = l.effect, v = !e ? 0 : e.type === 'clarity' ? e.strength : -e.strength;
         const { inp, out } = slider(-OM3.fx, OM3.fx, v, (x) => {
-          l.effect = x === 0 ? null : x > 0 ? { type: 'bloom', strength: x } : { type: 'clarity', strength: -x };
+          l.effect = x === 0 ? null : x > 0 ? { type: 'clarity', strength: x } : { type: 'bloom', strength: -x };
           fxChanged();
-        }, (x) => (x === 0 ? '0' : x > 0 ? `+${x}` : String(x)), 'Glow Effect');
-        return withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('glow'), 'Glow Effect'), steps(inp), out), 'Glow Effect', [
-          '+ Glow: a soft, dreamy glow mixed into the photo (the camera\'s Soft Focus), 1 to 5. − Clarity: more local contrast, so textures and mid-tones look crisper, 1 to 5. A film has one or the other.',
-          'How to use: drag right for Glow, left for Clarity; double-click to zero.',
+        }, (x) => (x === 0 ? '0' : x > 0 ? `+${x}` : String(x)), 'Glow / Clarity');
+        return withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('glow'), 'Glow / Clarity'), steps(inp), out), 'Glow / Clarity', [
+          '+ Clarity: more local contrast, so textures and mid-tones look crisper, 1 to 5. − Glow: a soft, dreamy glow mixed into the photo (the camera\'s Soft Focus), 1 to 5. A film has one or the other.',
+          'How to use: drag right for Clarity, left for Glow; double-click to zero.',
+          fwLine('Firmware up to v0.42-beta', 'the camera shows + and − the other way round. The film looks the same.'),
           fwLine('Firmware v0.20', 'needed.')]);
       })(),
       ...(() => {

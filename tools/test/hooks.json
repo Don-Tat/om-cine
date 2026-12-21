@@ -240,6 +240,10 @@
    "addr": "0x603e7891",
    "len": 7
   },
+  "hook_gs": {
+   "addr": "0x60516c89",
+   "len": 9
+  },
   "hook_pe": {
    "addr": "0x611d059c",
    "len": 6

@@ -7,8 +7,11 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (76), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (90), tooling (12), video (2)
+Areas: borders (21), bugs (78), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (62), grain (33), halation (20), looklab (31), menus (70), misc (2), performance (13), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (92), tooling (14), video (3)
 
+- 2026-12-19 camera-tested tone-colour,video,performance [Live view keeps its finished tone tables, and shows Clarity (camera-tested, SD card build)](2026-12-19-live-view-keeps-its-tone-tables.md)
+- 2026-12-19 emulator bugs,tone-colour,menus,tooling [A restart at a half-press from the Color Mix page (open), and the camera's curve page flashing there (fixed, emulator only)](2026-12-19-half-press-restart-from-the-color-mix-page.md)
+- 2026-12-19 camera-tested films,bugs,tooling [A film reset saved the film's settings as the COLOR's own (fixed, camera-tested)](2026-12-19-film-reset-changed-the-colors-own-settings.md)
 - 2026-12-18 camera-tested borders,bugs [Border band only where the live picture shows (camera-tested)](2026-12-18-border-band-only-where-the-live-picture-shows.md)
 - 2026-12-17 camera-tested looklab,tone-colour [WB shift and Color Mix work in the sensor's light: the exports' film maths is within 0.7 to 0.8 of the camera](2026-12-17-wb-shift-and-colour-mix-in-the-sensors-light.md)
 - 2026-12-17 camera-tested tone-colour [The stock 12 colour areas are found: two rings of six, in the table at 0x606ba608](2026-12-17-stock-colour-areas-found.md)

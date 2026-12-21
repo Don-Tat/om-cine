@@ -87,9 +87,11 @@ def main():
             t.write_bytes(data)
             node(f'{emu}/bin/card.mjs', 'put', path, t, f'OM3MOD/{name}').check_returncode()
 
-    def boot(d, i, cin, tokens, extra=()):
+    def boot(d, i, cin, tokens, extra=(), watch=None):
         env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'OM_WORKER_ENTRY': workers, 'CFLUSH_ANY': '1', 'NV_FILE': str(d / 'nv.bin'),
                'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in list(ranges) + list(extra)), 'DUMPOUT': str(d / f'mem{i}.bin')}
+        if watch:
+            env['WATCH'] = ','.join(f'{a:x}' for a in watch)
         out = d / f'card{i}.omsd'
         r = node(DRIVER, emu, b / 'main-emu.bin', cin, d / f'boot{i}.json', out, tokens, env=env)
         (d / f'boot{i}.log').write_text(r.stdout + r.stderr)
@@ -220,6 +222,76 @@ def main():
                                                    'hooks in (locked '):
             e.append(f'SDLOAD.TXT: {lines}')
         return e + compare(mem, True, True, vars_ok=True)
+
+    @test('hooks-wait-for-a-page-being-drawn')
+    def _(d):                                   # #216: OK pressed right after power-on restarted the camera (camera)
+        # The GUI task stops in the middle of a page's drawing (its stack 1612 bytes deep, 704 in its main loop): OK
+        # 190 ms after the half-press's release has it there when the hooks are due.
+        card(d / 'c0.omsd', full_files(f41))
+        rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
+                                 'wait kd:s1 ms:150 ku:s1 ms:190 kd:ok ms:30 ku:ok ms:3500 wait')
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+        if not lines or len(lines) != 1 or not one(lines[0], 'ms for the GUI (stack ', 'hooks in (locked '):
+            e.append(f'SDLOAD.TXT: {lines}')
+        return e + [x for x in compare(mem, True, True, vars_ok=True) if x.startswith('record') and
+                    not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]
+
+    def early(d, tokens, extra=(), watch=None):
+        # Boot 1 puts the films in the camera's memory. Boot 2 releases the half-press and presses OK before the hooks go in.
+        looks = REPO / 'releases/v0.41-beta/LOOKS.BIN'
+        card(d / 'c0.omsd', {**full_files(f41), 'LOOKS.BIN': looks.read_bytes(),
+                             **{n: (v / n).read_bytes() for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN')}})
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', 's1 wait wait wait wait s1 wait wait s1 wait wait poweroff')
+        rc2, _, _, mem = boot(d, 2, c1, 'wait kd:s1 ms:150 ku:s1 ms:2 kd:ok ms:30 ku:ok ' + tokens, extra=extra, watch=watch)
+        hits = json.loads((d / 'boot2.json').read_text())['hits'] if (d / 'boot2.json').exists() else []
+        return [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}'], mem, hits
+
+    @test('a-menu-open-before-the-hooks-is-opened-again')
+    def _(d):                                   # #216, camera 2026-12-19: the camera's own Picture Mode until a half-press
+        # Picture Mode opened before the hooks go in is opened again after them, which loads the films (STATE not 0) with
+        # no key pressed. The camera sends no event by itself (om-emu does): the loader posts OK's release (the
+        # dispatcher's call, 0x610f6014). The page's objects are made new: the guide picture's (class 0x6135993c, id 967)
+        # in our place, x 163 (build.py). No other panel shows in between: the only one asked for
+        # (ShowPanelEx, 0x61296e8e) is Picture Mode's, 500 (camera, build 19: the control panel, 467, flashed).
+        # It stays open past the camera's own 8 s (build.py PM_IDLE_SITES).
+        STATE, HEAP = 0x62b4dd16, (0x62b80000, 0x100000)
+        e, mem, hits = early(d, 'ms:20 kd:ok ms:30 ku:ok ms:1000 ms:9000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART',
+                             extra=[HEAP, (STATE, 2)], watch=(0x610f6014, 0x61296e8e))
+        late = [h for h in hits if h['step'].startswith('ms:1000')]
+        ups = [h for h in late if h['pc'] == '610f6014' and h['d0'] == 0x900d]
+        panels = [h['d0'] for h in late if h['pc'] == '61296e8e']
+        if len(ups) != 1:
+            e.append(f'{len(ups)} wake-up events after the hooks, not 1')
+        if panels != [500]:
+            e.append(f'panels shown after the hooks: {panels}, not Picture Mode (500) once')
+        if mem[-2:] in (b'', b'\0\0'):
+            e.append("the films are not loaded: still the camera's own page")
+        heap = mem[-2 - HEAP[1]:-2]
+        xs = [struct.unpack_from('<H', heap, i + 8)[0] for i in range(0, len(heap) - 16, 4)
+              if heap[i:i + 4] == b'\x3c\x99\x35\x61' and struct.unpack_from('<H', heap, i + 6)[0] == 967]
+        if 163 not in xs:                      # x 360 may still be in freed memory: the old panel's
+            e.append(f"the guide picture's objects at x {xs}: the camera's own screen was kept")
+        return e
+
+    @test('a-control-panel-open-before-the-hooks-has-our-colors')
+    def _(d):                                   # #216, camera 2026-12-19: the Mix wheel with no blue and no tints
+        # The camera sends the curve pages' palette (0x614a5fe0) when the control panel opens, before our colors are in
+        # it: the first curve page sends entries 29..36 itself (GPISetPalette, 0x610f717b).
+        e, _, hits = early(d, 'ms:800 kd:ok ms:30 ku:ok wait down wait', watch=(0x610f717b,))
+        if not any(h['d0'] == 29 and h['d1'] == 8 and int(h['a1'], 16) == 0x614a5fe0 + 4 * 29 for h in hits):
+            e.append(f"our colors were not sent: {[(h['d0'], h['d1']) for h in hits]}")
+        return e
+
+    @test('a-full-sd-log-starts-again')
+    def _(d):                                   # #216: the camera's "w" does not cut a file: every start was "start 1"
+        card(d / 'c0.omsd', {**full_files(f41), 'SDLOAD.TXT': (b'C' + b'x' * 98 + b'\n') * 63})
+        rc, c1, l1, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
+        rc2, _, l2, _ = boot(d, 2, c1, f's1 {WAITS}')
+        l1, l2 = ([x for x in l or [] if x] for l in (l1, l2))
+        e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}']
+        if len(l1) != 1 or 'start 1:' not in l1[0] or len(l2) != 2 or 'start 2:' not in l2[1]:
+            e.append(f'SDLOAD.TXT: {l1} then {l2}')
+        return e
 
     @test('renamed-settings-are-found')
     def _(d):                                   # #137, camera 2026-12-13: ▲ / ◀'s Button Function pickers blank

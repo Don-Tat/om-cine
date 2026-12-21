@@ -127,12 +127,18 @@ The gate and the digest have unit tests that need no firmware:
 | `color-wheel-dial-step-writes-the-cursor-only` | A rear dial click on Hue and on Shadows writes only COLOR 1's cursor (2197) through the settings manager, the frame changes, and a click back gives the frame before it (experiment/wheel-speed) |
 | `mix-and-rgb-dial-step-writes-the-panel-mode-only` | A dial click on the Mix page (both dials) and on the RGB page writes only the H&S panel's mode (2191) through the settings manager, the frame changes, and a click back gives the frame before it (experiment/rgb-cal-speed) |
 | `border-dial-steps-as-contrast` | A rear and a front dial click step the Border row the way they step the camera's Contrast row: rear +1 up, front +1 down (experiment/border-dial-direction) |
+| `film-reset-keeps-the-colors-own-settings` | OK held on FILM 1's name after a change puts the film back as built, and COLOR 1's own settings stay as they were (#216) |
+| `curve-pages-stay-ours-during-the-half-press` | The curve pages' mark (`cv_on`) stays on at the half-press's own state 0x0104, while the page is still on the screen, and goes off at the next state (#216) |
 | `glow-dial-steps-as-contrast` | The same for the Glow row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
+| `clarity-and-glow-show-in-live-view` | For each Glow / Clarity value of COLOR 1, called directly: live view's request gets the Soft Focus flag (none at 0, none in video), and the live view combiner is set up with the same two gains as the stills one. What the image processor draws is camera-only |
+| `live-view-cost-within-budget` | One development pass per setting (`research/perf/emu_perf.py`): instructions and uncached loads and stores within `COST_BUDGET`, no FLUSH or LOCK, no deeper stack than the stock's, the tone tables kept when nothing changed. Instructions, not time |
+| `live-view-tone-tables-stay-right-over-passes` | Passes in turn on ten outputs, with camera curves, RAM curves, COLOR 1 / 2 and video between them: every table equals the model's, and the tables are bent only when something changed |
+| `glow-page-has-no-live-view-note` | The Glow / Clarity page names its slider's ends and has no "not shown live" note |
 | `halation-dial-steps-as-contrast` | The same for the Halation row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
 | `tone-balance-dial-steps-as-contrast` | The same for the Split Tone Balance row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
 | `grain-dial-steps-as-contrast` | The same for the Film Grain row, after Contrast: rear +1 up, front +1 down, and the debug log names the strength it ends on (experiment/perf-040, 2026-11-18) |
 | `look-tables-match-the-model` | `st_run`'s R, G and B tables on a fake COLOR job match the Python models for split toning, curves and both together, and `sd_crc` matches zlib's CRC-32 |
-| `live-view-gates-wait-for-section-6` | The three live-view hook sites (hook_mx, hook_tone, hook_lv), called directly with the camera's ready word at 0x1f, reach the stock code (lv_skip with d0 = 11), and at 0x3f our code (fix/section-gates, 2026-11-17) |
+| `live-view-gates-wait-for-section-6` | The live-view hook sites (hook_mx, hook_tone, hook_lv, hook_gs), called directly with the camera's ready word at 0x1f, reach the stock code (lv_skip with d0 = 11), and at 0x3f our code (fix/section-gates, 2026-11-17) |
 | `patch-audit` | om-emu's audit finds no patched byte the camera does not load, and no task started at power-on |
 | `static:release-rebuild` | `firmware/patch.py` rebuilds the newest release byte for byte, and `SHA256SUMS` matches |
 | `static:hook-list` | The build's hooks equal `tools/test/hooks.json` |
@@ -141,6 +147,7 @@ The gate and the digest have unit tests that need no firmware:
 | `static:loader-end` | The loader's end word, read from the image, covers every section that uses it |
 | `static:start-up-copy` | Section 6 is loaded no further than 0x60fbd000: what it loads at switch-on delays the viewfinder (#124), so scratch RAM stays above the end word |
 | `static:section-order` | No hook or patch site in sections 1..5 reaches our code or data in a later section (copied later while the camera starts), unless behind the camera's own ready check for that section |
+| `static:set-names` | No name is `.set` to two values in `editor.s` and the files it includes: `build.py` hands the last one to the card's code block (2026-12-19: `TW_LEN`, and a film reset then changed the COLOR's own settings) |
 | `static:comment-swallow` | No instruction line (one space, then a mnemonic) starts inside a `/* */` comment in `firmware/src/*.s`: a comment opened on the line above swallows it and it is never assembled (2026-11-18: a `blt` and a `bne` of the day's work, and two older ones) |
 | `static:bar-hues` | The H / S / L bar shows each colour of the wheel at the hue where the camera's slider acts most, within 3 degrees (`hv_s` at Hue 0, Saturation 0 against the stock colour areas at 0x606ba608) |
 | `static:bar-saturation` | The H / S / L bar's colours at Saturation +5 and -5 are as strong as the stock firmware's amounts make them, within 0.03 (`hv_s` against 0x606ba608 and 0x606d413c) |
@@ -404,6 +411,11 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 
 | Where | Symptom | Catchable | Test that would catch it |
 |---|---|---|---|
+| SD card build's loader (`v41.s`) | two restarts as OK opened a menu right after power-on (camera, 2026-12-19): the hooks may have gone in while the page was being drawn (the cause is a guess) | Maybe | `hooks-wait-for-a-page-being-drawn` (`sdcard41_test.py`) shows the wait, om-emu does not restart without it |
+| SD card build, Picture Mode opened before the hooks (`cv_gx`) | the camera's own menu, no films, until a half-press (camera, 2026-12-19) | Yes | `a-menu-open-before-the-hooks-is-opened-again` (`sdcard41_test.py`) |
+| Picture Mode opened again in one step (`cv_gx`) | the camera kept its own screen objects: the guide and title cut off (om-emu, 2026-12-19). By way of the control panel, that flashed (camera, 2026-12-19) | Yes | `a-menu-open-before-the-hooks-is-opened-again` (`sdcard41_test.py`) |
+| SD card build, control panel opened before the hooks (`cv_tset`) | the Color Mix wheel with no blue dot and no tints (camera, 2026-12-19) | Yes | `a-control-panel-open-before-the-hooks-has-our-colors` (`sdcard41_test.py`) |
+| SD card build, cache order at the switch-over (`v41.s`) | Picture Mode opened early closes after the stock 8 s (camera, 2026-12-19; the cause is a guess) | No | no caches in om-emu |
 | Dial marks at viewfinder Styles 1 / 2 (`ls_mk`) | Lowest S/S / ISO-A Upper Limit on a dial: the speed / the ISO stayed white there (camera): the camera's second updater sent both again without our mark | Yes | `lowest-ss-dial-marks-the-speed-at-viewfinder-style-1`, `-2`, `iso-limit-dial-marks-the-iso-at-viewfinder-style-1` |
 | #175 H/S/L and Split Tone bars (`card/mkhbar.py`) | on the camera "Reset [OK Hold]" drawn over the bars once a value was changed (v0.42-t1): the bars, widened by #152 / #159, ran under the guide | No | om-emu draws our picture over the guide and hid it; `hsl-and-split-tone-bars-leave-room-for-reset` checks the bars end before the guide's place |
 | #173 custom mode saved on stock firmware, power-on (`rc_go`) | switched on in such a C mode, the films on COLOR 1-4 showed the mode's own saved Color Profile values (saturation) and a '*': the first look ran at mode code 0, before the camera's recall of the mode, and the look at the real code saw the same group and set | Partly | `stock-custom-mode-film-put-back-after-power-on` pokes the camera's power-on order (code 0, a first look due, then the turn); om-emu reports the real code at once, so the order itself is camera-only |

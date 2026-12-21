@@ -582,6 +582,23 @@ def comment_swallow(build, stock):
     return fails
 
 
+SET_TWICE = {'LVB', 'LV_RLEN'}       # build.py wants LVB's last value (levelmenu.s); LV_RLEN is used only beside each .set
+
+
+def set_names(build, stock):
+    """A name `.set` to two values in editor.s and the files it includes. The assembler takes it, each use gets the value
+    above it, but build.py reads the symbol table, which has only the last one, and hands that to the card's code block:
+    2026-12-19, livetone.s's TW_LEN 512 over editor.s's 1648 broke the film reset."""
+    values, files = {}, [EDITOR_S]
+    for f in files:                         # grows: an included file includes others (level.s: levelmenu.s)
+        files += [EDITOR_S.parent / n for n in re.findall(r'^\s*\.include\s+"([^"]+)"', f.read_text(), re.M)
+                  if (EDITOR_S.parent / n).is_file()]
+    for name, v in re.findall(r'^\s*\.set\s+(\w+)\s*,\s*([^/\n]+)', '\n'.join(f.read_text() for f in files), re.M):
+        values.setdefault(name, set()).add(v.strip())
+    return [f'{n} is .set to {len(v)} values: {", ".join(sorted(v))}' for n, v in sorted(values.items())
+            if len(v) > 1 and n not in SET_TWICE]
+
+
 COLOUR_AREAS, AREA_BYTES, AREA_CIRCLE = 0x606ba608, 28, 32768      # the stock colour areas: hue start and length first
 AREA_OF_SLICE = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11]             # slice (clockwise from Yellow) -> its record
 BAR_HUES = 11 * 11 * 3 * 2                                         # hv_s bytes per slice: Hue, Saturation, R G B (s16)
@@ -660,7 +677,7 @@ def bar_tints(build, stock):
 
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
           'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
-          'section-order': section_order, 'comment-swallow': comment_swallow, 'bar-hues': bar_hues,
+          'section-order': section_order, 'comment-swallow': comment_swallow, 'set-names': set_names, 'bar-hues': bar_hues,
           'bar-saturation': bar_saturation, 'bar-tints': bar_tints}
 
 

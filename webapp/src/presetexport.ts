@@ -17,7 +17,7 @@
 //     Border, Sharp.
 //   Capture One: tone + contrast -> the RGB curve; RGB curves -> the red / green / blue curves; split toning -> Color
 //     Balance (shadows / highlights); the 12 colours' saturation -> Saturation as one value (the Color Editor's format
-//     is not published, so the per-colour changes can't be written); Film Grain, Clarity / Glow, Shading.
+//     is not published, so the per-colour changes can't be written); Film Grain, Glow / Clarity, Shading.
 import { makeZip } from './zip';
 import { CHANNELS, curveDelta, isBwSwap } from './curves';
 import { grainStrength } from './om3';

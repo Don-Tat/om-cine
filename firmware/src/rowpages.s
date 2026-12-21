@@ -12,7 +12,7 @@
  * Values (rear dial / front dial): Halation Strength slot +30 (0..5) / Radius rz_eff / rz_wr (1 Tight, 0 = 2 Medium,
  * 3 Wide); Film Grain gs_eff / gs_wr (Strength 0..5 / Size 0..2); Vignette Correction slot +52 (0 On, 1 Off) /
  * Noise Filter, our bar NRB + k (-2 Off .. +1 High; read with sget, written with SetValue from the dial's own event,
- * never inside the rear dial's write); Glow / Clarity slot +49 (-5 Glow .. +5 Clarity, shown the other way) on both
+ * never inside the rear dial's write); Glow / Clarity slot +49 (-5 Glow .. +5 Clarity, shown as it is) on both
  * dials, as the camera's own one-slider pages. */
 .section .ext11,"ax"
 .section .ext16,"ax"                /* the pages' tables and pool (~39 KB): section 4's gap (GX5), .ext11 has no room */
@@ -104,8 +104,8 @@ pg_nset:
  ret [d2,d3,a2,a3],20
 
 /* mo_bv <- jmp from st_bv on the Balance footing of our rows (d3 = the item, a2 = P + 64k + 2): d0 = the value the
- * rear dial steps: Strength (0..5), Vignette Correction (0 Off, 1 On), Glow / Clarity as shown (-5 Clarity .. +5
- * Glow). Keeps a1 (tn_get's out). */
+ * rear dial steps: Strength (0..5), Vignette Correction (0 Off, 1 On), Glow / Clarity (-5 Glow .. +5
+ * Clarity). Keeps a1 (tn_get's out). */
 mo_bv:
  cmp HL_IT,d3
  bne 1f
@@ -125,10 +125,8 @@ mo_bv:
 2:
  cmp GL_IT,d3
  bne 3f
- movbu (79,a2),d0                 /* slot +49: -5 Glow .. +5 Clarity; shown + Glow */
+ movbu (79,a2),d0                 /* slot +49: -5 Glow .. +5 Clarity */
  extb d0
- not d0
- inc d0
  ret [],0
 3:
  mov a1,(mo_a1)
@@ -169,16 +167,14 @@ mo_set:
 3:
  cmp GL_IT,d0
  bne 4f
- cmp -5,d1                        /* Glow / Clarity as shown -> slot +49 = -value */
+ cmp -5,d1                        /* Glow / Clarity -> slot +49 */
  blt 7f
  cmp 5,d1
  bgt 7f
  mov a3,d0
  add 49,d0
  mov d0,(st_boff)
- clr d2
- sub d1,d2
- movbu d2,(d0,a2)
+ movbu d1,(d0,a2)
  bra 8f
 4:
  cmp 0,d1
@@ -277,10 +273,10 @@ mo_fd:
  beq 4f
  cmp GL_IT,d0
  bne 13f
- movbu (49,a0),d0                 /* Glow / Clarity: slot +49 = - the value shown, so the shown value + dir is */
- extb d0                          /* the slot - dir, -5..+5 */
+ movbu (49,a0),d0                 /* Glow / Clarity: slot +49 + dir, -5..+5 */
+ extb d0
  mov (mo_dir),d1
- sub d1,d0
+ add d1,d0
  cmp -5,d0
  bge 14f
  mov -5,d0
@@ -500,12 +496,11 @@ pg_rd:
  movbu d0,(pg_v + 2)
  bra 6f
 54:
- mov 3,d1                         /* Glow / Clarity: as shown (- slot +49) + 5 */
+ mov 3,d1                         /* Glow / Clarity: slot +49 + 5 */
  movbu d1,(pg_v)
- movbu (49,a0),d0
- extb d0
- mov 5,d1
- sub d0,d1
+ movbu (49,a0),d1
+ extb d1
+ add 5,d1
  cmp 11,d1
  bcs 55f
  mov 5,d1

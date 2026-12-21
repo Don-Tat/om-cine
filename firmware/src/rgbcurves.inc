@@ -35,19 +35,6 @@
 
 .section .ext12,"ax"
 
-/* cv_any: `call cv_any,[d2],8` -> d0 != 0 when any COLOR has a curve point set. Uses d0, d1, a0. */
-cv_any:
- mov cv_ram + CV_LV,a0
- mov CV_ESZ,d1                    /* 4 slots: 4 x CV_ESZ bytes, CV_ESZ words */
- clr d0
-1:
- mov (a0),d2
- or d2,d0
- add 4,a0
- add -1,d1
- bne 1b
- ret [d2],8
-
 /* cv_prm: `call cv_prm,[d2,d3,a2,a3],64`, a0 = a channel's 6 values (s8; its points are values 0, 2, 3, 4, 5), a1 =
  * its 16-word block: Y[5] (offset x CV_STEP), A[4] (+24), B[4] (+44): each segment's Hermite tangent terms h m_i,
  * h m_i+1 (>> 12). Tangents: Catmull-Rom, the mean of the two slopes (until menu-order their harmonic mean), the end
@@ -285,7 +272,8 @@ st_all:
  add 1252,d0
  mov d0,(4,sp)
  mov a0,a2
- mov cv_pp,a3
+ mov (68,a0),a3                   /* cv_set's area */
+ add GS_CVPP,a3
  mov sp,a1
  add 16,a1
  clr d2
@@ -447,9 +435,11 @@ st_all:
 9:
  ret [d2,d3,a2,a3],132
 
-/* cv_set: `call cv_set,[d2,d3,a2,a3],20`, d0 = COLOR k (0..3) -> d0 = its channels with a point set (bit c); their
- * blocks into cv_pb + 64 c and cv_pp[c] = that block, else 0. Uses d0, d1, a0, a1, MDR. */
+/* cv_set: `call cv_set,[d2,d3,a2,a3],20`, d0 = COLOR k (0..3), a0 = the area (gs_own) -> d0 = its channels with a point
+ * set (bit c); their blocks into the area + 64 c and its pointer c (+GS_CVPP) = that block, else 0. Uses d0, d1, a0,
+ * a1, MDR. */
 cv_set:
+ mov a0,a3
  mov CV_ESZ,d1
  mul d1,d0
  mov cv_ram + CV_LV,a2
@@ -471,20 +461,21 @@ cv_set:
 3:
  mov d2,d0
  asl 6,d0
- mov cv_pb,a1
+ mov a3,a1
  add d0,a1
  mov a2,a0
  call cv_prm,[d2,d3,a2,a3],64
  mov d2,d0
  asl 6,d0
- add cv_pb,d0
+ add a3,d0
  mov 1,d1
  asl d2,d1
  or d1,d3
 4:
  mov d2,d1
  asl2 d1
- mov cv_pp,a0
+ mov a3,a0
+ add GS_CVPP,a0
  add d1,a0
  mov d0,(a0)
  add 6,a2
@@ -788,12 +779,10 @@ cv_h:                             /* the segments' widths (test 4: 0 / 25 / 50 /
  .long 1024, 1024, 1024, 1024
 cv_inv:                           /* 2^24 / h */
  .long 16384, 16384, 16384, 16384
-cv_pp:
- .long 0, 0, 0
 cv_nw:
  .long 0
-cv_pb:
- .space 3 * 64
+cv_pb:                            /* gs_own's shared area (GS_CV's layout): blocks, pointers, look */
+ .space 256
  .balign 4
 cv_ram:
  .space CV_LEN
@@ -2072,8 +2061,21 @@ cv_pic:
  * their copies 128 on) the page's (cv_tint, rgbpics.tint_argb: the RGB pages' colour, the Tone page's grey), in the
  * table and on the screen (GPISetPalette, as hb_spal), when they changed. Uses d0, d1, a0, a1. */
  .set CV_TINT0, 32
+ .set CV_PAL0, 29                  /* 29, 30 blue, 32, 33 the graph's tints, 34..36 the Mix wheel's thirds */
+ .set CV_PALN, 8
  .set CV_PALT, 0x614a5fe0 + 4 * CV_TINT0
 cv_tset:
+ mov (cv_palk),d0                 /* once: all our colors of this palette (CV_PAL0.., build.py) to the screen. The */
+ cmp 0,d0                         /* camera sends the palette when the control panel or Picture Mode opens: on the SD */
+ bne 2f                           /* card build that can be before our code is in (no blue, no wheel tints) */
+ mov 1,d0
+ mov d0,(cv_palk)
+ mov CV_PAL0,d0
+ mov CV_PALN,d1
+ mov cv_lobj,a0
+ mov 0x614a5fe0 + 4 * CV_PAL0,a1
+ calls gpi_setpal
+2:
  mov (cv_on),d0
  cmp 3,d0                         /* the Tone page: tints 3 */
  beq 1f
@@ -2105,6 +2107,8 @@ cv_tset:
  ret [d2,d3,a2,a3],20
  .balign 4
 cv_tk:                            /* the tints set, 0..3 (build.py sets red's) */
+ .long 0
+cv_palk:                          /* 1: our colors of the palette sent */
  .long 0
 cv_lobj:                          /* the curve layer as GPISetPalette reads it: (72) -> the layer number (hb_lobj's) */
  .space 72

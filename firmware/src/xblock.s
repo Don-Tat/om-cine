@@ -344,7 +344,7 @@ xb_sh:
  ret [d2,d3],20
 
 /* live view / movie (record -> development request 0x6046b86c, COLOR, the stock Art Effect gates passed):
- * a2 = request (+12 flags), a3 = record+248, d3 live. Glow only (Clarity is invisible on combiner 12, as Caduceus). */
+ * a2 = request (+12 flags), a3 = record+248, d3 live. Glow and Clarity: the stock Soft Focus pass, as on stills. */
 xb_lv:
  call xb_slot,[d2,d3],12
  cmp 0,a1
@@ -358,7 +358,7 @@ xb_lv:
  .else
  clr d0
  .endif
- btst 0x80,d0
+ cmp 0,d0
  beq 1f
  or 128,d1
 1:
@@ -367,8 +367,9 @@ xb_lv:
 9:
  jmp lv_skip
 
-/* Soft Focus weight (getter 0x605048c1, entered `call ...,[],0`): MDR = return (0x60504edb combiner 11, stills;
- * 0x60504f23 combiner 12), a0 = context, key 11 checked. d0 = w (Q10 weight of the sharp input); stock key 11: 600. */
+/* Soft Focus weight (getter 0x605048c1, entered `call ...,[],0` by the set-ups of combiner 11, stills, and 12, live view:
+ * the same blend with the two inputs' gains the other way round, both signed), a0 = context, key 11 checked. d0 = w (Q10
+ * weight of the sharp input, the blurred one's is 1024 - w); stock key 11: 600. */
 xb_wt:
  mov mdr,d1
  add -8,sp
@@ -391,10 +392,6 @@ xb_wt:
  blt 5f
  cmp 6,d1                         /* Clarity 1..5 */
  bcc 8f
- mov 1024,d0                      /* combiner 12 (live view classes): no negative gain */
- mov (4,sp),a0
- cmp c11_ret,a0
- bne 8f
  add -1,d1
  add d1,d1
  mov xb_cl,a0
@@ -2791,7 +2788,7 @@ xb_ft:                            /* Art Effect id -> job flags: -, Star Light, 
  .hword 0, 0x40, 0x400, 0, 0x2000, 0x8000
 xb_gl:                            /* Glow 1..5 -> w (Caduceus bloom LUT) */
  .hword 942, 881, 819, 748, 666
-xb_cl:                            /* Clarity 1..5 -> w > 1024 on combiner 11 (unsharp mask, Caduceus) */
+xb_cl:                            /* Clarity 1..5 -> w > 1024 (unsharp mask, Caduceus) */
  .hword 1100, 1180, 1260, 1340, 1420
 xb_nm:                            /* NR 1 Std, 2 Low, 3 Off, 4 High (v0.23) -> the stills Noise Filter value (stock -2..+1) */
  .byte 0, -1, -2, 1

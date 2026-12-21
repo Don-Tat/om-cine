@@ -21,7 +21,7 @@ Efforts are estimates from what we know of the firmware today.
   bar), split toning on its own row (Shadows, Balance, Highlights), a five-point tone curve with Blacks and Whites,
   Contrast, Sharp, Noise Filter, Vignette Correction, Shading, WB shift and WB mode, Halation (0–5) with Halation
   Radius, Border, Channel Swap (false colour, such as infrared film), and its own ISO (Film ISO, set in LookLab).
-- **Added by the user per film, never in a sim:** Film Grain and Grain Size, the Glow row (+ Glow, − Clarity).
+- **Added by the user per film, never in a sim:** Film Grain and Grain Size, the Glow / Clarity row (− Glow, + Clarity).
 - **Changes kept per film** (`*` = changed, hold OK = back to as built); each custom mode keeps its own copy.
 - **Live view** shows the look, the whole Border included. Photos only: video keeps the camera's normal look.
 - **Film in the photo:** each JPEG taken on a FILM has the film's name and the whole recipe as a short code in its EXIF
