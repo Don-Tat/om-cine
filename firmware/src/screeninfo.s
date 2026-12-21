@@ -130,8 +130,8 @@ si_upd:
  add 16,sp
  movm (sp),[d2,d3,a2,a3]
 9:
- jmp ls_upd                       /* Lowest S/S on a dial (minss.s), then peaking from the menu: PEAK (peakhooks.s pk_si), then fc_upd: Film Rolls' frames left
-                                   * (frcard.s -> the card file; else the 6 bytes and si_back) */
+ jmp ls_upd                       /* Lowest S/S on a dial (minss.s), then peaking from the menu: PEAK (peakhooks.s pk_si),
+                                   * then the 6 bytes .hook_si replaced and si_back */
 
 /* si_ld: `call si_ld,[d2,d3,a2,a3],20`: the record from M into si_ram, once per power-on (no record or a bad one:
  * zeros = nothing hidden). Reads only. */

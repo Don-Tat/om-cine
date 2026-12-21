@@ -4,7 +4,7 @@
 // file as before.
 
 export const FILMS_BIN = 'FILMS.BIN';
-/** The card files LookLab puts in FILMS.BIN (Film Rolls' FILMROLL/ROLLART.BIN stays its own file). */
+/** The card files LookLab puts in FILMS.BIN. */
 export const FILMS_PARTS = ['LOOKS.BIN', 'NAMES.BIN', 'CURVES.BIN', 'FILMISO.BIN'];
 
 /** FILMS.BIN holding `parts` in their order (name -> bytes): the same bytes as card/mkfilms.py. */

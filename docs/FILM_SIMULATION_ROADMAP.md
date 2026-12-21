@@ -33,7 +33,7 @@ Efforts are estimates from what we know of the firmware today.
 
 ## Next steps
 
-1. **After v0.41** (released 2026-12-11): Film Rolls is being reworked; other plans are in [`ROADMAP.md`](../ROADMAP.md).
+1. **After v0.41** (released 2026-12-11): plans are in [`ROADMAP.md`](../ROADMAP.md). Film Rolls was taken out on 2026-12-21.
 
 ## The film look itself
 
@@ -58,7 +58,7 @@ Efforts are estimates from what we know of the firmware today.
 | Frame shape | XPan 65:24, 21:9 and 5:4, like wide-format film cameras. | Large | **Done (v0.40)** | Image Aspect choices saved at that shape; live view, grid, focus target and playback labels fit. Idea from Caduceus for the E-P7. |
 | Film borders | A film edge or an instant-print border. | Medium | **Done (v0.40)** | A Border row per film: −5 (black) to +5 (white), at every aspect ratio; the whole band in live view from v0.41. |
 | A film's own ISO | A roll of film has one speed: ISO 400 film shoots at 400. | Medium | **Done (v0.41)** | Film ISO: each film can carry an ISO (L80 to 102400) set in LookLab; the camera holds it in the photo modes while the film is on. |
-| Shoot a roll (Film Rolls) | 24 / 36 / 72 exposures, no peeking until the rewind. | Large | **Being reworked** | In the v0.41-beta2 to beta4 test versions; left out since beta5. |
+| Shoot a roll (Film Rolls) | 24 / 36 / 72 exposures, no peeking until the rewind. | Large | **Taken out (2026-12-21)** | In the v0.41-beta2 to beta4 test versions; left out since beta5; its code removed from `main` on 2026-12-21 (research note of that day). |
 
 ## Bigger projects
 

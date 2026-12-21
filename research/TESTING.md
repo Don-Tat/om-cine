@@ -477,9 +477,9 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 | v0.24 | Film Grain High photo rebooted the camera | No | None, stills |
 | lk6, lk7 | Reboot at every half-press, 1 s hang on COLOR switch | No | None, cache |
 | #11, #12 | Video with a new film crashed, grain with glow crashed | No | None, video and stills |
-| Film Rolls test 33 | A burst ran past the roll's end (24 picked, 55 taken) | Partly | `film-roll-burst-stops-at-the-roll-end` checks the limit fb_tmx gives; that the camera stops there is stills, camera-only |
+| Film Rolls test 33 | A burst ran past the roll's end (24 picked, 55 taken) | Partly | `film-roll-burst-stops-at-the-roll-end` checked the limit fb_tmx gave (removed with Film Rolls, 2026-12-21); that the camera stops there is stills, camera-only |
 | #124 (since v0.23, worst from v0.40.3 on) | Switched on at the viewfinder, the camera could boot-loop (rear screen fine). Cause (camera probes, 2026-11-30): section 6's bigger start-up copy keeps the viewfinder black for up to about a second; switched off in that window, the next switch-on at the viewfinder can loop. Not every time | Partly | `static:start-up-copy` holds the loaded end at 0x60fbd000 (v0.41-beta4 loaded to 0x6103f000 and fails it). The delay and the loop are camera-only: om-emu does not run the section loader, and its viewfinder start is the lab's own EVF open. `crop-start-up-calls-nothing-before-all-sections` (the first, wrong lead: #105's get_tid above the SECBITS gate) stays as a start-up rule test |
-| Film Rolls test 31 | A quick rear-dial rewind on the film row changed the film (FILM 1 to COLOR 1) | No | None, the camera's timing (om-emu brings the strip back on every click). Since test 33 the click never reaches the strip: `film-roll-rewind-keeps-the-film` checks no film is asked for (lock rewrites 0) |
+| Film Rolls test 31 | A quick rear-dial rewind on the film row changed the film (FILM 1 to COLOR 1) | No | None, the camera's timing (om-emu brings the strip back on every click). Since test 33 the click never reaches the strip: `film-roll-rewind-keeps-the-film` checks no film is asked for (lock rewrites 0) (removed with Film Rolls, 2026-12-21) |
 
 Of these 20, 8 are catchable, 4 maybe, and 8 not. The owner's camera or a user found every one of them first.
 

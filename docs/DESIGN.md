@@ -303,9 +303,9 @@ not; it does not draw the colour wheel.
 
 | Area | Needed for | Evidence missing |
 |---|---|---|
-| Playback screens | A Film Rolls playback panel | No capture at all |
+| Playback screens | A playback panel of ours | No capture at all |
 | The shooting screen's information | Any indicator of ours in live view | Captured (three INFO views), not measured |
-| Full-screen pages of our own | A list of rolls, a set-up page | No stock model chosen: the nearest are the settings sub-page (A12) and the control panel (A13) |
+| Full-screen pages of our own | A list or a set-up page | No stock model chosen: the nearest are the settings sub-page (A12) and the control panel (A13) |
 | Icons | New cells and strip pictures | Stroke, size and edge not measured |
 | The colour wheel | Any wheel of ours | om-emu does not draw it; a photo of the camera is needed |
 | Menu tabs camera 2, AF, video | Menu rows there | Not captured |

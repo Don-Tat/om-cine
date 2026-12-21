@@ -113,7 +113,7 @@ pk_apply:
  * peak_picture: our own lettering, a type-11 stream, read through the uncached view). While it is in, an HDMI cable's
  * indicator reads PEAK too; with the row Off the camera's picture goes back.
  *
- * pk_si <- si_upd's last instruction (screeninfo.s: `jmp pk_si`, then on to fc_upd from here): our own code, no
+ * pk_si <- si_upd's last instruction (through minss.s ls_upd), then back to the updater: our own code, no
  * stock byte. The shooting screen's updater (0x6122fb93, GUI task, about 6 times a second) has
  * built its item buffers and is about to compare them with the last update's and send the changed ones. All
  * registers are the updater's again; d0, d1, a0, a1 are free (the stock code reloads them). (12,sp) = the updater's
@@ -122,7 +122,7 @@ pk_apply:
  * the [HDMI] indicator (om-emu: steady over 16 updates; the location pin at +394 blinks). It is drawn where the
  * remaining movie time is, so that item is cleared for the update (GUI variable 34 +16, (8,sp), as screen info hides
  * it). The builders set both fields again at every update, so with the field 0 nothing is written and the screen is
- * the camera's at the next update. Not without our picture in (pk_pc). Then on to fc_upd. */
+ * the camera's at the next update. Not without our picture in (pk_pc). Then the 6 bytes .hook_si replaced, and back. */
 pk_si:
  movbu (pk_pc),d0
  cmp 1,d0
@@ -142,7 +142,8 @@ pk_si:
  clr d0
  movbu d0,(16,a0)                 /* the indicator sits in its place: not both at once */
 9:
- jmp fc_upd
+ mov 0x62ceeb54,a0                /* the 6 bytes .hook_si replaced */
+ jmp si_back
 
 /* pk_pic: `call pk_pic,[d2,d3,a2,a3],24` from pk_hp at each shutter event, the hooks in: our picture in while
  * "Peaking at half-press" is not Off, the camera's back while it is. Local (4) LOCK's token. */

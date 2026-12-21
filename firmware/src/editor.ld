@@ -87,8 +87,6 @@ SECTIONS {
   .hook_rdb     0x611d1725 : { *(.hook_rdb) }
   .hook_si      0x6123043d : { *(.hook_si) }
   .hook_lv2     0x611d33d8 : { *(.hook_lv2) }
-  .hook_rv      0x610cd5c4 : { *(.hook_rv) }
-  .hook_rel     0x60b0cdad : { *(.hook_rel) }
   .hook_bga     0x6123825e : { *(.hook_bga) }   /* border preview: the grid builders' grid read -> bl_gv */
   .hook_bgb     0x611cb433 : { *(.hook_bgb) }
   .hook_bgc     0x611e44d7 : { *(.hook_bgc) }
@@ -343,7 +341,6 @@ lv_x          = 0x6046b8ee;
 lv_skip       = 0x6046b94f;
 wt_back       = 0x605048c7;
 XTAG          = 0x58000000;
-FRTAG         = 0x46000000;         /* Film Rolls on the card: FILMROLL.BIN's tag (build.py writes this firmware's) */
 SEL           = 0x6052cf39;
 TMR_ARM       = 0x612970e8;   /* #75: start a timer (d0 id, d1 ms) */
 sdl_hls_loop     = 0x60af0fff;
@@ -371,16 +368,8 @@ dl_fn         = 0x610a2407;         /* #37: live view's AF-ON press handler (run
 dl_walk       = 0x610b9fe0;         /* #37: the state block walk's loop start (clr d3) */
 dl_hit        = 0x610ba01a;         /* #37: the walk's end after .hook_dl's 5 bytes, an entry with a handler */
 dl_none       = 0x610ba054;         /* #37: the walk's return (d0 = found) */
-rlv_back      = 0x610cd5cb;         /* Film Rolls: after .hook_rv's 7 bytes */
-pk_gate       = 0x61089d28;         /* Film Rolls D1: the camera application's check before its key-removal predicate */
 gp_build      = 0x610f48c3;         /* Film Rolls: the GUI event message's builder (d0 the event, d1 its parameter, a0, a1) */
-gp_ret        = 0x6119a072;         /* Film Rolls: after the table post's call of gp_build (0x6119a06b, 7 B) */
-gui_disp      = 0x610f5f8d;         /* Film Rolls: the GUI state machine's dispatcher (a0 the machine, d0 the event, d1, a1) */
-gd_ret        = 0x610fd0fc;         /* Film Rolls: after the GUI task's call of it (0x610fd0f7, 5 B) */
-mx_ret        = 0x60ceb806;         /* Film Rolls (test 34 probe): after the burst limit's log format (0x60ceb800, 6 B) */
-pk_ret        = 0x610beb21;         /* Film Rolls D1: after that call (the card file's hook at 0x610beb1a comes back here) */
-rel_ok        = 0x60aeac53;
-/* Film Rolls E1 (the card file's graphics probe; OpenVG 1.1 of the firmware, the C3D renderers on CPU 1). The direct
+/* OpenVG 1.1 of the firmware, the C3D renderers on CPU 1 (found for Film Rolls E1, removed 2026-12-21). The direct
  * entries past each `calls` prologue, with the frames of the firmware's own call sites (research/NOTES.md, E1) */
 cc_swap       = 0x610502fc;         /* the renderers' eglSwapBuffers of their surface (call ..,[],16) */
 cc_w          = 0x62f490cc;         /* the Color Creator surface's width / height (the renderer's vgClear) */
@@ -402,7 +391,7 @@ vg_dpaint     = 0x617b4bd6;         /* [d2],8 */
 vg_setpi      = 0x617b4425;         /* vgSetParameteri (0x617b4420 past its movm, add): [d2,d3,a2],28; d0 object, d1 type, a0 value (0x61051715) */
 vg_setpfv     = 0x617b44c7;         /* vgSetParameterfv (0x617b44c2): [d2,d3,a2,a3],32; d0 object, d1 type, a0 the floats, a1 count (as the stock call at 0x61051724) */
 vg_setpaint   = 0x617b4bf0;         /* [d2,d3],12 */
-vg_setcolor   = 0x617b4c29;         /* [d2,d3],12 */         /* Film Rolls: isCtrlReleaseEnable (stock) */
+vg_setcolor   = 0x617b4c29;         /* [d2,d3],12 */
 ex_back       = 0x60457580;         /* v0.27 EXIF: after the hook's 8 bytes */
 ds_get        = 0x610cd5ac;         /* #54: the camera's data store, read: a0 buffer, d0 item, d1 length (call [],4) */
 ds_put        = 0x610cd5c4;         /* #54: and write, marking the item changed: a1 0 as the camera's (call [d2,a2],16) */

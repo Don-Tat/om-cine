@@ -11972,8 +11972,8 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
                                    * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
- call pi_fchp,[d2,d3,a2,a3],24    /* Film Rolls' fc_hp (FILMROLL.BIN once, then the roll's ISO and film, its record:
-                                     frcard.s), then Film ISO's pi_hp (isocard.s): one call for both, .ext13 is full */
+ call pi_fchp,[d2,d3,a2,a3],24    /* peaking from the menu's pk_hp, then Film ISO's pi_hp (isocard.s): one call for
+                                     both, .ext13 is full */
  call lg_write,[d2,d3,a2,a3],40
  call ex_live,[d2,d3,a2,a3],48    /* v0.28 pc1: the film's settings now, for the next photo's code */
  call lg_ptm,[d2,d3],12           /* glow-shots-1: how long the shutter waited for our code at this event */
@@ -12250,7 +12250,6 @@ lg_wk:
  movbu (lg_rel),d0
  cmp 0,d0
  beq 1b                           /* the shutter button held (a half-press) */
- call fc_idle,[d2,d3,a2,a3],24    /* Film Rolls B1: the roll's card file, written here when it changed (frcard.s) */
  movbu (lg_rdy),d0
  cmp 0,d0
  beq 1b
@@ -12841,7 +12840,7 @@ lg_now:
  call lg_gsn,[d2,d3,a2,a3],24     /* better grain g2: each COLOR's Film Grain strength and Grain Size */
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
  call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
- call fc_txt,[d2,d3,a2,a3],24     /* Film Rolls (frcard.s, the card file) */
+ call pi_txt,[d2,d3,a2,a3],24     /* peaking from the menu's line, then Film ISO's (isocard.s) */
 9:
  ret [d2,d3,a2,a3],24
 
@@ -16116,15 +16115,6 @@ sx_set:                           /* from sl_set (entered as the manager: d0 id,
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
  jmp fnl_sx                       /* #31 (fnlever.s): Drive / Subject Detection noted, in this frame; back at fnl_sxb */
 fnl_sxb:
- cmp 901,d0                       /* Film Rolls: while a roll is in, its film (901) and ISO (6) (fc_lk -> the card file) */
- beq 03f
- cmp 6,d0
- bne 04f
-03:
- call fc_lk,[d2,d3,a2,a3],32
- mov (68,sp),d3                   /* MDR = the setter's return address again (the call changed it) */
- mov d3,mdr
-04:
  cmp 1440,d0                      /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
  bne 0f                           /* 2136 / 2137), after the camera swapped COLOR 1..4's settings for the mode's own
                                    * (a photo C mode assigned in P keeps 162 at P's 76: k1's 162 missed it); with the
@@ -16831,7 +16821,6 @@ ex_hook:                          /* jmp from 0x60457578 in the EXIF fill's fram
  mov (44,sp),a0                   /* (8,sp) as it was: 20 + 16 + 8 */
  mov a0,(16,sp)
  call ex_fill,[d2,d3,a2,a3],20
- call fc_shot,[],0                /* Film Rolls: a frame of a roll (the card file; RAM only) */
  mov (4,sp),d0
  mov d0,mdr
  mov (8,sp),d1
@@ -20887,7 +20876,6 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
 01:
  call ss_pre,[d2,d3,a2,a3],24     /* p1: per-mode settings, before the films switch */
  call cm_go,[d2,d3,a2,a3],24      /* k2: the custom mode's films (film saved with Assign), a2 = P */
- call fc_fix,[d2,d3,a2,a3],24     /* Film Rolls: a roll's ISO, family and film back (frcard.s, the card file) */
  call pi_fix,[d2,d3,a2,a3],24     /* Film ISO: the active film's own ISO after a mode change (isocard.s) */
  call nf_post,[d2,d3,a2,a3],28    /* p1: ss_post, the set's own rows; ss_mask = the COLORs still put back; #86: and
                                      the COLORs on films a new set changed (newfilms.s) */
@@ -25051,7 +25039,6 @@ bb_l:
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
- .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
  .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
  .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext12) */
  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */

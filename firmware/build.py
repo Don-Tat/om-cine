@@ -4,8 +4,8 @@ firmware file, plus a neutral BUNDLES.BIN. Users don't need this: patch.py appli
 
 v0.20 also: the white Frame layers in component 2 (frames.py), the Extras code block (src/xblock.s, linked twice to
 list its relocations) appended to GUIDES.BIN (card/mkguides.py pictures), and LABELS.BIN (card/mklabels.py).
-Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json; card code
-files FILMROLL/FILMROLL.BIN (Film Rolls) and CODE.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
+Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json; the card
+code file CODE.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
 
 usage: build.py --stock OLY_E_147_1100_0000_0000_3.BIN --toolchain BINUTILS_BUILD_DIR --out NEW_DIR
        (BINUTILS_BUILD_DIR = a binutils build for --target=mn10300-elf: gas/as-new, ld/ld-new, binutils/objcopy, binutils/nm-new)
@@ -69,8 +69,6 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rdb': (0x611d1725, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),
          '.hook_si': (0x6123043d, bytes.fromhex('fcdc54ebce62')),   # screen info: the shooting screen's updater before its change check (mov 0x62ceeb54,a0)
          '.hook_lv2': (0x611d33d8, bytes.fromhex('26680af16e')),   # #167 lv4: the second shooting-screen updater before its change check (mov 2664,a2; add d3,a2)
-         '.hook_rv': (0x610cd5c4, bytes.fromhex('92fca0e4f63660')),   # Film Rolls (frcard.s, as r2): the GUI variable setter's start (mov a0,a2; mov (0x6036f6e4),a0): var 34's frames left
-         '.hook_rel': (0x60b0cdad, bytes.fromhex('dda6defdff000c')),   # Film Rolls (frcard.s, as r3): ctrlRelease's call of isCtrlReleaseEnable (call 0x60aeac53,[],12): no release at a roll's end
          '.hook_pg': (0x611d07a4, bytes.fromhex('aa05c316f8bc68a005c00a5a5480052afbca08008a05ca03')),  # v0.23: 3+ pages of rows
          '.hook_pg2': (0x611c3709, bytes.fromhex('af04c3052bfb8c')),
          '.hook_arw': (0x611d0be0, bytes.fromhex('5c148001fa507503')),
@@ -1101,21 +1099,13 @@ def build(defaults, testfile, out):
     xtag = 0x58000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
     struct.pack_into('<I', m, o(tr) + 2, xtag)
     xblock = make_xblock(out, sy, xtag)
-    # Film Rolls on the card: FILMROLL.BIN's tag = 'F' + 3 bytes of the image's SHA-256 (frcard.s fc_tagref), then the file
-    fr = sy['fc_tagref']
-    assert m[o(fr):o(fr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(fr) + 2)[0] == 0x46000000
-    frtag = 0x46000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
-    struct.pack_into('<I', m, o(fr) + 2, frtag)
-    frb = make_frblock(out, sy, frtag)
-    assert len(frb) <= 16448, ('FILMROLL.BIN', len(frb))   # one malloc block (fr_load checks it too)
-    (out / 'FILMROLL').mkdir(exist_ok=True)
-    (out / 'FILMROLL' / 'FILMROLL.BIN').write_bytes(frb)
-    print('FILMROLL.BIN %d bytes, tag %#x' % (len(frb), frtag))
     # Film ISO on the card: CODE.BIN's tag = 'I' + 3 bytes of the image's SHA-256 (isocard.s pi_tagref), then the file
     tr = sy['pi_tagref']
     assert m[o(tr):o(tr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(tr) + 2)[0] == 0x49000000
     istag = 0x49000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
     struct.pack_into('<I', m, o(tr) + 2, istag)
+    # constants the card code adds together (gas needs their values, not symbols), from the firmware's own link
+    (out / 'frsyms.inc').write_text(''.join(f'.set {k}, {sy[k]:#x}\n' for k in ('FV0', 'NF')))
     isb = link_block(out, sy, istag, IB_SRC, 'pb', 'CODE.BIN', 'isoblock.json', ('pb_',))
     assert 64 <= len(isb) <= 8192, ('CODE.BIN', len(isb), 'the loader (isocard.s pi_hp) takes 64..8192 bytes')
     (out / 'CODE.BIN').write_bytes(isb)
@@ -1525,26 +1515,12 @@ def make_xblock(out, sy, xtag):
     return blk
 
 
-FB_SRC = HERE / 'src' / 'frblock.s'
-FB_L1, FB_L2 = 0x10000000, 0x12345670          # the card code files (Film Rolls, Film ISO), linked at both, as the code block
+FB_L1, FB_L2 = 0x10000000, 0x12345670          # the card code file (Film ISO; Film Rolls' FILMROLL.BIN until 2026-12-21), linked at both, as the code block
 IB_SRC = HERE / 'src' / 'isoblock.s'           # Film ISO's card code, OM3MOD/CODE.BIN
 
 
-def make_frblock(out, sy, frtag):
-    """Film Rolls on the card: its card files and include files, then frblock.s linked as a card code file."""
-    # constants the block adds together (gas needs their values, not symbols), from the firmware's own link
-    (out / 'frsyms.inc').write_text(''.join(f'.set {k}, {sy[k]:#x}\n' for k in ('FV0', 'NF')))
-    (out / 'FILMROLL').mkdir(exist_ok=True)
-    subprocess.run([sys.executable, HERE / 'mkrollpath.py', out / 'frpaths.inc', '--art', out / 'FILMROLL' / 'ROLLART.BIN'],
-                   check=True)   # E1: the rolls' shared parts (in the card file) and each film's (a card file of its own)
-    subprocess.run([sys.executable, HERE / 'mkscreens.py', '--file', out / 'FILMROLL' / 'SCREENS.BIN', '--inc',
-                    out / 'frscreens.inc'], check=True)   # E2: the approved screens' pieces (owner, 2026-11-24)
-    subprocess.run([sys.executable, HERE / 'mkwindow.py', out / 'FILMROLL' / 'WINDOW.BIN'], check=True)   # C4
-    return link_block(out, sy, frtag, FB_SRC, 'fb', 'FILMROLL.BIN', 'frblock.json', ('fb_', 'rl_'))
-
-
 def link_block(out, sy, tag, src, name, label, js, prefixes):
-    """A card code file (FILMROLL.BIN, CODE.BIN): assemble src, link it at two bases with the firmware's symbols
+    """A card code file (CODE.BIN): assemble src, link it at two bases with the firmware's symbols
     (from p.elf), list the 32-bit fields that move, check the relocation, pack [code | relocations | {tag, end - code,
     code, n}]. The source starts at _start, keeps its relocation count at {name}_nrel and ends at fb_end."""
     subprocess.run([P.AS, '-I', out, '-o', out / f'{name}.o', src], check=True)

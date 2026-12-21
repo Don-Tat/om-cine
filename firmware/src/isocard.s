@@ -5,13 +5,13 @@
  * the photo modes; a film without one, video / S&Q, or no file: ISO as before, and the ISO from before the hold comes
  * back. The code is on the card (OM3MOD/CODE.BIN, built from isoblock.s by firmware/build.py, tied to this exact
  * firmware build by its tag), loaded at the first shutter event with the films in (never at start-up), as Film Rolls'
- * FILMROLL.BIN is (frcard.s). Flashed here: the loader, four stubs (each "loaded? its code, else stock"), the filter
+ * FILMROLL.BIN was (frcard.s, removed 2026-12-21). Flashed here: the loader, four stubs (each "loaded? its code, else stock"), the filter
  * for the card file's own hook in the camera's Set(id, value), and the fallback that gives the earlier ISO back when
  * the card has no CODE.BIN. Without CODE.BIN and with no earlier ISO kept, nothing here changes a setting.
  *
- * Calls in editor.s / frcard.s: lg_pr -> pi_fchp (fc_hp, then pi_hp: every shutter event), rc_go -> pi_fix (a mode
- * change with the films in), gx_map -> pi_pm (a picture-mode change, once its screen closes), fc_txt -> pi_txt (the
- * debug log). The card file adds one hook itself at load: the camera's Set(id, value) 0x603f1ea1 -> pi_cs. Research
+ * Calls in editor.s: lg_pr -> pi_fchp (pk_hp, then pi_hp: every shutter event), rc_go -> pi_fix (a mode change
+ * with the films in), gx_map -> pi_pm (a picture-mode change, once its screen closes), lg_now -> pi_txt (the debug
+ * log). The card file adds one hook itself at load: the camera's Set(id, value) 0x603f1ea1 -> pi_cs. Research
  * notes: research/NOTES.md "Film ISO". */
  .set PB_HP, 8                     /* the block's entries (isoblock.s, 8 bytes apart) */
  .set PB_FIX, 16
@@ -68,10 +68,9 @@ pi_csr:                           /* the 5 bytes the hook replaced, then on in t
  mov 0x603f1ea6,a0
  jmp (a0)
 
-/* pi_fchp: `call pi_fchp,[d2,d3,a2,a3],24` from lg_pr in fc_hp's place (no room in .ext13 for a call more): Film
- * Rolls' fc_hp, peaking from the menu's pk_hp (peakmenu.s), then pi_hp in this frame */
+/* pi_fchp: `call pi_fchp,[d2,d3,a2,a3],24` from lg_pr (no room in .ext13 for a call more; the name is from when Film
+ * Rolls' fc_hp came first): peaking from the menu's pk_hp (peakmenu.s), then pi_hp in this frame */
 pi_fchp:
- call fc_hp,[d2,d3,a2,a3],24
  call pk_hp,[d2,d3,a2,a3],24      /* peaking from the menu: its rows, its hooks (peakmenu.s) */
  jmp pi_hp
 

@@ -19,7 +19,7 @@
  * stills values (pb_isos) are taken: a file with any other value is refused whole. Read at the first shutter event
  * and again when a card comes back after none. card/mkfilmiso.py makes the same bytes. */
  .am33_2
- .include "frsyms.inc"            /* the build's: FV0, NF (from the firmware; written for frblock.s) */
+ .include "frsyms.inc"            /* the build's: FV0, NF (from the firmware; the name is from Film Rolls' frblock.s) */
  .set PF_MAGIC, 0x49504d4f        /* "OMPI" */
  .set PF_LEN, 176
  .set PI_C, 0x6295d300            /* the earlier ISO in M (isocard.s) */

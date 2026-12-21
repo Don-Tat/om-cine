@@ -1,5 +1,4 @@
 import { parseSplit, type Split } from './split';
-import { parseRoll, type Roll } from './roll';
 import { parseCurves, parseMix, parseSwap, type RgbCurves } from './curves';
 import { isFilmIso } from './filmiso';
 // Pack model (schema "caduceus-pack/1") and its structural parsing. The value vocabulary is the one of the repo's
@@ -90,7 +89,6 @@ export interface Look {
   film_iso?: number;           // OM-3 v0.41-b8 Film ISO: the ISO the camera holds while this film is picked (80 / 100 = L80 / L100, 200..102400; absent = none); card file FILMISO.BIN (filmiso.ts)
   rgb?: RgbCurves;             // OM-3 RGB curves (feature/rgb-curves): R / G / B, 5 points each, -7..7 (absent = flat); preview only, not in LOOKS.BIN yet
   mix?: number[];              // OM-3 colour mix (feature/rgb-curves): hue, strength for R, G, B, -7..7 (absent = none); preview only, not in LOOKS.BIN yet
-  roll?: Partial<Roll>;        // Film Rolls (test firmware): the canister's name, the roll ISO and colour the user set (absent fields: rollshelf.ts defaults); OM3MOD/FILMROLL/ROLLART.BIN
   swap?: number;               // OM-3 Channel Swap 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6..10 B&W / Yellow / Orange / Red / Green (absent = Off); card files: CURVES.BIN v2 byte 19 (firmware v0.41)
   origin?: string;     // app-only: the built-in library look this one came from (for Reset look); not exported
   lib?: string;        // app-only: fingerprint of the library values it was copied from (unmodified = still equal)
@@ -202,7 +200,6 @@ export function parseLook(v: unknown, what = 'look'): Look {
     ...(isFilmIso(v.film_iso) ? { film_iso: v.film_iso } : {}),
     ...(parseCurves(v.rgb) ? { rgb: parseCurves(v.rgb) } : {}),
     ...(parseMix(v.mix) ? { mix: parseMix(v.mix) } : {}),
-    ...(parseRoll(v.roll) ? { roll: parseRoll(v.roll) } : {}),
     ...(parseSwap(v.swap) ? { swap: parseSwap(v.swap) } : {}),
     ...(typeof v.origin === 'string' ? { origin: v.origin } : {}),
     ...(typeof v.lib === 'string' ? { lib: v.lib } : {}),

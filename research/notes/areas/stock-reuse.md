@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-19
+through: 2026-12-21
 ---
 
 # Stock routines and assets we can reuse
@@ -24,7 +24,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Menus and row pages
 - Wheel screen constructor 0x61176e92, vtable 0x61452398, pointer list 0x60377954 + 4k (12 slots, none free). Analysis ([row page titles](../2026-12-13-row-page-titles-in-camera-font.md)).
 - Label widget 0x6128b0fd (record type 4 uses the string getter). Analysis.
-- GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md)).
+- GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
 - Colour-profile descriptor table 0x615ae61c, router 0x61223ca6, child refresh 0x611b20ea. Emulator only ([emulator traces](../2026-11-04-colour-profile-editor-emulator-traces-om-emu.md)).
 
 ## Files and card
@@ -82,7 +82,6 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x6054fffd | hook_dp1 | Development parameters +323 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g1 answers Detail Priority for a photo that takes our grain texture. | editor.s |
 | 0x60555e50 | hook_fx | movbu (a1),d0, cmp 0,d0, blt 0x60555ebc (capture flags read). | s_cap lets the code block set capture flags for the Extras effects. | editor.s |
 | 0x60558041 | hook_dp2 | Capture +7482 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g2 answers Detail Priority for a photo that takes our grain texture. | editor.s |
-| 0x60b0cdad | hook_rel* | ctrlRelease calls isCtrlReleaseEnable,[],12. | fc_rel is the Film Rolls card release check. | frcard.s |
 | 0x60b8798b | hook_set | The facade SetValue calls the settings manager 0x60bb528f,[d2,d3,a2,a3],68. | cv_sv keeps the camera's H&S values while our rgb-curves page is on, else sl_set. | editor.s |
 | 0x60c13f97 | hook_cz2 | adjustZoomFrameLimitPos calls 0x60c14644,[d2],16. | cr_za2 makes Magnify work inside a crop. | crop.s |
 | 0x60c15483 | hook_cz1 | getZoomArea calls 0x60c14644,[d2],16. | cr_za1 makes Magnify work inside a crop. | crop.s |
@@ -98,7 +97,6 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x6108c7a4 | hook_fl* | changeLeverSwitch: mov d2,(0x62b7f7d8). | fnl_g runs our Fn Lever handling. | fnlever.s |
 | 0x6109355f | hook_dmg | The Creative Dial handler: cmp d2,d0, beq +0x16 skipped writing 897 when the family was unchanged. | Patched to never skip, so a mapped dial position acts even then. | editor.s |
 | 0x610ba015 | hook_dl | The state block walk's end: cmp 0,a2, beq, mov sp,a0. | pm_look handles Picture Mode on a button, then dl_look. | editor.s |
-| 0x610cd5c4 | hook_rv | The GUI variable setter 0x610cd5c4 starts with call ..,[d2,a2],16 (d0 the variable, a0 its value). | rl_vg sets variable 34 (shots left) for Film Rolls when the block is loaded. | frcard.s |
 | 0x610cdf05 | hook_sc | A holder element gets its scene: mov d0,a3, mov a0,d3, mov 1,d0. | sc_cap remembers the start-up holder of scene 485 (WB fine-tune grid) for our row. | editor.s |
 | 0x610dabe4 | hook_rt | mov (36,sp),a0, mov a3,a1, call 0x610e59ef,[],4. | rt_draw draws the title of our row pages. | rowtitle.s |
 | 0x610f5611 | hook_ic | Picture id to its slot in the picture table: mov d0,d1, exthu d1, cmp 0,d1, bne 0x610f561b. | cv_ic gives pictures for the rgb-curves rows and the arrow pictures, then ic_get. | editor.s |

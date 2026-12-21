@@ -288,10 +288,6 @@
    "addr": "0x611d1725",
    "len": 14
   },
-  "hook_rel": {
-   "addr": "0x60b0cdad",
-   "len": 7
-  },
   "hook_rev": {
    "addr": "0x611b21e8",
    "len": 10
@@ -315,10 +311,6 @@
   "hook_rt": {
    "addr": "0x610dabe4",
    "len": 10
-  },
-  "hook_rv": {
-   "addr": "0x610cd5c4",
-   "len": 7
   },
   "hook_sc": {
    "addr": "0x610cdf05",
