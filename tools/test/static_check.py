@@ -675,10 +675,45 @@ def bar_tints(build, stock):
     return fails
 
 
+# ---------------------------------------------------------------- arrow lists (#213)
+
+VALIDATOR = 0x6061912c                    # 1712 records {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}
+ARROW_SIDS = (50, 51, 52, 53)
+NOT_ON_ARROWS = (682, 3428, 44)           # Keystone Comp., Flicker Scan (an arrow cannot end them), REC (does nothing)
+KEPT_ON = {47: 'Fn', 570: 'Delete'}       # their lists keep all three
+ARROW_KEPT = (3200, 9, 6, 475, 1356, 266)   # Off, WB, ISO, AE BKT, Focus Stacking, Multiple Exposure
+
+
+def arrow_lists(build, stock):
+    m = read_main(build)
+    lists = {}
+    for i in range(1712):
+        sid, _, ptr, _, size, _ = struct.unpack_from('<HHIIHH', m, VALIDATOR - MAIN_BASE + 20 * i)
+        if sid in ARROW_SIDS or sid in KEPT_ON:
+            lists[sid] = struct.unpack_from(f'<{size // 2}H', m, ptr - MAIN_BASE)
+    fails = []
+    for sid in (*ARROW_SIDS, *KEPT_ON):
+        if sid not in lists:
+            fails.append(f'no validator record for sid {sid}')
+    for sid in ARROW_SIDS:
+        for c in lists.get(sid, ()):
+            if c in NOT_ON_ARROWS:
+                fails.append(f'arrow sid {sid} offers {c}, which does not work on an arrow')
+        for c in ARROW_KEPT:
+            if sid in lists and c not in lists[sid]:
+                fails.append(f'arrow sid {sid} lost {c}')
+    for sid, name in KEPT_ON.items():
+        for c in NOT_ON_ARROWS:
+            if sid in lists and c not in lists[sid]:
+                fails.append(f'{name} (sid {sid}) lost {c}')
+    return fails
+
+
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
           'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
           'section-order': section_order, 'comment-swallow': comment_swallow, 'set-names': set_names, 'bar-hues': bar_hues,
-          'bar-saturation': bar_saturation, 'bar-tints': bar_tints}
+          'bar-saturation': bar_saturation, 'bar-tints': bar_tints,
+          'arrow-lists': arrow_lists}
 
 
 # ---------------------------------------------------------------- command line

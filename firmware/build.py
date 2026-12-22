@@ -818,14 +818,15 @@ def build(defaults, testfile, out):
     vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
     alist, alen = sy['ar_list'], (sy['ar_lend'] - sy['ar_list'])
     codes = list(struct.unpack_from(f'<{alen // 2}H', m, o(alist)))
-    assert len(codes) == 48 and codes[-1] == 3200 and len(set(codes)) == 48
+    assert len(codes) == 45 and codes[-1] == 3200 and len(set(codes)) == 45
+    assert not {sy['AR_KEYST'], sy['AR_FLICK'], sy['AR_REC']} & set(codes)   # these do not work on an arrow (#213)
     FNL, ARL = 0x615685d4, 0x6156855c                       # value labels: the Fn buttons' (50), ▶ / ▼'s (10)
     labs = {}
     for L, n in ((FNL, 50), (ARL, 10)):
         for k in range(n):
             labs.setdefault(u32(L + 12 * k)[0], bytes(m[o(L) + 12 * k:o(L) + 12 * k + 12]))
     lab = b''.join(labs[c] for c in codes)
-    assert len(lab) == 12 * 48 and sy['ar_rows'] - sy['ar_lab'] >= len(lab)
+    assert len(lab) == 12 * len(codes) and sy['ar_rows'] - sy['ar_lab'] >= len(lab)
     m[o(sy['ar_lab']):o(sy['ar_lab']) + len(lab)] = lab
     # validator: ▶ 53 / ▼ 51 in place; ▲ 50 <- 1957's record, ◀ 52 <- 572's (other bodies' buttons)
     for sid, was in ((53, 53), (51, 51), (50, 1957), (52, 572)):
@@ -875,7 +876,7 @@ def build(defaults, testfile, out):
     for r in recs:
         if struct.unpack_from('<I', r)[0] in (53, 51):
             assert struct.unpack_from('<2I', r, 12) == (ARL, 10)
-            struct.pack_into('<2I', r, 12, sy['ar_lab'], 48)
+            struct.pack_into('<2I', r, 12, sy['ar_lab'], len(codes))
     for sid, pic in ((50, 0x7fe0), (52, 0x7fe1)):
         r = bytearray(recs[rs.index(53)])
         struct.pack_into('<I', r, 0, sid)
@@ -943,7 +944,7 @@ def build(defaults, testfile, out):
     assert [n for n, _ in diagrams.DIAGRAMS] == ['up', 'left', 'right', 'down', 'lfn', 'crt', 'art', 'color', 'mono',
                                                  'delete', 'mdelete', 'mlfn']
     items = b''.join(bytes(r) for r in recs)
-    assert len(items) == 28 * 15 and sy['ar_blk'] - sy['ar_items'] >= len(items)
+    assert len(items) == 28 * 15 and sy['ar_pay'] - sy['ar_items'] >= len(items)
     m[o(sy['ar_items']):o(sy['ar_items']) + len(items)] = items
     struct.pack_into('<II', m, o(HDR) + 4, sy['ar_items'], 15)
     # the ▲ / ◀ rules (target 50 / 52 by the arrow-pad mode 158) lose their Direct Function branch (the third)
@@ -951,22 +952,6 @@ def build(defaults, testfile, out):
         r = struct.unpack_from('<HHII', m, o(R))
         assert r[0] == sid and r[1] == 3200 and r[3] == 3, r
         struct.pack_into('<I', m, o(R) + 8, 2)
-    # 7 shooting states that act on the ▼ / ▶ releases but list no ▲ / ◀ release: + {release, 1, 1, the same handler}
-    REFS = [(0x61331650, 0x5900, 0x61329534, 18, 0x610a8fb4), (0x61331704, 0x5911, 0x6132b3f4, 34, 0x610a4209),
-            (0x61331734, 0x5917, 0x6132c3a4, 19, 0x610a63de), (0x61331764, 0x591b, 0x6132ccd4, 18, 0x610a8459),
-            (0x613317b8, 0x5927, 0x6132dde4, 18, 0x610ab42a), (0x6133186c, 0x5936, 0x6132fcb4, 18, 0x610a8d32),
-            (0x6133189c, 0x593a, 0x61330554, 35, 0x610a4209)]
-    dst = sy['ar_blk']
-    for ref, st, ptr, n, h in REFS:
-        assert u32(ref + 4, 3) == (st, ptr, n), hex(ref)
-        blk = bytes(m[o(ptr):o(ptr) + 16 * n]); ents = [struct.unpack_from('<4I', blk, 16 * k) for k in range(n)]
-        assert any(e[0] == 0x1000017 and e[3] == h for e in ents) and any(e[0] == 0x100000f and e[3] == h for e in ents)
-        assert not any(e[0] in (0x100000b, 0x1000013) for e in ents)
-        new = blk + struct.pack('<4I', 0x100000b, 1, 1, h) + struct.pack('<4I', 0x1000013, 1, 1, h)
-        assert dst + len(new) <= sy['ar_pay']
-        m[o(dst):o(dst) + len(new)] = new
-        struct.pack_into('<II', m, o(ref) + 8, dst, n + 2)
-        dst += len(new)
     # Delete button (#37, research/NOTES.md "Delete button remap"): keycode 14 -> sid 570 / movie 1276, which are
     #   another body's button settings. The key table cannot grow in place, so its three readers move to a copy.
     KEYS, NKEY, DEL_KEY, FULL = 0x612f1ee8, 28, 14, 1
@@ -1008,7 +993,7 @@ def build(defaults, testfile, out):
         m[o(sy[lo]):o(sy[lo]) + len(data)] = data
     for sid, fn, down, oks, menus, desc, was, item, key, mr, hdr, bufs in (
             (DEL_SID, 47, 51, 0x6150ce14, (0x6151085c, 0x615108a4), 0x615c762c, (0x2f3, 1967, 29), 0x2d8, 1, MR, HDR,
-             (('dl_oks', 'dl_moks'), ('ar_rows', 'ar_items'), ('ar_items', 'ar_blk'))),
+             (('dl_oks', 'dl_moks'), ('ar_rows', 'ar_items'), ('ar_items', 'ar_pay'))),
             (DEL_MSID, 1272, 1281, 0x6150cf7c, (0x61510880, 0x615108c8), 0x615c7614, (0x2f2, 1285, 28), 0x2e8, 17,
              0x6152a114, 0x61569078, (('dl_moks', 'dl_mitems'), ('dl_mrows', 'dl_get'), ('dl_mitems', 'dl_mrows')))):
         a, f = vrec[sid], struct.unpack_from('<HHIIHH', m, o(vrec[fn]))   # Fn's function lists

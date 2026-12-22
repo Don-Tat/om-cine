@@ -99,8 +99,10 @@ classic split tone use both: for example blue shadows and orange highlights.
 
 Both are in the camera's **Button Function** menu, with the other buttons.
 
-- **Arrow keys:** set the arrow pad (✥) to **Direct Function**. Then ▲ ◀ ▶ ▼ each have their own row: pick any function
-  for each.
+- **Arrow keys:** set the arrow pad (✥) to **Direct Function**. Then ▲ ◀ ▶ ▼ each have their own row: pick most functions
+  for each. Press, long press, and hold with a dial turned work as on the other buttons. Keystone Comp., Flicker Scan
+  and REC are not offered: an arrow cannot turn the first two off, and REC does nothing on one. Put them on Fn, Delete
+  or another button. An arrow that had one set before reads as Off.
 - **Delete button** (v0.29.3): its row (the trash can, after ▼) takes any function Fn can, in photo and video mode.
   Playback still erases with it; Off keeps it as before.
 - **Creative Dial:** the rows **CRT, ART, COLOR and MONO** are the four positions of the front dial. Set each to

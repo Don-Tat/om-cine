@@ -1419,6 +1419,17 @@ DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wai
 # long press there) runs the function's long-press step by the pressed button's setting: for Keystone, KEYSTONE_LONG.
 DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' right ok wait menu wait menu wait'
 KEYSTONE_LONG = '61083d86'
+# #213: the arrow pad on Direct Function, then the up row's picker (it opens on Exp. Comp.); and Delete = CP
+ARROW_ROWS = 'menu left left left left left ok ok wait' + ' down' * 5 + ' ok wait left wait ok wait'
+UP_PICKER = f'{ARROW_ROWS} down wait ok wait'
+UP_ISO = f'{UP_PICKER} left ok wait menu wait menu wait'
+UP_FOCUS_STACKING = f'{UP_PICKER} down ok wait menu wait menu wait'
+UP_RAW = f'{UP_PICKER} up ok wait menu wait menu wait'
+DELETE_CP = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 9 + ' right ok wait menu wait menu wait'
+STACKING_LONG = '610a6d0d'                                 # Focus Stacking's state 0x5933: AF-ON's long press
+RAW_RELEASE, RAW_DIAL_RELEASE = '610ab19f', '610ab277'     # RAW's states 0x5902, choices open 0x5903: AF-ON's release
+CP_DIAL_RELEASE = '610a74a2'                               # CP's choices open (0x593d): AF-ON's release
+ISO_RELEASE = '610a8d32'                                   # ISO's state 0x5936: AF-ON's release
 # #97: Shooting Menu 1 > Image Aspect (the menu opens on the Setup tab's first page: seven pages on), its own screen
 OPEN_IMAGE_ASPECT = 'menu' + ' right' * 7 + ' down down down ok wait'
 # #97: on that screen, the row names (RAW, Large ...) left of the sizes (rear screen 900 x 600)
@@ -2805,6 +2816,30 @@ TESTS = {
     'delete-long-press-runs-the-function-long-press': [
         Boot(f's1 wait wait {DELETE_KEYSTONE} s1 wait wait count:{KEYSTONE_LONG}:* delete wait '
              f'expect:count:{KEYSTONE_LONG}=0 hold:delete wait expect:count:{KEYSTONE_LONG}=1 s1 wait wait poweroff'),
+    ],
+    # #213: an arrow's release and long press reach the function's state as AF-ON's do. Up = Focus Stacking: a press runs
+    # no long-press step, a hold runs it once (its settings open). Before, the state had no entry for an arrow.
+    'arrow-long-press-opens-the-function-settings': [
+        Boot(f's1 wait wait {UP_FOCUS_STACKING} s1 wait wait count:{STACKING_LONG}:* up wait expect:count:{STACKING_LONG}=0 '
+             f'up wait hold:up wait expect:count:{STACKING_LONG}=1 s1 wait wait poweroff'),
+    ],
+    'arrow-release-ends-the-function-press': [
+        Boot(f's1 wait wait {UP_RAW} s1 wait wait count:{RAW_RELEASE}:* up wait '
+             f'expect:count:{RAW_RELEASE}=1 s1 wait wait poweroff'),
+    ],
+    'arrow-release-ends-the-iso-press': [
+        Boot(f's1 wait wait {UP_ISO} s1 wait wait count:{ISO_RELEASE}:* up wait expect:count:{ISO_RELEASE}=1 '
+             's1 wait wait poweroff'),
+    ],
+    # Up = RAW: held with a dial turned, its release closes the choices
+    'arrow-release-closes-the-dial-choices': [
+        Boot(f's1 wait wait {UP_RAW} s1 wait wait count:{RAW_DIAL_RELEASE}:* up:down wait main+1 wait '
+             f'expect:count:{RAW_DIAL_RELEASE}=0 up:up wait expect:count:{RAW_DIAL_RELEASE}=1 s1 wait wait poweroff'),
+    ],
+    # An arrow pressed while Delete holds CP's choices open does not close them
+    'arrow-press-during-a-held-button-changes-nothing': [
+        Boot(f's1 wait wait {DELETE_CP} s1 wait wait count:{CP_DIAL_RELEASE}:* delete:down wait main+1 wait up wait '
+             f'expect:count:{CP_DIAL_RELEASE}=0 delete:up wait expect:count:{CP_DIAL_RELEASE}=1 s1 wait wait poweroff'),
     ],
     'crop-magnify-finds-its-zoom-area': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {DELETE_MAGNIFY} s1 wait wait hit:{ZOOM_ROW}:a3=2 delete wait '
@@ -5538,6 +5573,46 @@ def run_artbkt(emu, build, out, card0):
 # a photo mode with the switch on photo and all ten sections in; once live it goes to the missed-move check (fnl_mv)
 # instead. name, the code at +24 (None: P as the session has it), UI_PSW, SECBITS' low half, fnl_live -> reaches
 # (None: neither, else 'fnl_go' / 'fnl_mv'; stopped there, not run)
+ARRD = 'arrow-with-a-removed-function-reads-off'
+ARRD_WIRE = [(50, 'ar_rd'), (51, 'ar_rd'), (52, 'ar_rd'), (53, 'ar_rd'), (47, 'fl_get'), (49, 'fl_get')]
+ARRD_MAP = [(682, 3200), (3428, 3200), (44, 3200), (9, 9), (475, 475), (3200, 3200)]
+
+
+def run_arrd(emu, build, out, card0):
+    """#213: sl_get, and so a press, sends the arrows' ids (50..53) to ar_rd and no other (Fn 47 and 49 go on to fl_get). ar_rd turns a
+    stored Keystone Comp. (682), Flicker Scan (3428) or REC (44), which do not work on an arrow, into Off (3200) and
+    leaves the other values."""
+    d = out / ARRD
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    missing = [n for n in ('sl_get', 'ar_getv', 'ar_rd', 'ar_rdv', 'ar_rdx', 'fl_get') if n not in sym]
+    if missing:
+        return ARRD, [f'not in this build: {", ".join(missing)}']
+    ends = {sym['ar_rd']: 'ar_rd', sym['fl_get']: 'fl_get'}
+    # the key dispatcher's getter (ar_getv): a press reads an arrow's function through ar_rd too
+    spec = [{'name': f'wire-{sid}', 'pc': f"{sym['sl_get']:#x}", 'stop': [f'{a:#x}' for a in ends], 'max': 20000,
+             'regs': {'d0': sid, 'a1': 'B+0x100'}} for sid, _ in ARRD_WIRE]
+    spec += [{'name': f'press-{sid}', 'pc': f"{sym['ar_getv']:#x}", 'stop': [f'{a:#x}' for a in ends], 'max': 20000,
+              'regs': {'d0': sid}} for sid, _ in ARRD_WIRE]
+    spec += [{'name': f'map-{v}', 'pc': f"{sym['ar_rdv']:#x}", 'stop': [f"{sym['ar_rdx']:#x}"], 'max': 20000,
+              'regs': {'d0': v, 'a1': 'B+0x100'}, 'read': [['B+0x100', 4]]} for v, _ in ARRD_MAP]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return ARRD, [res]
+    errors = []
+    for kind in ('wire', 'press'):
+        for sid, want in ARRD_WIRE:
+            got = ends.get(int(res[f'{kind}-{sid}']['regs']['pc'], 16))
+            if got != want:
+                errors.append(f'{kind}, id {sid}: goes to {got or "neither"}, want {want}')
+    for v, want in ARRD_MAP:
+        r = res[f'map-{v}']
+        got = struct.unpack('<I', bytes.fromhex(r['mem'][0]))[0] if r['steps'] < 20000 else None
+        if got != want:
+            errors.append(f'stored {v}: reads {got}, want {want}')
+    return ARRD, errors
+
+
 FNLEL = 'fn-lever-start-up-photo-only'
 FNLEL_CASES = [
     ('photo switch, P', None, 2, 0x3ff, 0, 'fnl_go'),
@@ -5949,7 +6024,7 @@ def run_mixhalf(emu, build, out, card0):
 
 DIRECT = {MIXHALF: run_mixhalf, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
 
 

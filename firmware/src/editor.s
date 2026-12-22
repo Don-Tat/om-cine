@@ -3274,6 +3274,12 @@ sl_get:
 5:
  jmp dl_get
 6:
+ cmp 50,d0                        /* the arrows' functions (ar_rd) */
+ bcs 4f
+ cmp 53,d0
+ bhi 4f
+ jmp ar_rd
+4:
  cmp 571,d0                       /* v0.27 the Creative Dial rows (dm_get) */
  beq 7f
  cmp 54,d0
@@ -16608,8 +16614,11 @@ dm_sh:
  * 2; they use the arrows themselves), plus the arrows' own Flash, Drive, Power Zoom and Touch Lock. build.py: the
  * validator records of ▶ (53) and ▼ (51) point at ar_list; ▲ (50) and ◀ (52) take the validator / row / picker entries
  * of sids 1957 and 572 (buttons of other OM bodies, not on the OM-3; ▲ as PR #26, camera-tested); the stills row list
- * and item-info records gain ▲ ◀; the ▲ / ◀ rules lose their Direct Function branch; 7 shooting states get the ▲ / ◀
- * release events (as PR #26 for ▲). Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md). */
+ * and item-info records gain ▲ ◀; the ▲ / ◀ rules lose their Direct Function branch; the arrows' releases and long
+ * presses reach the functions' states by dl_look. Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md).
+ * Keystone Comp. (682) and Flicker Scan (3428) are not in ar_list: their screens take the arrows' presses for their
+ * own adjustment, so an arrow turns them on and not off (camera-tested, #101, #213). REC (44) is out too: a press on an
+ * arrow starts no recording (camera-tested, #213). An arrow that has one of the three stored reads Off (ar_rd). */
 .section .ext12,"ax"
 ar_get:                           /* .hook_ag (the dispatcher's value read, frame `call ..,[d2],8`, d0 = the key's sid):
                                    * ▲ (50) / ◀ (52) by the arrow-pad mode (sid 158): Direct Function -> the assigned
@@ -16693,21 +16702,19 @@ ar_l158:                          /* the arrow-pad mode's option labels (build.p
 ar_vp:                            /* the same for the ✥ choice screen's picture list (picker variant 0x61571c48) */
  .space 12 * 3
 ar_list:                          /* the arrows' functions (codes; their names: research/NOTES.md "v0.27 arrow keys") */
- .short 3348, 3349, 3350, 3351, 3456, 44, 22, 9, 84, 6, 3341, 3437, 3428, 157, 3462, 1356, 266, 2136, 682, 1468
+ .short 3348, 3349, 3350, 3351, 3456, 22, 9, 84, 6, 3341, 3437, 157, 3462, 1356, 266, 2136, 1468
  .short 475, 90, 140, 216, 404, 856, 69, 88, 1327, 3450, 1712, 1175, 85, 3297, 567, 1898, 106, 2133, 36, 3408
  .short 452, 1108, 3279, 16, 3265, 3409, 425, 3200
 ar_lend:
  .balign 4
 ar_lab:                           /* value labels {code, string << 16 | type, ptr} for ar_list (build.py, from the Fn
                                    * buttons' and the arrows' label lists) */
- .space 12 * 48
+ .space 12 * 45
 ar_rows:                          /* the stills Button Function rows (build.py) */
  .space 2 * 16
  .balign 4
 ar_items:                         /* their item-info records, 28 B each (build.py) */
  .space 28 * 16
-ar_blk:                           /* the 7 shooting states' event blocks with ▲ / ◀ releases (build.py) */
- .space 3200
 ar_pay:                           /* the ▲ / ◀ / ▲◀▶▼ / dial-row picture streams (build.py fills them: 19061 B in v0.27.1;
                                    * v0.28 space: was 81920, sized to fit, build.py asserts they still fit) */
  .space 20480
@@ -16730,6 +16737,8 @@ dl_mrows:                         /* the movie Button Function rows plus Delete'
  .balign 4
  .set DL_SID, 570
  .set DL_MSID, 1276
+ .set AR_UPP, 0x100000a            /* ▲'s press event; ▼ ◀ ▶ are + 4 / 8 / 12 */
+ .set AFON_PRESS, 0x1000032
  .set DL_PRESS, 0x1000026          /* Delete's press event (its release is + 1) */
  .set DL_IC, 14135                /* the camera's trash picture, as on its name-entry screens */
  .set DL_OTHER, 3333              /* the other body's default, no function and not in Fn's list */
@@ -16750,6 +16759,34 @@ dl_get:                           /* from sl_get (d0 DL_SID / DL_MSID, a1 -> the
 1:
  mov d0,(a1)
  clr d0
+ rets
+.set AR_KEYST, 682                /* Keystone Comp. */
+.set AR_FLICK, 3428               /* Flicker Scan */
+.set AR_REC, 44                   /* REC */
+ar_rd:                            /* from sl_get (d0 50..53, a1 -> the value; `rets`): one that does not
+                                   * work on an arrow (AR_KEYST, AR_FLICK, AR_REC) reads as Off */
+ add -12,sp                       /* (0) call slot, (4) a1, (8) mdr */
+ mov a1,(4,sp)
+ mov mdr,d1
+ mov d1,(8,sp)
+ call sget,[],4
+ mov (8,sp),d1
+ mov d1,mdr
+ mov (4,sp),a1
+ add 12,sp
+ar_rdv:                           /* d0 = the stored value (emu_test enters here) */
+ cmp AR_KEYST,d0
+ beq 1f
+ cmp AR_FLICK,d0
+ beq 1f
+ cmp AR_REC,d0
+ bne 2f
+1:
+ mov 3200,d0
+2:
+ mov d0,(a1)
+ clr d0
+ar_rdx:
  rets
 dl_lv:                            /* live view's Delete press handler (a0, a1 as the state machine passes them): a
                                    * Multiple Exposure frame to delete -> stock; else the button function, as AF-ON */
@@ -16774,7 +16811,60 @@ dl_look:                          /* .hook_dl (a3 = found, a2 = its handler, d0 
                                    * long press walks its block again for AF-ON's, so Delete leaves a function's state
                                    * as AF-ON does. #101: the long press too (AF-ON's runs the function's long-press
                                    * step, e.g. Keystone off, by the pressed button's own setting). Playback (0x57xx)
-                                   * keeps its own. */
+                                   * keeps its own.
+                                   * #213: an arrow's release / long press the same, in the button functions' states
+                                   * (0x59xx). Only for the arrow that opened the function (ak_op): one pressed while
+                                   * another button is held changes nothing. Not in 0x5916, where the arrows have a use
+                                   * of their own. Uses d3: the walk starts it again and its return restores it. */
+ mov d0,d2
+ add -AR_UPP,d2
+ cmp 16,d2                        /* ▲ ▼ ◀ ▶: + 0 / 4 / 8 / 12, each press, release, long press */
+ bcc ak_no
+ mov (40,sp),a0                   /* the state machine; (188) = the current state */
+ mov (188,a0),d3
+ add -0x5900,d3
+ and 3,d2
+ beq ak_press
+ cmp 0,a2
+ bne ak_no                        /* the state has its own handler */
+ cmp 0x16,d3
+ beq ak_no
+ cmp 0x100,d3
+ bcc ak_no
+ mov d0,d3
+ sub d2,d3                        /* this arrow's press event */
+ mov (ak_op),a0
+ cmp d3,a0
+ bne ak_no
+ mov AFON_PRESS,d3
+ add d2,d3                        /* AF-ON's release / long press */
+ cmp 0,a3
+ bne ak_null
+ mov d3,d0
+ bra dl_again
+ak_press:                         /* ak_op = the arrow, or 0 when a button function is already open */
+ cmp 0x100,d3
+ bcs 1f
+ mov d0,d2
+1:
+ mov d2,(ak_op)
+ bra ak_no
+ak_null:                          /* listed without a handler: AF-ON's entry is further on among the key events */
+ add 16,a1
+ mov (a1),d2
+ cmp d3,d2
+ beq 2f
+ add -0x1000000,d2
+ cmp 0x100,d2
+ bcs ak_null
+ bra ak_no
+2:
+ mov d3,d0
+ mov 1,d1
+ jmp dl_walk
+ .balign 4
+ak_op: .long 0                    /* the press event of the arrow that opened a button function, else 0 */
+ak_no:
  cmp 0,a3
  bne 8f
  cmp DL_PRESS,d0                  /* d0 = DL_PRESS .. DL_PRESS + 2 (press, release, long press); d0 kept otherwise */
@@ -16790,7 +16880,8 @@ dl_look:                          /* .hook_dl (a3 = found, a2 = its handler, d0 
  cmp 0x400,d2                     /* 0x5800..0x5bff */
  bcc 9f
 2:
- add 12,d0                        /* AF-ON's press / release */
+ add AFON_PRESS - DL_PRESS,d0     /* AF-ON's press / release / long press */
+dl_again:                         /* walk the block again for d0 */
  mov d1,d2
  asl2 d2
  asl2 d2
