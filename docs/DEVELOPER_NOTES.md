@@ -894,7 +894,7 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   #97 / #99 / #101 (beta2, beta3), and the separate WB shifts that replace beta3's #99 switch (beta4). Details under
   each test version in `research/NOTES.md`.
 - Known, cosmetic (crombach on #99): on a film with a WB shift the WB menu stars every WB mode, because the film's
-  one shift applies on all of them.
+  one shift applies on all of them. Fixed after v0.42-beta (#208, `fw_star`).
 
 ## The look in the photo (#115, iancw)
 

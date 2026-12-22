@@ -124,6 +124,10 @@ photos use the film's shift in place of the camera's. Turn the Creative Dial to 
 camera's own compensation is there, as you left it; a change there is the camera's and never reaches a film. No
 half-press is needed in between. Set a film's shift in LookLab too.
 
+On a film, the "*" on a WB mode means you changed the shift. Only the WB mode in use shows it, and it goes when the shift
+is the film's own again. On a COLOR without a film, any shift other than 0 counts as a change. On the fine-tune screen
+itself the "*" still shows for any shift that is not 0.
+
 ## The film in your photos
 
 Every JPEG taken on a FILM keeps the film in its EXIF: the name (Image Description, for example `FILM 9 Velvia 50`) and

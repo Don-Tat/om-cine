@@ -97,6 +97,14 @@ The gate and the digest have unit tests that need no firmware:
 | `wb-shift-separate-for-a-film-and-the-camera-modes` | The owner's four steps with no half-press between: on FILM 3 the WB screen is given the film's B5 and a step goes into the film (the camera's own still 0); at the standard modes the screen gets the camera's own and a step is the camera's (the film unchanged); back on the film the screen is given its B4; the standard modes still A1. On beta3 the film's shift is in the camera's own setting |
 | `camera-modes-wb-shift-untouched-by-films` | The standard modes' own A1 stays A1 through a turn to COLOR, the Picture Mode list past FILM 1 to FILM 3, half-presses, a power-off on the film and the turn back (beta3 `caught`: the film's shift in the camera's setting) |
 | `film-wb-code-waits-for-the-first-look` | From switch-on (WATCH from the lab's start): no film shift is given to the camera's screens, read for a photo or stored (`fw_gv`, `fw_sv`, `fw_ued`, `.ext15`) before the first look (`cm_go`); after it the WB screen on a film reads and writes it |
+| `wb-star-on-a-film-only-while-its-shift-is-changed` | FILM 3 (B5): no WB '*' on the panel or in the WB menu, which still gets the B5. One step: on Auto only. One step back: none (#208) |
+| `wb-star-for-a-g-m-change-on-the-mode-in-use` | FILM 2 (Shade, G4): no WB '*' in the WB menu, at G5 on Shade only (#208) |
+| `wb-star-on-a-color-without-a-film` | COLOR 1 without a film: no WB '*' at 0, on Auto only at A1 (#208) |
+| `wb-star-on-the-shooting-screen` | The shooting screen's WB Auto: no '*' on unchanged FILM 3 with the camera's own shift at A1, one after a step on the film (#208) |
+| `wb-star-before-the-first-half-press` | Films from camera memory at the power-on, FILM 3 changed by a step before any half-press: the '*' is on the shooting screen and the panel at once, and the log's `WB star` line gives both shifts and the answer (#208) |
+| `wb-star-of-the-camera-modes-not-on-a-film` | The camera's own A1: no '*' on FILM 3's panel, one on Natural's panel and on Auto only in its WB menu (#208) |
+| `wb-star-none-on-natural-after-films` | Natural with its own shifts at 0, straight after three films with a shift: no '*' (#208) |
+| `wb-star-on-the-video-panel-as-stock` | In video the panel keeps the camera's own '*' with an unchanged film on COLOR 1 (#208) |
 | `picture-mode-row-shows-the-panel-wb-shift` | After that change, Picture Mode opened with no half-press between: COLOR 1's slot holds A4 (#88) |
 | `new-film-set-sets-the-film-wb` | A new set that changes the film on screen (3200 K -> 5000 K, new shift): the camera gets the new film's Kelvin and shift at once; after a power-off, leaving the film gives no '*' (#88, a v0.40 bug) |
 | `video-boot-after-photo-boot` | A video boot after a photo boot does no film or custom-mode work (#53) |

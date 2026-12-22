@@ -7,12 +7,13 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (78), buttons-dials (28), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), stock-reuse (1), tone-colour (92), tooling (14), video (3)
+Areas: borders (21), bugs (79), buttons-dials (28), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), stock-reuse (1), tone-colour (93), tooling (14), video (3)
 
 - 2026-12-21 emulator film-rolls,stock-reuse [Film Rolls taken out of main: the firmware, its card file, its tests and LookLab's part (emulator only, camera test pending)](2026-12-21-film-rolls-taken-out-of-main.md)
 - 2026-12-19 camera-tested tone-colour,video,performance [Live view keeps its finished tone tables, and shows Clarity (camera-tested, SD card build)](2026-12-19-live-view-keeps-its-tone-tables.md)
 - 2026-12-19 emulator bugs,tone-colour,menus,tooling [A restart at a half-press from the Color Mix page (open), and the camera's curve page flashing there (fixed, emulator only)](2026-12-19-half-press-restart-from-the-color-mix-page.md)
 - 2026-12-19 camera-tested films,bugs,tooling [A film reset saved the film's settings as the COLOR's own (fixed, camera-tested)](2026-12-19-film-reset-changed-the-colors-own-settings.md)
+- 2026-12-18 camera-tested tone-colour,bugs [The WB '*' on a film means changed (camera-tested)](2026-12-18-wb-star-on-a-film-means-changed.md)
 - 2026-12-18 camera-tested borders,bugs [Border band only where the live picture shows (camera-tested)](2026-12-18-border-band-only-where-the-live-picture-shows.md)
 - 2026-12-18 camera-tested buttons-dials,menus [The arrows get their release and long press; Keystone Comp., Flicker Scan and REC leave the arrow list](2026-12-18-arrow-functions-that-need-a-hold.md)
 - 2026-12-17 camera-tested looklab,tone-colour [WB shift and Color Mix work in the sensor's light: the exports' film maths is within 0.7 to 0.8 of the camera](2026-12-17-wb-shift-and-colour-mix-in-the-sensors-light.md)

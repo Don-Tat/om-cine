@@ -119,6 +119,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          # Lowest S/S on a dial (src/minss.s): the Dial Function screen's A page, its two up / down rings
          '.hook_msr1': (0x6128f5ab, bytes.fromhex('fcccc4e23760ca77')),  # mov 0x6037e2c4,d0; bra 0x6128f628
          '.hook_msr2': (0x6128f5ba, bytes.fromhex('fcccfce23760ca68')),  # mov 0x6037e2fc,d0; bra 0x6128f628
+         '.hook_wbt': (0x611d1efd, bytes.fromhex('5858a000c9195854a000c913')),   # #208: the WB menu's WB row: its '*' test (A-B or G-M not 0)
          '.hook_bga': (0x6123825e, bytes.fromhex('dd9156ecfff01c')),   # border preview: grid builder 0x612380bf's grid read (call 0x610fd8ef,[d2,d3,a2,a3],28)
          '.hook_bgb': (0x611cb433, bytes.fromhex('ddbc24f3fff01c')),   # the same in grid builder 0x611cb359
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
@@ -545,6 +546,13 @@ def build(defaults, testfile, out):
         assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == 0x6129bad6, hex(a)
         assert m[o(a) + 6] == 24, hex(a)
         m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['sp_isdef' if a == 0x611d18a7 else 'fl_isdef'] - a)     # v0.24 film test 6: fl_isdef, then ed_isdef; split-tone row: the wheel's own "changed?" loop through sp_isdef (splitrow.s), then fl_isdef
+    # #208: reads of A-B (39) and G-M (132) for the WB '*': the super control panel, the shooting screen, then two more
+    # builders with the same test (analysis: not seen running in om-emu)
+    WB_STAR_SITES = [0x611d7c69, 0x611d7c76, 0x61234e87, 0x61234e94, 0x611d38d7, 0x611d38e4, 0x611dd3ea, 0x611dd3f7]
+    for a in WB_STAR_SITES:
+        assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == sy['gui_get'], hex(a)
+        assert m[o(a) + 5:o(a) + 7] == b'\xf0\x1c', hex(a)
+        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['fw_dst'] - a)
     ps = poly_sites(m, o)
     assert [v for _, v in ps] == [v for v in range(928, 976) if v not in (939, 951, 963)] and ps[-1][0] == 0x60b1d354, ps
     for a in (0x60b1d156, 0x60b1d1ff, 0x60b1d2a8):   # mov 939/951/963,d0; jmp 0x60b1d354 (the shared last read)

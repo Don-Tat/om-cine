@@ -1062,6 +1062,22 @@ TO_STANDARD, TO_COLOR = 'cdial:2 wait wait', 'cdial:1 wait wait'
 HP = 's1 wait wait'
 STANDARD_OWN_A1 = f's1 wait wait {TO_STANDARD} {HP} {WB_SCREEN_A_PLUS_1} expect:val:{AUTO_AB}=1'
 PAGE_TO_FILM_3 = 'right wait ' * 6 + 'ok wait wait'
+# #208: where a '*' is drawn: the WB menu's first seven modes (Auto, Sunny, Shade, Cloudy, Incandescent, Fluorescent,
+# Underwater) and its WB row on the left, the super control panel's WB cell (WB Auto), the shooting screen's WB Auto.
+WB_LIST_STARS = ('136,518,156,536', '246,518,266,526', '358,518,378,536', '470,518,490,530', '582,518,602,530',
+                 '698,518,718,536', '816,518,836,530')
+WB_ROW_STAR, WB_PANEL_STAR = '78,84,96,100', '398,326,414,340'
+WB_LIVE_STAR = '884,424,897,431'
+NO_INK = lambda *boxes: ' '.join(f'expect:noink:{b}' for b in boxes)
+INK = lambda *boxes: ' '.join(f'expect:ink:{b}' for b in boxes)
+WB_MENU_NO_STAR = NO_INK(WB_ROW_STAR, *WB_LIST_STARS)
+WB_MENU_AUTO_STAR = f'{INK(WB_ROW_STAR, WB_LIST_STARS[0])} {NO_INK(*WB_LIST_STARS[1:])}'
+# From the shooting screen: the panel, its WB cell, the WB menu (the panel's cursor on Picture Mode, or on WB already);
+# in the menu, the WB+- row's one step to A / B / G, OK back to the shooting screen.
+PANEL, TO_WB_MENU, WB_MENU_AGAIN = 'ok wait', 'right wait ok wait wait', 'ok wait wait'
+STEP_A, STEP_B = (f'down wait down wait ok wait {d} wait ok wait wait' for d in ('right', 'left'))
+SHADE_STEP_G = 'down wait ok wait up wait ok wait wait'    # Shade has no row between WB and WB+-
+PICK_FILM_3 = f'{PICK_FILM_1} {PICK_NEXT_FILM} {PICK_NEXT_FILM}'
 # Shooting menu 1 > Custom Mode > C1 > Assign > Set, from the shooting screen (as BOOT1_ASSIGN_C1), and the camera's
 # own WB screen again with the panel's cursor still on the WB cell.
 ASSIGN_C1 = 'menu wait' + ' right wait' * 7 + ' ok wait ok wait down wait ok wait ok wait menu wait menu wait menu wait wait'
@@ -1513,8 +1529,8 @@ def watch_hit_seen(hits):
 def film_wb_code_waits_for_the_first_look(hits):
     """Separate WB shifts (2026-11-21): from switch-on (WATCH from the lab's start), nothing answers or stores a film's
     WB shift before the first look (cm_go: the films in): no fw_gv (a film's shift given to the camera's screens), no
-    fw_sv (a slot's shift read, also for a photo), no fw_ued (a change by the camera's screens caught). After it they
-    run: the WB screen on a film reads and writes the film's shift."""
+    fw_sv (a slot's shift read, also for a photo), no fw_dif (the shift compared for the WB '*'), no fw_ued (a change by
+    the camera's screens caught). After it they run: the WB screen on a film reads and writes the film's shift."""
     names = [h[0] for h in hits]
     first = names.index('cm_go') if 'cm_go' in names else len(names)
     early = sorted({n for n in names[:first] if n != 'cm_go'})
@@ -2250,7 +2266,58 @@ TESTS = {
     # film reads and writes it (.ext15).
     'film-wb-code-waits-for-the-first-look': [
         Boot(f'wait wait s1 wait wait {PICK_FILM_1} {WB_SCREEN_A_PLUS_1} {HP} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'},
-             watch=('cm_go', 'fw_gv', 'fw_sv', 'fw_ued'), hits=film_wb_code_waits_for_the_first_look),
+             watch=('cm_go', 'fw_gv', 'fw_sv', 'fw_dif', 'fw_ued'), hits=film_wb_code_waits_for_the_first_look),
+    ],
+    # #208: the WB '*' on a film means changed. FILM 3 (Auto, B5) as built: none on the panel and in the WB menu, its B5
+    # still given to the menu (fw_gv). One step to A: on Auto only, the mode in use. One step back: none.
+    'wb-star-on-a-film-only-while-its-shift-is-changed': [
+        Boot(f's1 wait wait {PICK_FILM_3} {PANEL} {NO_INK(WB_PANEL_STAR)} last:{{fw_gv}} '
+             f'{TO_WB_MENU} expect:last:{{fw_gv}}:0=-5 {WB_MENU_NO_STAR} {STEP_A} expect:p:{SLOT1_AB}=fc '
+             f'{PANEL} {INK(WB_PANEL_STAR)} {WB_MENU_AGAIN} {WB_MENU_AUTO_STAR} {STEP_B} '
+             f'expect:p:{SLOT1_AB}=fb {PANEL} {NO_INK(WB_PANEL_STAR)} {WB_MENU_AGAIN} '
+             f'{WB_MENU_NO_STAR} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
+    ],
+    # #208: G-M alone counts, on the mode in use whatever its place in the list: FILM 2 (Shade, G4) none, at G5 on Shade only.
+    'wb-star-for-a-g-m-change-on-the-mode-in-use': [
+        Boot(f's1 wait wait {PICK_FILM_1} {PICK_NEXT_FILM} {PANEL} {TO_WB_MENU} {WB_MENU_NO_STAR} {SHADE_STEP_G} '
+             f'expect:p:{SLOT1_GM}=05 expect:p:{SLOT1_AB}=00 {PANEL} {WB_MENU_AGAIN} {INK(WB_ROW_STAR, WB_LIST_STARS[2])} '
+             f'{NO_INK(*WB_LIST_STARS[:2], *WB_LIST_STARS[3:])} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
+    ],
+    # #208: a COLOR without a film compares with 0: none, then A1 on Auto only.
+    'wb-star-on-a-color-without-a-film': [
+        Boot(f's1 wait wait {PANEL} {NO_INK(WB_PANEL_STAR)} {TO_WB_MENU} {WB_MENU_NO_STAR} {STEP_A} '
+             f'{PANEL} {INK(WB_PANEL_STAR)} {WB_MENU_AGAIN} {WB_MENU_AUTO_STAR} poweroff'),
+    ],
+    # #208: the shooting screen's WB Auto, which the screen shows for one drawing after a pick, so one check each:
+    # no '*' on an unchanged film though the camera's own shift is A1, one on the film changed by a step.
+    'wb-star-on-the-shooting-screen': [
+        Boot(f'{STANDARD_OWN_A1} {TO_COLOR} {PAGE_TO_FILM_3} {NO_INK(WB_LIVE_STAR)} {PANEL} '
+             f'{TO_WB_MENU} {STEP_A} {INK(WB_LIVE_STAR)} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
+    ],
+    # #208: films from camera memory at the power-on, FILM 3 changed by a step before any half-press: the '*' is on the
+    # shooting screen and the panel at once (camera, 2026-12-21, flashed build: none). The log names the shifts and the answer.
+    'wb-star-before-the-first-half-press': [
+        Boot(f's1 wait wait {PICK_FILM_3} {HP} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
+        Boot(f'wait wait wait {PANEL} {NO_INK(WB_PANEL_STAR)} {TO_WB_MENU} {STEP_A} {INK(WB_LIVE_STAR)} {PANEL} '
+             f'{INK(WB_PANEL_STAR)} {HP} poweroff',
+             expect=[r'^WB star: A-B -4, G-M 0; film A-B -5, G-M 0; changed yes; last on a screen: yes']),
+    ],
+    # #208: the camera's own A1 gives an unchanged film no '*' on the panel; on the camera's own picture mode it shows
+    # there and, in the WB menu, on Auto only, as on stock firmware.
+    'wb-star-of-the-camera-modes-not-on-a-film': [
+        Boot(f'{STANDARD_OWN_A1} {TO_COLOR} {PAGE_TO_FILM_3} {PANEL} {NO_INK(WB_PANEL_STAR)} menu wait wait '
+             f'{TO_STANDARD} {PANEL} {INK(WB_PANEL_STAR)} {TO_WB_MENU} {WB_MENU_AUTO_STAR} poweroff',
+             card={'LOOKS.BIN': 'LOOKS_WB'}),
+    ],
+    # #208: Natural straight after films with a shift, its own shifts 0: none.
+    'wb-star-none-on-natural-after-films': [
+        Boot(f's1 wait wait {PICK_FILM_3} {TO_STANDARD} {PANEL} {NO_INK(WB_PANEL_STAR)} '
+             f'{TO_WB_MENU} {WB_MENU_NO_STAR} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
+    ],
+    # #208: in video the panel keeps the camera's own '*' (its own A1), with an unchanged film on COLOR 1.
+    'wb-star-on-the-video-panel-as-stock': [
+        Boot(f'{STANDARD_OWN_A1} {TO_COLOR} {PAGE_TO_FILM_3} {HP} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
+        Boot(f'wait wait s1 wait wait {PANEL} {INK(WB_PANEL_STAR)} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
     # borders: the Border row steps -5..+5 (2026-11-18: - black, + white; right / left, no step past either end) into
     # COLOR 1's slot +50, and the value is kept over a power-off (saved at the half-press).

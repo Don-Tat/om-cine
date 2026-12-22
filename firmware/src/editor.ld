@@ -87,6 +87,7 @@ SECTIONS {
   .hook_rdb     0x611d1725 : { *(.hook_rdb) }
   .hook_si      0x6123043d : { *(.hook_si) }
   .hook_lv2     0x611d33d8 : { *(.hook_lv2) }
+  .hook_wbt     0x611d1efd : { *(.hook_wbt) }   /* #208: the WB menu's WB row, its '*' test -> fw_ttl */
   .hook_bga     0x6123825e : { *(.hook_bga) }   /* border preview: the grid builders' grid read -> bl_gv */
   .hook_bgb     0x611cb433 : { *(.hook_bgb) }
   .hook_bgc     0x611e44d7 : { *(.hook_bgc) }

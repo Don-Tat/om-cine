@@ -5756,6 +5756,156 @@ fw_sv:
 8:
  clr d0
  ret [],0
+/* ------------------------------------------------------------------ the WB '*' on a COLOR (#208). The camera draws it when
+ * a WB mode's A-B or G-M is not 0, so a film's built-in shift starred every mode. On a COLOR the '*' now means changed:
+ * only on the WB mode in use, while its shift differs from the film's own (from 0 without a film). Only the '*' checks
+ * are answered here: the values shown and the photo's reads stay fw_get's and fw_wbg's. */
+/* fw_pk: `call fw_pk,[],0`, a0 = a slot -> d0 = its WB shift, A-B and G-M in one number, 0 when it is off (+25 & 0x81
+ * != 1). Uses d1. */
+fw_pk:
+ movbu (25,a0),d0
+ and 0x81,d0
+ cmp 1,d0
+ bne 8f
+ movbu (26,a0),d0
+ asl 8,d0
+ movbu (27,a0),d1
+ or d1,d0
+ ret [],0
+8:
+ clr d0
+ ret [],0
+/* fw_two: `call fw_two,[d2,d3,a2,a3],20`, a0 = a COLOR's slot, a1 = P (as fw_cs gives them) -> d0 = its WB shift
+ * (fw_pk), d1 = its film's as built (0 without a film). Reads only. */
+fw_two:
+ mov a1,a2
+ mov a0,d2
+ sub a2,d2                        /* 32 + 64 k */
+ lsr 6,d2
+ call fw_pk,[],0
+ mov d0,d3                        /* the slot's */
+ call fl_film,[],0
+ cmp 0,d0
+ blt 1f
+ mov d0,d2
+ mov (LPTR,a2),a0
+ call fl_has,[],0
+ cmp 0,d0
+ beq 1f
+ asl 6,d2
+ mov (LPTR,a2),a0
+ add d2,a0
+ add 32 + 36 - 25,a0              /* the film's record as a slot: its +36..+38 are the slot's +25..+27 */
+ call fw_pk,[],0
+ mov d0,d1
+ mov d3,d0
+ ret [d2,d3,a2,a3],20
+1:
+ clr d1
+ mov d3,d0
+ ret [d2,d3,a2,a3],20
+/* fw_dif: `call fw_dif,[d2,d3,a2,a3],20`, a0, a1 as fw_two's -> d0 1 when the two differ, else 0. Reads only. */
+fw_dif:
+ call fw_two,[d2,d3,a2,a3],20
+ sub d1,d0
+ beq 1f
+ mov 1,d0
+1:
+ ret [d2,d3,a2,a3],20
+/* fw_star: `call fw_star,[d2,d3,a2,a3],20`, d0 = a stills fine-tune id - 1580 (0..25), a0 = the slot of the COLOR in use,
+ * a1 = P -> d0 1 for a '*'. The camera's checks read a mode's A-B and G-M and take either: the A-B read answers for
+ * both, the G-M read is 0. */
+fw_star:
+ cmp 13,d0
+ bcc 8f
+ mov a0,a2
+ mov a1,a3
+ add 1580,d0
+ mov 0x615d1944,a0                /* 13 x {mode, stills A-B id, movie id}: the id is in it */
+1:
+ mov (4,a0),d1
+ cmp d0,d1
+ beq 2f
+ add 12,a0
+ bra 1b
+2:
+ mov (a0),d2                      /* its WB mode */
+ mov 1578,d0
+ call sget,[],4
+ cmp d2,d0                        /* the one in use? */
+ bne 8f
+ mov a2,a0
+ mov a3,a1
+ call fw_dif,[d2,d3,a2,a3],20
+ ret [d2,d3,a2,a3],20
+8:
+ clr d0
+ ret [d2,d3,a2,a3],20
+/* fw_ttl: `call fw_ttl,[],4` from .hook_wbt (0x611d1efd, the WB menu's WB row on the left; the caller's frame is at
+ * (4,sp): (36) the menu, its +5252 not 0 for the movie WB, (88) A-B, (84) G-M) -> d0 not 0 for the '*'. Off a COLOR and
+ * for the movie WB: the camera's own test. */
+fw_ttl:
+ mov (4 + 36,sp),a0
+ movhu (5252,a0),d0
+ cmp 0,d0
+ bne 1f
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 1f
+ call fw_dif,[d2,d3,a2,a3],20
+ ret [],4
+1:
+ mov (4 + 88,sp),d0
+ mov (4 + 84,sp),d1
+ or d1,d0
+ ret [],4
+/* fw_dst: in place of the panel's and the shooting screen's `call gui_get,[d2,d3,a2,a3],28` for the A-B (39) and G-M
+ * (132) of the WB mode in use, read only for the '*' (build.py WB_STAR_SITES; d0 id, a0 out). On a COLOR in a photo
+ * mode: A-B 1 when the shift was changed, else 0, and G-M 0 (the camera takes either). Everything else: on to the stock
+ * read, in the same frame. fw_ws keeps the last answer for the debug log. */
+fw_dst:
+ mov d0,(4,sp)
+ mov a0,(8,sp)
+ movbu (cm_init),d0               /* the shooting screen also draws while the camera starts and the films load: the */
+ movbu (el_hold),d1               /* stock read until the first look put the films in (cm_go), or the early load did */
+ or d1,d0                         /* (el_hold: this task made it, and a shift can be changed before a half-press) */
+ beq 9f
+ call mx_photo,[],0
+ cmp 0,d0
+ beq 9f
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 9f
+ mov (4,sp),d1
+ clr d0
+ cmp 39,d1
+ bne 1f
+ call fw_dif,[d2,d3,a2,a3],20
+ mov d0,d1
+ inc d1
+ movbu d1,(fw_ws)
+1:
+ mov (8,sp),a0
+ mov d0,(a0)
+ clr d0                           /* read */
+ ret [d2,d3,a2,a3],28
+9:
+ clr d0
+ movbu d0,(fw_ws)
+ mov (4,sp),d0
+ mov (8,sp),a0
+ jmp gui_get
+ .balign 4
+fw_rds:                           /* return addresses of the reads for the '*' only */
+ .long 0x611d2234, 0x611d223f     /* the WB menu's list of modes, 7 shown: A-B, G-M */
+ .long 0x611d238d, 0x611d2398     /* 6 shown */
+ .long 0x612ce53e, 0x612ce579     /* the WB icon builders (analysis: not seen running in om-emu) */
+ .long 0x612d0115, 0x612d0150
+ .long 0x6120093d, 0x61200951
+FW_RDN = (. - fw_rds) / 4
+fw_ws:                            /* fw_dst's last answer: 0 the camera's own, 1 no '*', 2 a '*' */
+ .byte 0
+ .balign 2
 /* fw_get <- jmp from sl_get's chain for a stills fine-tune id 1580..1605, where it went on to vf_get (GetValue as it
  * came: d0 id, a0 facade, a1 out, `rets`): read by the camera's screens while the camera is on COLOR k -> the
  * slot's shift, d0 0. Everything else: on to vf_get as it came (MDR too). */
@@ -5772,12 +5922,38 @@ fw_get:
  call fw_cs,[d2,d3,a2,a3],20
  cmp 0,a0
  beq 7f
+ mov (16,sp),d0                   /* read only for a '*' (#208)? By the reader's return address */
+ cmp 0x611d2876,d0                /* the WB menu's A-B / G-M readers give the values shown too: by theirs */
+ beq 1f
+ cmp 0x611d28c2,d0
+ bne 2f
+1:
+ mov (36 + 20,sp),d0
+2:
+ mov fw_rds,a2
+ mov FW_RDN,d2
+3:
+ mov (a2),d1
+ cmp d0,d1
+ beq 4f
+ inc4 a2
+ add -1,d2
+ bne 3b
+ bra 5f
+4:
+ mov (4,sp),d0
+ add -1580,d0
+ call fw_star,[d2,d3,a2,a3],20
+ bra fw_gs
+5:
  mov (4,sp),d0
  add -1580,d0
  call fw_sv,[],0
  mov (4,sp),d1
  add -1580,d1
 fw_gv:                            /* (the tests' mark: d0 = the shift given, d1 = id - 1580) */
+ nop
+fw_gs:
  mov (12,sp),a1
  mov d0,(a1)
  mov (16,sp),d0
@@ -12723,6 +12899,76 @@ lg_top:
  LGD
  ret [d2,d3,a2,a3],24
 
+/* lg_wst: `call lg_wst,[d2,d3,a2,a3],24`: NOW's line on the WB '*' (#208): on a COLOR its shift, its film's, whether they
+ * differ (fw_dif), and fw_dst's last answer to the panel or the shooting screen. */
+lg_wst:
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 9f
+ mov a0,a2
+ mov a1,a3
+ LGS lg_ws0
+ mov a2,a0
+ mov a3,a1
+ call fw_two,[d2,d3,a2,a3],20
+ mov d1,d2
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws1
+ mov d2,d0
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws2
+ mov a2,a0
+ mov a3,a1
+ call fw_dif,[d2,d3,a2,a3],20
+ LGY
+ LGS lg_ws3
+ movbu (fw_ws),d0
+ mov lg_wsw,a0
+ call lg_nth,[],0
+ call lg_s,[],0
+9:
+ ret [d2,d3,a2,a3],24
+lg_wsp:                           /* `call lg_wsp,[d2,d3],12`: d0 = a shift (fw_pk) -> "A-B n, G-M n" */
+ mov d0,d3
+ LGS lg_wsa
+ mov d3,d0
+ lsr 8,d0
+ call lg_wsn,[d2,d3],12
+ LGS lg_wsg
+ mov d3,d0
+ call lg_wsn,[d2,d3],12
+ ret [d2,d3],12
+lg_wsn:                           /* `call lg_wsn,[d2,d3],12`: d0's low byte, signed, in decimal */
+ extb d0
+ mov d0,d2
+ cmp 0,d2
+ bge 1f
+ LGS lg_wsm
+ clr d0
+ sub d2,d0
+ mov d0,d2
+1:
+ mov d2,d0
+ LGD
+ ret [d2,d3],12
+lg_ws0:
+ .asciz "\r\nWB star: "
+lg_ws1:
+ .asciz "; film "
+lg_ws2:
+ .asciz "; changed "
+lg_ws3:
+ .asciz "; last on a screen: "
+lg_wsa:
+ .asciz "A-B "
+lg_wsg:
+ .asciz ", G-M "
+lg_wsm:
+ .asciz "-"
+lg_wsw:
+ .ascii "camera's own\000no\000yes\000"
+ .balign 4
+
 /* lg_now: `call lg_now,[d2,d3,a2,a3],24`: NOW: the shooting mode (and a custom mode's Save Settings), the picture mode
  * and its film, the film on each COLOR, the films with changes (fl_fch: the camera's '*'), the editor. */
 lg_now:
@@ -12846,6 +13092,7 @@ lg_now:
  call lg_gsn,[d2,d3,a2,a3],24     /* better grain g2: each COLOR's Film Grain strength and Grain Size */
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
  call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
+ call lg_wst,[d2,d3,a2,a3],24     /* #208: the WB '*' */
  call pi_txt,[d2,d3,a2,a3],24     /* peaking from the menu's line, then Film ISO's (isocard.s) */
 9:
  ret [d2,d3,a2,a3],24
@@ -25089,6 +25336,12 @@ bb_a0:
 bb_l:
  .space 4
 
+.section .hook_wbt,"ax"
+ call fw_ttl,[],4                 /* #208: stock 0x611d1efd: mov (88,sp),d0; cmp 0,d0; bne 0x611d1f1a; mov (84,sp),d0;
+                                   * cmp 0,d0; bne 0x611d1f1a (the WB menu's WB row: with a '*' or not) */
+ cmp 0,d0
+ bne . + 20                       /* 0x611d1f1a: with a '*' */
+ nop
 .section .hook_bga,"ax"
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x6123825e: call 0x610fd8ef,[d2,d3,a2,a3],28 (grid builder 0x612380bf) */
 .section .hook_bgb,"ax"
