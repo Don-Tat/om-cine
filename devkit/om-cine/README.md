@@ -137,3 +137,23 @@ False colour uses these inclusive 8-bit display luma ranges. These are project d
 | Remaining codes | Greyscale |
 
 The palette test measures the interior of each of 256 constant-luma patches. Export to 4:2:0 can blend colours at patch boundaries. The edge test checks strong and weak steps against two thresholds. The 95-frame taxi replay yielded identical decoded clean-frame SHA-256 hashes for all three modes.
+
+## E147 live-view injection
+
+Use the newer standalone emulator (source 2), provision its E147 resources and point EMU at its emu directory. Use Node 24, FFmpeg and a new output path.
+
+```sh
+node live.mjs "$EMU" input.mp4 session
+python3 verify_live.py session
+```
+
+To test a film, supply a clean MP4 from render.py as input. The grade is baked into the input on the host. Feeding a monitor file instead also bakes in those monitoring graphics.
+
+The adapter switches to Movie, selects S-SCENE and provides 1620×1080 packed YUYV rows through the session's scene_render method. PlaySession.scene_frame loads the existing live-view bank. The emulator composites the E147 GUI and input at the TFT boundary with A15 enabled. The REC button is pressed twice. Counter-region bounds follow test/test_moviedial.mjs. Only the local session is adapted. The emulator checkout and firmware remain unchanged.
+
+- before.png and after.png show standby. display.mp4 is a host export of the 900×600 display during REC. No movie is written to the virtual card.
+- trace.json records input indices, composite and counter-region hashes, lab timestamps and the S-MOVFRAMES recording interval. The verifier checks ordering, boundaries, counter activity, output sizes and decoded counts.
+- The source is predecoded at 15 fps, limited to 60 samples (four seconds, about 310 MB temporary space). Each sample is held through histogram reads and display boundary advances to avoid losing frames. Playback is fixed at 15 fps. Lab time may jitter and wall-clock execution can be much slower.
+- The preview substitutes display pixels. Sensor exposure, autofocus, film development and hardware compression are outside this test. GUI indications such as 4K are emulated settings and do not describe the exported clip.
+
+Verified on the CC0 taxi motion source (53 samples) and its shorter Portra 400 LookLab export (48 samples). Both passed verify_live.py. An earlier clock-only implementation skipped input 19 and repeated input 20. test_live.py covers that regression, a frozen counter region and the exclusive stop boundary.

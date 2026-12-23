@@ -1,0 +1,109 @@
+// E147 display experiment. The emulator owns the live-view bank and composition.
+import {openSync, readSync, closeSync, writeFileSync, mkdirSync, statSync, mkdtempSync, rmSync, readFileSync} from 'node:fs';
+import {resolve, join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+
+const [dir, input, output] = process.argv.slice(2);
+if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY');
+process.env.OM_EMU_MODEL = 'E147';
+const root = pathToFileURL(resolve(dir)+'/');
+const load = path => import(new URL(path, root));
+const hash = data => createHash('sha256').update(data).digest('hex');
+if (hash(readFileSync(new URL('src/lab/camapp.mjs',root))) !==
+    '759fb84b52f67e7eff8ac4fa45f04f5c4c42f00c898a449224c0b612d568ae34') throw Error('Use locked emulator index 2');
+const env = await load('checks/lib/env.mjs');
+const {Player} = await load('src/lab/player.mjs');
+const {PLAYER_PARSER} = await load('scenarios/session_replay.mjs');
+const {LV_SCALED} = await load('src/lab/display.mjs');
+const [w,h] = LV_SCALED.tft[0], size = w*h*2, fps = 15;
+const ff = (...args) => execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args]);
+mkdirSync(output);
+const tmp = mkdtempSync(join(tmpdir(),'omcine-'));
+let fd, pl;
+try {
+  const path = join(tmp,'frames');
+  ff('-i',resolve(input),'-map','0:v:0','-vf',
+     `fps=${fps},scale=${w}:${h}:force_original_aspect_ratio=decrease:out_range=full:out_color_matrix=bt601,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,format=yuyv422`,
+     '-frames:v','60','-f','rawvideo',path);
+  const count = statSync(path).size/size;
+  if (!Number.isInteger(count) || count < 2) throw Error('Need at least two frames');
+  fd = openSync(path,'r');
+  pl = new Player({...PLAYER_PARSER,no_browser:true,idle:'off',a15:'on',out:'<out>',no_wait_on_error:true},
+    {rom:env.loadImage(),resBlock:env.loadBlock(),nand:env.loadNand(),createHash,wallClock:()=>performance.now()/1000});
+  pl.open_session();
+  const s = pl.session, lab = s.lab, ca = s.camapp;
+  const now = () => lab.lab_time();
+  const until = end => { while (now()<end) s.idle_slice(Math.min(end,now()+50e6)); };
+  const idle = ms => until(now()+ms*1e6);
+  const rec = () => { s.key('rec','down'); ca.pump(); idle(100); s.key('rec','up'); ca.pump(); };
+  idle(1000);
+  pl.run_input({type:'switch',id:'still_movie',value:1});
+  ca.pump(); idle(1500);
+  let requested = 0, index = -1, rows;
+  // Hold a sample across to_boundary() and any intervening histogram reads.
+  const step = () => requested;
+  s.scene_step = () => ({step:step(), t:now()/1e9});
+  s.scene_render = () => {
+    const i = step();
+    if (index !== i) {
+      const buf = Buffer.alloc(size);
+      if (readSync(fd,buf,0,size,i*size)!==size) throw Error('Short frame');
+      rows = Array.from({length:h},(_,y)=>buf.subarray(y*w*2,(y+1)*w*2));
+      index = i;
+      s.scene.frame_no++;
+    }
+    return [w,h,rows];
+  };
+  s.scene_input({liveview:true});
+  const log = [], movie = join(tmp,'preview.yuv');
+  const counter = [];
+
+  function ffStill(label,yuv) {
+    const file = join(tmp,label+'.yuv');
+    writeFileSync(file,yuv);
+    ff('-f','rawvideo','-pix_fmt','yuv444p','-s','900x600','-i',file,
+       '-frames:v','1',join(output,label+'.png'));
+  }
+  function capture(label) {
+    const [width,height,raw] = s.frame('boundary',true);
+    const n = width*height, yuv = Buffer.alloc(n*3);
+    for (let i=0;i<n;i++) {
+      yuv[i]=raw[i*4]; yuv[n+i]=raw[i*4+1]; yuv[2*n+i]=raw[i*4+2];
+    }
+    if (width!==900 || height!==600) throw Error('Expected E147 TFT');
+    const box = createHash('sha256');
+    for (let y=4;y<36;y++) box.update(yuv.subarray(y*width+120,y*width+280));
+    counter.push(box.digest('hex'));
+    if (label.startsWith('frame')) writeFileSync(movie,yuv,{flag:'a'});
+    else ffStill(label,yuv);
+    log.push({label,width,height,ns:now(),index,hash:hash(yuv)});
+    if (log.length<=2) console.log(log.at(-1));
+  }
+  capture('before');
+  rec(); idle(400);
+  if (!ca.movframes || ca.movframes.stopped!==null) throw Error('REC did not start');
+  const start = now();
+  for (let i=0;i<count;i++) {
+    until(start+Math.ceil(i*1e9/fps));
+    requested = i;
+    capture('frame'+i);
+    if (index !== i) throw Error('Frame was not consumed: '+i);
+  }
+  rec(); idle(2000); capture('after');
+  if (ca.movframes.stopped===null || !ca.movframes_writes) throw Error('No recorded interval');
+  const {width,height} = log[0];
+  const {t0, stopped} = ca.movframes;
+  if (log.slice(1,-1).some(f => f.ns < t0 || f.ns >= stopped)) throw Error('Outside REC');
+  if (new Set(counter.slice(1,-1)).size < 2 && count >= 30) throw Error('Counter unchanged');
+  ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
+     '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
+  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,recording:ca.movframes,log},null,2));
+  console.log('Done',count,ca.movframes);
+} finally {
+  if (fd!==undefined) closeSync(fd);
+  rmSync(tmp,{recursive:true,force:true});
+  if (pl?.session) pl.close_session();
+}

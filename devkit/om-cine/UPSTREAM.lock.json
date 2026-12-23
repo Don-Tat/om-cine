@@ -98,6 +98,21 @@
       "source": 4,
       "path": "tools/test/emu_test.py",
       "git_blob": "ee299eb6706ebca793ac74aef0a3c64bb7c254cf"
+    },
+    {
+      "source": 2,
+      "path": "emu/src/lab/play.mjs",
+      "git_blob": "ad1a9cebbdd19e904dd20dcd9fccbf4ab15eb620"
+    },
+    {
+      "source": 2,
+      "path": "emu/src/lab/display.mjs",
+      "git_blob": "3394a8d7c44980f4657c94da2ddfb919a8452c4a"
+    },
+    {
+      "source": 2,
+      "path": "emu/src/lab/camapp.mjs",
+      "git_blob": "af7c4d1b0a2b5fb60fb1dd8f648e0d9233297634"
     }
   ]
 }

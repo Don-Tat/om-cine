@@ -1,0 +1,27 @@
+import unittest
+
+from verify_live import validate
+
+
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = [dict(index=i, label=f'frame{i}', ns=i+2) for i in range(30)]
+        self.trace = dict(count=30, counter=['idle']+['a']*15+['b']*15+['idle'],
+                          recording=dict(t0=1, stopped=32),
+                          log=[dict(label='before', ns=0), *self.rows, dict(label='after', ns=33)])
+
+    def test_order(self):
+        self.assertEqual(validate(self.trace), 30)
+        self.rows[19]['index'] = 20
+        with self.assertRaisesRegex(ValueError, 'Skipped'):
+            validate(self.trace)
+
+    def test_stop_boundary(self):
+        self.rows[-1]['ns'] = 32
+        with self.assertRaisesRegex(ValueError, 'time'):
+            validate(self.trace)
+
+    def test_frozen_counter(self):
+        self.trace['counter'][1:-1] = ['a']*30
+        with self.assertRaisesRegex(ValueError, 'frozen'):
+            validate(self.trace)
