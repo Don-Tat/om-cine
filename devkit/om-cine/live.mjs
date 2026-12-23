@@ -6,8 +6,9 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
-const [dir, input, output] = process.argv.slice(2);
-if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY');
+import {prepare, displayFrame, saveCard} from './record.mjs';
+const [dir, input, output, plan, web] = process.argv.slice(2);
+if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY [SCHEDULE.json [WEB_SRC]]');
 process.env.OM_EMU_MODEL = 'E147';
 const root = pathToFileURL(resolve(dir)+'/');
 const load = path => import(new URL(path, root));
@@ -18,7 +19,7 @@ const env = await load('checks/lib/env.mjs');
 const {Player} = await load('src/lab/player.mjs');
 const {PLAYER_PARSER} = await load('scenarios/session_replay.mjs');
 const {LV_SCALED} = await load('src/lab/display.mjs');
-const [w,h] = LV_SCALED.tft[0], size = w*h*2, fps = 15;
+const [w,h] = LV_SCALED.tft[0], size = plan ? 640*360*4 : w*h*2, fps = 15;
 const ff = (...args) => execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args]);
 mkdirSync(output);
 const tmp = mkdtempSync(join(tmpdir(),'omcine-'));
@@ -26,10 +27,14 @@ let fd, pl;
 try {
   const path = join(tmp,'frames');
   ff('-i',resolve(input),'-map','0:v:0','-vf',
+     plan ? 'fps=15,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,format=rgba' :
      `fps=${fps},scale=${w}:${h}:force_original_aspect_ratio=decrease:out_range=full:out_color_matrix=bt601,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,format=yuyv422`,
      '-frames:v','60','-f','rawvideo',path);
   const count = statSync(path).size/size;
   if (!Number.isInteger(count) || count < 2) throw Error('Need at least two frames');
+  const grade = plan && await prepare(JSON.parse(readFileSync(plan,'utf8')),count,web);
+  const clean = join(tmp,'clean.rgba');
+  let graded;
   fd = openSync(path,'r');
   pl = new Player({...PLAYER_PARSER,no_browser:true,idle:'off',a15:'on',out:'<out>',no_wait_on_error:true},
     {rom:env.loadImage(),resBlock:env.loadBlock(),nand:env.loadNand(),createHash,wallClock:()=>performance.now()/1000});
@@ -49,8 +54,12 @@ try {
   s.scene_render = () => {
     const i = step();
     if (index !== i) {
-      const buf = Buffer.alloc(size);
+      let buf = Buffer.alloc(size);
       if (readSync(fd,buf,0,size,i*size)!==size) throw Error('Short frame');
+      if (grade) {
+        graded = grade(i,buf);
+        buf = displayFrame(graded.data);
+      }
       rows = Array.from({length:h},(_,y)=>buf.subarray(y*w*2,(y+1)*w*2));
       index = i;
       s.scene.frame_no++;
@@ -79,7 +88,7 @@ try {
     counter.push(box.digest('hex'));
     if (label.startsWith('frame')) writeFileSync(movie,yuv,{flag:'a'});
     else ffStill(label,yuv);
-    log.push({label,width,height,ns:now(),index,hash:hash(yuv)});
+    log.push({label,width,height,ns:now(),index,film:graded?.name,hash:hash(yuv)});
     if (log.length<=2) console.log(log.at(-1));
   }
   capture('before');
@@ -91,6 +100,7 @@ try {
     requested = i;
     capture('frame'+i);
     if (index !== i) throw Error('Frame was not consumed: '+i);
+    if (grade) writeFileSync(clean,graded.data,{flag:'a'});
   }
   rec(); idle(2000); capture('after');
   if (ca.movframes.stopped===null || !ca.movframes_writes) throw Error('No recorded interval');
@@ -100,7 +110,12 @@ try {
   if (new Set(counter.slice(1,-1)).size < 2 && count >= 30) throw Error('Counter unchanged');
   ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
      '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
-  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,recording:ca.movframes,log},null,2));
+  let card;
+  if (grade) {
+    const {cardImage} = await load('src/lab/sdcard.mjs');
+    card = await saveCard(load,cardImage(s.storage.card),output,clean,fps);
+  }
+  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,recording:ca.movframes,log},null,2));
   console.log('Done',count,ca.movframes);
 } finally {
   if (fd!==undefined) closeSync(fd);

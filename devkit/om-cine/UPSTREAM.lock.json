@@ -113,6 +113,21 @@
       "source": 2,
       "path": "emu/src/lab/camapp.mjs",
       "git_blob": "af7c4d1b0a2b5fb60fb1dd8f648e0d9233297634"
+    },
+    {
+      "source": 2,
+      "path": "emu/src/lab/sdcard.mjs",
+      "git_blob": "ef4f16d4052d918276074ce9c7910009b1bf3fd5"
+    },
+    {
+      "source": 2,
+      "path": "emu/src/lab/cardfs.mjs",
+      "git_blob": "239d9abb57b660057439a05a78ea7ad02a4e7217"
+    },
+    {
+      "source": 2,
+      "path": "emu/refs/volume.mjs",
+      "git_blob": "40a446f85276873cbeaa43cbfcab5e2a7d6fd34b"
     }
   ]
 }

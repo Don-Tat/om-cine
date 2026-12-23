@@ -1,5 +1,6 @@
 """Check a live.mjs E147 capture, including decoded display frames."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -30,15 +31,25 @@ def validate(report):
 
 
 def verify(directory):
-    count = validate(json.loads((directory/'trace.json').read_text()))
-    for name in ('before.png', 'display.mp4', 'after.png'):
+    report = json.loads((directory/'trace.json').read_text())
+    count = validate(report)
+    files = ['before.png', 'display.mp4', 'after.png']
+    if 'card' in report:
+        clean = (directory/'clean.mp4').read_bytes()
+        if hashlib.sha256(clean).hexdigest() != report['card']['sha256']:
+            raise ValueError('Clean stream differs from original card readback')
+        if not (directory/'movie.omsd').is_file():
+            raise ValueError('Missing virtual card')
+        files.append('clean.mp4')
+    for name in files:
         stream, = json.loads(subprocess.check_output([
             'ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v',
             '-show_entries', 'stream=width,height,nb_read_frames,avg_frame_rate',
             '-of', 'json', str(directory/name)]))['streams']
         video = name.endswith('mp4')
-        if (stream['width'], stream['height']) != (900, 600):
-            raise ValueError(f'Unexpected TFT dimensions in {name}')
+        expected = (640, 360) if name == 'clean.mp4' else (900, 600)
+        if (stream['width'], stream['height']) != expected:
+            raise ValueError(f'Unexpected dimensions in {name}')
         if int(stream['nb_read_frames']) != (count if video else 1):
             raise ValueError(f'Unexpected decoded count in {name}')
         if video and Fraction(stream['avg_frame_rate']) != 15:

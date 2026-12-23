@@ -157,3 +157,21 @@ The adapter switches to Movie, selects S-SCENE and provides 1620×1080 packed YU
 - The preview substitutes display pixels. Sensor exposure, autofocus, film development and hardware compression are outside this test. GUI indications such as 4K are emulated settings and do not describe the exported clip.
 
 Verified on the CC0 taxi motion source (53 samples) and its shorter Portra 400 LookLab export (48 samples). Both passed verify_live.py. An earlier clock-only implementation skipped input 19 and repeated input 20. test_live.py covers that regression, a frozen counter region and the exclusive stop boundary.
+
+## Film switching and a virtual-card copy
+
+With the same E147 setup, add a JSON schedule as the fourth argument. Use a new output directory and a source long enough to reach every scheduled frame.
+
+```sh
+node live.mjs "$EMU" input.mp4 switched switch.json
+python3 verify_live.py switched
+node --test test_record.mjs
+```
+
+Each pair in switch.json gives a zero-based 15 fps input index and a LookLab film name. A null name restores the source. Changes must be in increasing order. Pass an empty array for an ungraded recording. Omitting the schedule entirely preserves the original display-only pipeline. For separate checkouts the optional fifth argument is a trusted LookLab webapp/src directory. Set OM_CINE_WEB for the Node tests when using separate checkouts.
+
+With a schedule, the host decodes 640×360 SDR frames and evaluates the current LookLab recipe as each sample enters the scene. The graded pixel buffer feeds both the TFT scene and an independent clean stream before the emulator draws its GUI. Changes are scripted on the host. Camera menu selection and native film development remain unverified.
+
+After stop, FFmpeg encodes the buffered samples as a silent H.264 clean.mp4. The adapter snapshots the session card, writes DCIM/100OMCIN/OC000001.MP4 to a detached copy using cardfs, saves movie.omsd and checks the reopened bytes via refs/volume.mjs. It refuses to replace an existing movie. trace.json records per-frame look names and a clean file digest. The standalone verifier checks the digest, card presence and both videos. The full card byte comparison occurs during capture. This exercises virtual filesystem interoperability. It does not test the camera encoder, DCF playback, sustained writes or the card's physical limits.
+
+The taxi test produced 53 ordered samples on both paths. Frames 0–11 used source colour, 12–25 Portra 400, 26–39 Velvia 50 and 40–52 source colour. The restored movie matched all 838275 bytes of the clean export.
