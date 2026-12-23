@@ -1,0 +1,103 @@
+{
+  "sources": [
+    {
+      "repo": "androidfanman/caduceus-om3",
+      "commit": "a66d3a1fd0c76c3084e091096164a0f81c2724c0",
+      "emulator": "88e6502611d3b89d2676218b5e51756e7720735a"
+    },
+    {
+      "repo": "cakelesscoder/caduceus-ep7",
+      "commit": "6ca5b4a8ea33475082374ccedc86dfb7e334f06e"
+    },
+    {
+      "repo": "flatpanda/om-emu",
+      "commit": "80b77ccf67789dde791e4bc71c7c85ed1e370375"
+    },
+    {
+      "repo": "buburun/caduceus-om3",
+      "commit": "5bdbd26a4db7ada27060c7c468f00d832fdf4de9",
+      "emulator": "0819080133f6ca7edd455dfdfa209bd9eed291cc"
+    },
+    {
+      "repo": "androidfanman/caduceus-om3",
+      "commit": "65040ede1a4d28aab989c6531c9f18f8f1f4f247",
+      "emulator": "0819080133f6ca7edd455dfdfa209bd9eed291cc"
+    }
+  ],
+  "firmware": {
+    "STOCK_SHA": "8c133084414533159f587bf46bfb4152714c4074312a47c8d8503e33d605696d",
+    "MAIN_SHA": "5e8d376e9111a44ac0352f26030d7c1b17026d42c45f3600cfa02a0e8c5b7d59"
+  },
+  "files": [
+    {
+      "source": 0,
+      "path": "firmware/build.py",
+      "git_blob": "93dbb0a65003b01a95df7877481660116408f83f"
+    },
+    {
+      "source": 0,
+      "path": "firmware/src/editor.ld",
+      "git_blob": "08557d6114d71521fee4c16faf72553be165a65c"
+    },
+    {
+      "source": 0,
+      "path": "tools/emulator/om-emu.pin",
+      "git_blob": "61544ac73840bc76a5165fe882cbd48e3bd4baab"
+    },
+    {
+      "source": 0,
+      "path": "tools/test/emu_test.py",
+      "git_blob": "a13b81dcc871457e6491373ade6528eb802d2da4"
+    },
+    {
+      "source": 1,
+      "path": "patches/v026_movie/build.py",
+      "git_blob": "2adc81529a080e8b894a6fe2707fcc84de57ec50"
+    },
+    {
+      "source": 2,
+      "path": "emu/test/test_moviedial.mjs",
+      "git_blob": "51312793c6fcfbdc3ab51a023fd93dea3d1aa704"
+    },
+    {
+      "source": 3,
+      "path": "firmware/build.py",
+      "git_blob": "45ec51efa60add1d493bf34a233f32cba44b63ba"
+    },
+    {
+      "source": 3,
+      "path": "firmware/src/editor.ld",
+      "git_blob": "4e2e202f7048fb2b292cdecf7b229a9cb06bb599"
+    },
+    {
+      "source": 3,
+      "path": "tools/emulator/om-emu.pin",
+      "git_blob": "1ded3bb289410a21e6ac4c269ac28a383658bd7b"
+    },
+    {
+      "source": 3,
+      "path": "tools/test/emu_test.py",
+      "git_blob": "53c1c03e3aee9321113525b94bc1a198a73cda6d"
+    },
+    {
+      "source": 3,
+      "path": "research/NOTES.md",
+      "git_blob": "f692615a4584390f97519ea08fb1024a8529abde"
+    },
+    {
+      "source": 4,
+      "path": "firmware/src/editor.ld",
+      "git_blob": "d37d9ed753ad7f0359a23e5384d9a547a51e5430"
+    },
+    {
+      "source": 4,
+      "path": "tools/emulator/om-emu.pin",
+      "git_blob": "1ded3bb289410a21e6ac4c269ac28a383658bd7b"
+    },
+    {
+      "source": 4,
+      "path": "tools/test/emu_test.py",
+      "git_blob": "ee299eb6706ebca793ac74aef0a3c64bb7c254cf"
+    }
+  ]
+}
