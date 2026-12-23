@@ -1,0 +1,48 @@
+# OM-Cine research lab
+
+Read-only checks for OM-3 E147 v1.1. No firmware, card images or clips are distributed. Run from this directory with Python 3.10+ and FFmpeg with ffprobe, trace_headers, libx264 and 10-bit libx265.
+
+```sh
+python3 -m unittest discover -v
+python3 check.py --source 0 ../.. --stock "$STOCK" --decoded "$DECODED"
+python3 probe.py factory "$DECODED"
+python3 probe.py baseline "$BUILD/main.bin"
+python3 probe.py pr51 "$HISTORICAL_BUILD/main.bin"
+python3 space.py ../.. "$BUILD"
+python3 clip.py "$MOV"
+```
+
+Use absolute paths. STOCK is the official v1.1 download and DECODED is its decoded main block. BUILD and HISTORICAL_BUILD are separate output directories from firmware/build.py at source indices 0 and 3. Use GNU binutils 2.42 targeting mn10300-elf and the same stock input. See [research setup](../../research/README.md). Source checks inspect Git objects at locked commits, independent of working tree edits. Repeat --source INDEX REPO for other local clones holding those commits. The firmware checks reject unfamiliar hashes.
+
+## Timeline and evidence
+
+- **CINE-001**. UPSTREAM.lock.json pins OM-3, E-P7, OM-Emu, [PR 51](https://github.com/androidfanman/caduceus-om3/pull/51) and a historical comparison revision. Use the emulator specified for each build. The newer standalone movie tests use index 2.
+- **CINE-002**. Both stock hashes verified. Two baseline builds in separate directories compared identical with cmp for main.bin and E1479999.BIN. Main hashes are in probe.py. Baseline package SHA-256 was cd284f6dc8978021af05030f9deb441ed018a27c01274b9663f355e506347312. This checks repeatability on one host.
+- **CINE-003**. [Section report](sections.csv) measures linked payloads against build.py boundaries and the actual section 4 loaded end for ext16. The last column counts differences between linker blobs and final image after build-time edits. Remaining bytes include alignment slack and confer no allocation rights. ext12 shrank from 262144 to 131072 bytes with 2792 remaining. Recheck ownership, boot order and alignment before adding menu code.
+- **CINE-004**. Rebuild the historical branch separately. Run the video cases below using its emulator pin. The debug line scales a reference input of 100000000 bps. It cannot measure storage throughput.
+- **CINE-005**. Verified all three images against the rule record and six value pairs from [the historical builder](https://github.com/buburun/caduceus-om3/blob/5bdbd26a4db7ada27060c7c468f00d832fdf4de9/firmware/build.py#L395-L404). Factory and baseline both force setting 1361 to 254 for inputs 0, 252, 251, 253 and 254 under codec 2131=1. Input 255 survives. PR 51 preserves all six. Only four bytes differ within this table. Next isolate this rule in an emulator fixture, exercise both codec directions and reboot, and require unchanged bitrate and menu data.
+- **CINE-006**. Compare MOV nclc/nclx declarations against initial H.264 or HEVC sequence parameters. Generated AVC matched and a deliberately conflicting Main 10 stream had matrix 9 versus container 1. Missing or ambiguous evidence can be inconclusive. A match covers declared fields only. Require original camera clips, fixed exposure/WB, matched chart frames and a neutral control before inferring a baked look. Check later sequence changes separately.
+- **CINE-007**. Keep bitrate independent until repeatable file measurements, dropped-frame checks and thermal evidence exist. Do not infer encoder limits from menu choices.
+- **CINE-008**. Run OM_EMU_MODEL=E147 node emu/test/test_moviedial.mjs with rec, recp and sq separately at index 2. Movie-dial rec passed 21/21 and S&Q sq passed 31/31. recp stopped at test_moviedial.mjs:400 because setting 48 references unmodelled object 2100. Resolve its storage mapping before asserting P-mode parity.
+
+## Regression notes
+
+Run tools/test/emu_test.py BUILD_DIR --only followed by the named cases in each checkout. Local tests used source archives. The runner's Git HEAD check was replaced locally with a check of the archive commit comment against the emulator pin and every archived regular file against the extracted tree. Normal Git checkouts should use the original pin check.
+
+Baseline passed video-keeps-the-stock-tables, video-boot-after-photo-boot, live-view-gates-wait-for-section-6, patch-audit, static:hook-list, static:loader-end and static:section-order. static:changed-bytes initially failed. All 15 missing low bytes are the label pointer at offset 12 of movie variants 16–31 except 23 in [dial_swap_menu](../../firmware/build.py#L1346-L1355). Each changes from 0x61571540 to 0x60aa2898 inside loaded ext16. Extending those 15 reviewed ranges back one byte passed changed_bytes on the same image. No executable changes.
+
+For monitoring, require a verified preview buffer and separation from recorded pixels before overlay work. For open gate, require sensor mode, active area, stride, buffer capacity and encoder dimensions. None of these tests establish full-height readout or hardware recording safety.
+
+### Historical PR 51 cases
+
+All five cases below and video-boot-after-photo-boot passed on the historical build.
+
+| Test | Observed debug result |
+| --- | --- |
+| video-bitrate-stock-by-default | 100000000 bps |
+| video-bitrate-high | 150000000 bps |
+| video-bitrate-medium | 66666666 bps |
+| video-bitrate-low | 33333333 bps |
+| video-h265-keeps-picture-mode | Codec 1, choice 9, picture-mode range 0, 100000000 bps |
+
+These results establish the historical menu and setting behavior in emulation. They do not demonstrate E-P7 film bank compatibility, correct colour rendering or 10-bit output from the camera.
