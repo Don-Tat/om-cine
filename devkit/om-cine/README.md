@@ -95,3 +95,20 @@ BASE_EMU points to the pinned emu subdirectory. Each arm starts with fresh virtu
 | Bitrate choice 1288 in both | 9 | 9 | 9 | 9 | 9 |
 
 This verifies standard-range retention via the settings API. A direct debugger experiment stopped away from its expected return address and was excluded. Next verify selection through the menu and persistence of a specific look. Neither the table nor the synthetic preview establishes that the ISP applies it to a recording.
+
+## Local footage, LookLab films and waveform
+
+Run from devkit/om-cine with Node 24, FFmpeg and the rec.json or sq.json produced above.
+
+```sh
+node look.mjs ../../webapp/src
+python3 render.py rec.json street --source input.mov --film "Portra 400" --waveform
+python3 render.py rec.json reference --source input.mov
+python3 -m unittest discover -v
+```
+
+Use a fresh output directory per run. Omit --film for the ungraded reference. The clean file includes the selected grade and excludes monitoring graphics. The optional waveform measures post-grade 8-bit luma before the guides or zebra pass. Each take starts at the beginning of the input, samples by timestamps at the emulator capture rate, and plays at its playback rate. Use square-pixel SDR clips at least as long as the take. Short clips fail count verification and may leave partial files. No audio or HDR conversion is provided.
+
+look.mjs streams 640×360 RGBA frames through the repository's [filmLook](../../webapp/src/om3films.ts) and [renderLook](../../webapp/src/preview.ts) with OM-3 advice enabled. Use --web only with trusted LookLab source since Node executes it. If testing from a separate archive, set OM_CINE_WEB to its absolute webapp/src path for unittest. This is an offline, display-referred approximation. The input is already developed and scaled. It does not enter the emulated sensor, firmware or encoder.
+
+The pinned library lists 68 recipes. Portra 400, Velvia 50 and CineStill 800T each produced 95-frame clean and monitor outputs at 30000/1001 fps using a motion clip made from the [CC0 taxi sample](../../webapp/public/samples/CREDITS.md). The test suite also exercises a 24 fps input with 59.94 capture and 29.97 playback, comparing the first three decoded frames for the film effect and overlay isolation.

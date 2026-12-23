@@ -29,3 +29,23 @@ class MovieTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(dict(code=30, fps=30000/1001, playback=30000/1001,
                         frames=300, t0=0, stopped=1000000000), 'invalid')
+
+    def test_film_and_scope(self):
+        import os
+        web = Path(os.environ.get('OM_CINE_WEB', Path(__file__).resolve().parents[2]/'webapp/src'))
+        clip = dict(code=30, fps=60000/1001, playback=30000/1001,
+                    frames=5, t0=0, stopped=100000000)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/'input.mov'
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                            'testsrc2=size=320x180:rate=24', '-frames:v', '8',
+                            '-c:v', 'libx264', str(source)], check=True)
+            render(clip, root/'plain', source)
+            render(clip, root/'film', source, 'Portra 400', web)
+            render(clip, root/'scope', source, 'Portra 400', web, waveform=True)
+            def read(name):
+                return pixels('-i', str(root/(name+'.mp4')))
+            self.assertTrue(read('plain-clean') != read('film-clean'))
+            self.assertTrue(read('scope-clean') == read('film-clean'))
+            self.assertTrue(read('scope-monitor') != read('film-monitor'))
