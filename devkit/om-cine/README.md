@@ -63,3 +63,35 @@ The adapter observes CamApp.movframes assignments during the upstream movie dial
 FFmpeg generates a moving 640×360 test pattern at capture speed. Each frame is presented once at the playback rate. The clean and monitor outputs are lossless H.264 MP4s. Only the monitor applies stripes above 8-bit luma 210 and a 640×268 guide. The renderer reads back counts and rates with ffprobe. test_movie.py also compares clean pixels against the source and checks the white guide.
 
 This is an offline timing replay. There is no sensor, sound, TruePic processing, camera encoder, live display injection or card throughput simulation. To test actual film colour, first establish where a preview transform can be compared with recorded chart footage. Treat synthetic overlays as host-side prototypes.
+
+### Verified replay results
+
+All 21 rec and 31 sq assertions passed with the observer attached. Both rendered outputs per take decoded to the counts and playback rates below. The frame counts are computed from the emulator's start and stop timestamps, not measurements of physical frames.
+
+| Session | Capture fps | Playback fps | Frames per output |
+| --- | ---: | ---: | ---: |
+| rec | 29.970 | 29.970 | 95 |
+| sq 0 | 59.940 | 29.970 | 229 |
+| sq 1 | 14.985 | 29.970 | 57 |
+| sq 2 | 119.880 | 59.940 | 459 |
+| sq 3 | 29.970 | 29.970 | 114 |
+
+## CINE-005 paired settings replay
+
+Use the baseline build, its card0.omsd from the emulator test runner, and the **baseline emulator pin** (88e6502), distinct from the synthetic preview revision. From this directory run both arms.
+
+```sh
+python3 retention.py ../../tools/emulator/session_ed1.mjs "$BASE_EMU" "$BUILD/main.bin" "$CARD"
+python3 retention.py ../../tools/emulator/session_ed1.mjs "$BASE_EMU" "$BUILD/main.bin" "$CARD" --trial
+```
+
+BASE_EMU points to the pinned emu subdirectory. Each arm starts with fresh virtual NVRAM. A temporary copy of the session driver uses its settings API after a half-press in Movie mode. The debug worker address comes from lg_wk in the baseline ELF. The second boot reuses that arm's saved card and NVRAM. The trial changes only the four differing bytes of the PR 51 mapping in a temporary decoded image.
+
+| Setting | Start | H.265 | H.264 | H.265 | Reboot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Codec 2131 in both | 0 | 1 | 0 | 1 | 1 |
+| Range 1361, control | 0 | 254 | 0 | 254 | 254 |
+| Range 1361, trial | 0 | 0 | 0 | 0 | 0 |
+| Bitrate choice 1288 in both | 9 | 9 | 9 | 9 | 9 |
+
+This verifies standard-range retention via the settings API. A direct debugger experiment stopped away from its expected return address and was excluded. Next verify selection through the menu and persistence of a specific look. Neither the table nor the synthetic preview establishes that the ISP applies it to a recording.
