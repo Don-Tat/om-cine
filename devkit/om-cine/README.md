@@ -112,3 +112,28 @@ Use a fresh output directory per run. Omit --film for the ungraded reference. Th
 look.mjs streams 640×360 RGBA frames through the repository's [filmLook](../../webapp/src/om3films.ts) and [renderLook](../../webapp/src/preview.ts) with OM-3 advice enabled. Use --web only with trusted LookLab source since Node executes it. If testing from a separate archive, set OM_CINE_WEB to its absolute webapp/src path for unittest. This is an offline, display-referred approximation. The input is already developed and scaled. It does not enter the emulated sensor, firmware or encoder.
 
 The pinned library lists 68 recipes. Portra 400, Velvia 50 and CineStill 800T each produced 95-frame clean and monitor outputs at 30000/1001 fps using a motion clip made from the [CC0 taxi sample](../../webapp/public/samples/CREDITS.md). The test suite also exercises a 24 fps input with 59.94 capture and 29.97 playback, comparing the first three decoded frames for the film effect and overlay isolation.
+
+## Focus peaking and false colour
+
+Select a single monitor mode. Zebra remains the default. All three can use --waveform, with the scope sampled before any overlays. For example, from devkit/om-cine run
+
+```sh
+python3 render.py rec.json edges --source input.mov --monitor peaking --threshold 100
+python3 render.py rec.json exposure --source input.mov --monitor false-color --waveform
+```
+
+Peaking marks strong Sobel edges in green on the scaled, graded 640×360 frame. Raising the threshold (1–255) hides weaker edges. Texture, sharpening and noise can trigger the detector. It cannot measure lens focus or confirm critical sharpness.
+
+False colour uses these inclusive 8-bit display luma ranges. These are project defaults for limited-range SDR. They do not measure sensor clipping, stops, or OM-Log exposure.
+
+| Luma code | Display |
+| --- | --- |
+| 0–15 | Violet |
+| 16–26 | Blue |
+| 104–114 | Green |
+| 159–169 | Pink |
+| 213–234 | Yellow |
+| 235–255 | Red |
+| Remaining codes | Greyscale |
+
+The palette test measures the interior of each of 256 constant-luma patches. Export to 4:2:0 can blend colours at patch boundaries. The edge test checks strong and weak steps against two thresholds. The 95-frame taxi replay yielded identical decoded clean-frame SHA-256 hashes for all three modes.

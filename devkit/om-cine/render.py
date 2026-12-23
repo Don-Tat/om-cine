@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 import subprocess
 
+from monitor import MODES, graph
+
 RATES = {23: '24000/1001', 24: '24', 25: '25', 30: '30000/1001', 50: '50', 60: '60000/1001'}
 
 
@@ -40,7 +42,8 @@ def pipe(commands):
                 raise subprocess.CalledProcessError(job.returncode, job.args)
 
 
-def render(clip, prefix, source=None, film=None, web=None, waveform=False):
+def render(clip, prefix, source=None, film=None, web=None, waveform=False,
+           monitor="zebra", threshold=100):
     rate = RATES[clip['code']]
     fps = clip['fps']
     count = clip['frames']
@@ -54,14 +57,7 @@ def render(clip, prefix, source=None, film=None, web=None, waveform=False):
     inputs = footage(source, fps, count, film, web) if source else []
     media = (['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', '640x360', '-framerate', rate, '-i', '-']
              if source else ['-r', rate, '-f', 'lavfi', '-i', f'testsrc2=size=640x360:rate={fps}'])
-    filters = ("[0:v]format=yuv420p,split[clean][screen];"
-               "[screen]geq=lum='if(gt(lum(X,Y),210)*lt(mod(X+Y,12),6),16,lum(X,Y))'"
-               ":cb='cb(X,Y)':cr='cr(X,Y)',"
-               "drawbox=x=0:y=46:w=640:h=268:color=white:t=2[monitor]")
-    if waveform:
-        filters = filters.replace('split[clean][screen]', 'split=3[clean][screen][scope]').replace(
-            '[monitor]', '[marked];[scope]waveform=mode=column:display=overlay:components=1,'
-            'scale=256:104[wave];[marked][wave]overlay=12:244[monitor]')
+    filters = graph(monitor, threshold, waveform)
     command = ['ffmpeg', '-nostdin', '-v', 'error', '-n', *media, '-filter_complex', filters]
     title = film or ('source' if source else 'synthetic')
     outputs = []
@@ -90,8 +86,11 @@ if __name__ == '__main__':
     parser.add_argument('--film')
     parser.add_argument('--web', type=Path)
     parser.add_argument('--waveform', action='store_true')
+    parser.add_argument('--monitor', choices=MODES, default='zebra')
+    parser.add_argument('--threshold', type=int, default=100, help='Peaking sensitivity threshold (1–255)')
     args = parser.parse_args()
     data = json.loads(args.report.read_text())
     args.directory.mkdir(parents=True, exist_ok=False)
     for index, clip in enumerate(data['clips']):
-        render(clip, args.directory / f'take-{index}', args.source, args.film, args.web, args.waveform)
+        render(clip, args.directory / f'take-{index}', args.source, args.film, args.web, args.waveform,
+               args.monitor, args.threshold)
