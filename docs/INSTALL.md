@@ -238,9 +238,12 @@ switching on. v0.26.2 and v0.27 load them at switch-on, which could rarely freez
 
 ## Going back to the camera's own firmware
 
-1. Copy `restore/E1479999.BIN` from the `Keep on your computer` folder into the card's `DCOLYMP` folder.
-2. Update the camera exactly as in [step 4](#step-4-update-the-camera).
-3. If you like, delete the `OM3MOD` folder: the camera's own firmware ignores it.
+1. If Image Aspect is 5:4, XPan or 21:9, set it to 4:3. Do the same in each custom mode that uses one.
+2. Copy `restore/E1479999.BIN` from the `Keep on your computer` folder into the card's `DCOLYMP` folder.
+3. Update the camera exactly as in [step 4](#step-4-update-the-camera).
+4. If you like, delete the `OM3MOD` folder: the camera's own firmware ignores it.
+
+If the ratio label is blank afterwards, pick a ratio in Shooting Menu 1 > Image Aspect.
 
 The camera is then exactly as it came from OM, on firmware 1.1.
 

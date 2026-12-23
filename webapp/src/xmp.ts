@@ -129,7 +129,8 @@ export function lookFromPhoto(file: Uint8Array): { look: Look; film: number } {
   if (file.length < 4 || file[0] !== 0xff || file[1] !== 0xd8) throw new Error('This is not a JPEG photo.');
   const xml = findXmp(file);
   if (xml === null) throw new Error('There is no XMP in this photo (or the file is cut short).');
-  if (!new RegExp(`\\s${PREFIX}:\\w+="`).test(xml)) throw new Error('This photo has no Caduceus look in it.');
+  // cad:Crop (the crop the photo was taken in, written with or without a look) is not a look field
+  if (!new RegExp(`\\s${PREFIX}:(?!Crop=)\\w+="`).test(xml)) throw new Error('This photo has no Caduceus look in it.');
   const { rec, film, name, version } = readCad(xml);
   const look = lookFromRecord(rec.subarray(0, 64), name || 'Look', true);   // the record is v0.28's (split toning codes, +57..+62 set)
   if (version >= 2) applyExtras(look, rec);

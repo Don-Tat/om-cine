@@ -31,17 +31,31 @@ class P:                                   # toolchain and stock identity (set f
     BASE = 0x60021020
     STOCK = None
 
+# Hooks in code that CPU 3 runs (the subject frames' drawing, the boxes' row picker): each jump must sit inside one
+# 16-byte instruction-cache line (checked below; crop built-in review, #204: the SD card build writes the hooks while
+# CPU 3 runs and empties only CPU 0's instruction cache, so a jump across two lines could run half old, half new).
+CPU3_HOOKS = ('.hook_crf', '.hook_csf', '.hook_crp')
+
 LAYOUT = HERE / 'vendor' / 'caduceus-bundles-layout.json'    # Caduceus (Apache-2.0) bundle-table layout
 HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
-         '.hook_crs': (0x60061183, bytes.fromhex('470c93cd79fd0000')),   # crop modes: the settings store write (power-off)
-         '.hook_crb': (0x6006120e, bytes.fromhex('fccf80d273a3')),       # crop modes: the buffer before the write (menus)
          '.hook_crg': (0x611cb24d, bytes.fromhex('5c0870f85309')),       # crop round 3: the GUI screen spec's ratio byte
+         '.hook_crf': (0x61042760, bytes.fromhex('f04600f89310ad')),     # subject frames at 5:4 / XPan / 21:9: the drawing's ratio compare (s7, CPU 3)
+         '.hook_csf': (0x610427a0, bytes.fromhex('460cf8bf10')),         # crop built-in 3: subject frames' clip, after the row pick (s7, CPU 3; one cache line: review)
+         '.hook_cak': (0x6129212f, bytes.fromhex('fcdec0e55e61')),       # crop built-in 5: the AF target's area by key (s7)
+         '.hook_caq': (0x612926ad, bytes.fromhex('8814dfe020')),         # crop built-in 5: the AF target step's area key (s7)
+         '.hook_cam': (0x61291370, bytes.fromhex('fccdbe115f61')),       # crop built-in 5: the AF target move's area key (s7)
+         '.hook_cgw': (0x60903ff5, bytes.fromhex('3c201ef060')),         # crop modes: the AF module's point window (s4)
+         '.hook_cai': (0x609b3c2c, bytes.fromhex('8115a50ac904')),       # crop built-in 5, cb7: the AF module's Image Aspect read (s4)
+         '.hook_crp': (0x60046a19, bytes.fromhex('a00ac814ca14')),       # crop built-in 5, cb8: the boxes' screen row picker (s1)
+         '.hook_crx': (0x60455cfa, bytes.fromhex('2cff00f051')),         # crop built-in 6, cb10: the XMP writer's entry, the photo-info block (s1)
          '.hook_crh': (0x60dc4bb1, bytes.fromhex('cff0fafe00ff')),       # crop round 5: the live histogram's area
          '.hook_crk': (0x6111341e, bytes.fromhex('fab61c0b904e')),       # crop round 9c: SimplePlayCommon after its label code (s7)
+         '.hook_crl': (0x611509c2, bytes.fromhex('dd1ea21300a00c')),   # crop built-in review: the playback ratio label's choice (call 0x6128abe0,[d2,a2],12; s7)
          '.hook_crq': (0x60c7c18a, bytes.fromhex('839f394f00')),         # crop round 10: the record-mode lookup, read only (s6)
          '.hook_crr': (0x611133cd, bytes.fromhex('fab4f403fab5f803')),   # crop round 10: SimplePlayCommon's quality lookup (s7)
          '.hook_cz1': (0x60c15483, bytes.fromhex('cdc1f18010')),         # #97: call 0x60c14644,[d2],16 in getZoomArea (s6)
          '.hook_cz2': (0x60c13f97, bytes.fromhex('cdad068010')),         # #97: the same call in adjustZoomFrameLimitPos (s6)
+         '.hook_czl': (0x60c140a6, bytes.fromhex('f8c004f160')),         # crop built-in 2: magnify limits, after adjustZoomFrameLimitPos' row pick (s6)
          '.hook_cz3': (0x611f965a, bytes.fromhex('fcd178725761')),       # #97: add 0x61577278,a1 (Image Aspect screen's records, s7)
          '.hook_shutter': (0x60415216, bytes.fromhex('cd2d01f024')),
          '.hook_set': (0x60b8798b, bytes.fromhex('dd04d90200f044')),
@@ -480,6 +494,9 @@ def build(defaults, testfile, out):
     assert m[o(a):o(a) + len(ctx) // 2].hex() == ctx
     for s, (addr, stock) in HOOKS.items():
         assert bytes(m[o(addr):o(addr) + len(stock)]) == stock and len(blobs[s]) == len(stock), (s, blobs[s].hex())
+    for s in CPU3_HOOKS:                 # one 16-byte cache line each: the SD card build writes them while CPU 3 runs
+        addr, n = HOOKS[s][0], 5 if blobs[s][0] == 0xdc else 4    # and empties only CPU 0's instruction cache (#204)
+        assert blobs[s][0] in (0xdc, 0xcc) and addr // 16 == (addr + n - 1) // 16, (s, hex(addr), 'crosses a cache line')
     nm0 = subprocess.run([P.TC / 'binutils/nm-new', out / 'p.elf'], capture_output=True, text=True).stdout
     sy = {l.split()[2]: int(l.split()[0], 16) for l in nm0.splitlines() if len(l.split()) == 3}
     for a, k in RECORD_KEYS.items():
@@ -591,6 +608,7 @@ def build(defaults, testfile, out):
     assert EXT15[0] + len(b15) <= EXT15[1], len(b15)
     assert set(m[o(EXT15[0]):o(EXT15[1])]) <= {0xff}, 'ext15: the reserve is not free in the image'
     m[o(EXT15[0]):o(EXT15[0]) + len(b15)] = b15
+    crop.apply_ext15(m, o, sy, log=lambda t: print(t, file=sys.stderr))   # crop built-in 6: RAW Data Edit's labels (.ext15)
     import gridlines                     # #104 framing lines: Cross / Ticks in the Displayed Grid lists (after ext15: its list is there)
     gridlines.apply(m, o, sy, log=lambda t: print(t, file=sys.stderr))
     gridlines.place_s4(m, o, blobs['.ext16'], log=lambda t: print(t, file=sys.stderr))   # framing-lines-3: section 4's gap (GX5)

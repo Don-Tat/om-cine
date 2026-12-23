@@ -189,6 +189,13 @@ describe('lookFromPhoto', () => {
     expect(msg(() => lookFromPhoto(jpeg(packet(''))))).toMatch(/Caduceus/);
     expect(msg(() => lookFromPhoto(jpeg(packet(' xmlns:cad="https://caduceus.om-recipes.com/ns/1/"'))))).toMatch(/Caduceus/);
   });
+  it('a crop photo with no look says so; with a look, the crop is left aside', () => {
+    const ns = ' xmlns:cad="https://caduceus.om-recipes.com/ns/1/"';
+    expect(msg(() => lookFromPhoto(jpeg(packet(ns + ' cad:Crop="XPan"'))))).toMatch(/no Caduceus look/);
+    const r = lookFromPhoto(jpeg(packet(golden.cases[0].text + ' cad:Crop="21:9"')));
+    expect(r.look.name).toBe('Portra 400');
+    expect(r.film).toBe(1);
+  });
   it('says so for a file cut off inside the packet', () => {
     const j = jpeg(packet(golden.cases[0].text));
     expect(msg(() => lookFromPhoto(j.subarray(0, j.length >> 1)))).toMatch(/XMP|Caduceus/);

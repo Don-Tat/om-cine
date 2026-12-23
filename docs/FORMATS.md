@@ -264,6 +264,16 @@ after the Rating, so about 1100 bytes of padding stay.
 v1 photos: `Version="1"`, no `Body`, none of the v2 fields. They are OM-3 photos: the OM-3 ranges hold for them,
 Blacks / Whites −7..7 and Border −5..5 as the v1 firmware wrote them. LookLab reads both versions.
 
+### The crop (`cad:Crop`)
+
+With Image Aspect set to one of Caduceus's crops, the JPEG's XMP also says which one: `cad:Crop="5:4"`, `"XPan"` or
+`"21:9"` (crop built-in 6, #204; the camera's own data names XPan 7:6 and 21:9 6:5, as the OM-3 knows no such ratios).
+It is written whether or not the photo has a look: after the look fields, or, with none, after the namespace
+(` xmlns:cad="…" cad:Crop="XPan"`, with no `Version`). It is not part of the look's field set (`xmp-fields.json`) and
+has no version of its own: a reader of the look leaves it aside, and a photo whose only `cad:` field is `Crop` has no
+look (LookLab says so). Written by the firmware itself (`crop.s cr_xmp`, from `s_xmp` after the code block), not the
+code block; nothing is written for a stock ratio or when the packet's padding is too short.
+
 ## XMP fields (v1)
 
 (The first version, 2026-12-14 to v2. v2 above keeps all of it; the table below is still each field's meaning.)

@@ -538,8 +538,9 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
 fnl_el:                            /* `call fnl_el,[d2,d3,a2,a3],20` from gx_map (the GUI task) at each GUI state change
                                    * (fl7, owner 2026-12-05: "switch without the halfpress when the camera
                                    * comes on"). The camera's first one is the end of its start-up, where the films
-                                   * (el_go) and the crop (cr_el, #83) already go back, camera-tested: the lever's
-                                   * position gets its Drive / Subject Detection there too. As cr_el: not before all
+                                   * (el_go) already go back, camera-tested (the crop did too, cr_el, until crop
+                                   * built-in 1): the lever's position gets its Drive / Subject Detection there too.
+                                   * As el_go: not before all
                                    * ten sections are in (SECBITS 0x3ff), photo modes only (cr_pho; settings written
                                    * while video starts freeze it, #53); else a later state change or the first release */
  mov (SECBITS),d0

@@ -1042,6 +1042,12 @@ def crop_label_streams():
     return out
 
 
+# crop built-in 6: RAW Data Edit's aspect labels, 82 x 62 (as the camera's 476..479 / 2414 there: the strip's 100 x 76
+# labels at 0.82, figures 25 px, baseline row 43).
+def crop_raw_edit_streams():
+    return [(82, 62, encode11(bytes(picture([(t, 25, 43)], 82, 62).flatten()), 82, 62)) for t in CROP_LABELS]
+
+
 PEAK_W, PEAK_H = 74, 34                     # peaking from the menu: the size of the camera's [HDMI] indicator
 
 

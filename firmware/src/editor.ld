@@ -1,14 +1,23 @@
 SECTIONS {
   .hook_color   0x60518615 : { *(.hook_color) }
-  .hook_crs     0x60061183 : { *(.hook_crs) }   /* crop modes: the settings store write (power-off: M patched in RAM) */
-  .hook_crb     0x6006120e : { *(.hook_crb) }   /* crop modes: the buffer before the write (after a menu) */
   .hook_crg     0x611cb24d : { *(.hook_crg) }   /* crop round 3: the GUI screen spec's ratio byte */
+  .hook_crf     0x61042760 : { *(.hook_crf) }   /* subject frames in the crop modes: the drawing's ratio compare */
+  .hook_csf     0x610427a0 : { *(.hook_csf) }   /* crop built-in 3: subject frames' clip, after the row pick */
+  .hook_cak     0x6129212f : { *(.hook_cak) }   /* crop built-in 5: the AF target's area by key */
+  .hook_caq     0x612926ad : { *(.hook_caq) }   /* crop built-in 5: the AF target step's area key */
+  .hook_cgw     0x60903ff5 : { *(.hook_cgw) }   /* crop modes: the AF module's point window */
+  .hook_cai     0x609b3c2c : { *(.hook_cai) }   /* crop built-in 5, cb7: the AF module's Image Aspect read */
+  .hook_crp     0x60046a19 : { *(.hook_crp) }   /* crop built-in 5, cb8: the boxes' screen row picker */
+  .hook_crx     0x60455cfa : { *(.hook_crx) }   /* crop built-in 6, cb10: the XMP writer's entry (the photo-info block) */
+  .hook_cam     0x61291370 : { *(.hook_cam) }   /* crop built-in 5: the AF target move's area key */
   .hook_crh     0x60dc4bb1 : { *(.hook_crh) }   /* crop round 5: the live histogram's area (Set_Histogram_CalcMode) */
   .hook_crk     0x6111341e : { *(.hook_crk) }   /* crop round 9c: the single frame's info build, after its label code */
+  .hook_crl     0x611509c2 : { *(.hook_crl) }   /* crop built-in review: the playback ratio label's choice */
   .hook_crq     0x60c7c18a : { *(.hook_crq) }   /* crop round 10: the play component's record-mode lookup (reads only) */
   .hook_crr     0x611133cd : { *(.hook_crr) }   /* crop round 10: SimplePlayCommon's quality lookup */
   .hook_cz1     0x60c15483 : { *(.hook_cz1) }   /* #97: live view zoom, getZoomArea's ratio read (Magnify) */
   .hook_cz2     0x60c13f97 : { *(.hook_cz2) }   /* #97: the same read in adjustZoomFrameLimitPos */
+  .hook_czl     0x60c140a6 : { *(.hook_czl) }   /* crop built-in 2: magnify limits, after the row pick */
   .hook_cz3     0x611f965a : { *(.hook_cz3) }   /* #97: the Image Aspect screen's size record lookup */
   .hook_shutter 0x60415216 : { *(.hook_shutter) }
   .ext1         0x6031e920 : { *(.ext1) }
@@ -404,9 +413,6 @@ cr_sb_j       = 0x60c28c7b;
 cr_sc_j       = 0x60c2ab68;
 cr_pb_j       = 0x60c66889;
 cr_gv0        = 0x610fd8ef;         /* the GUI getter (d0 id, a0 out) */
-cr_ef         = 0x60060eff;         /* the store write's first call (replayed by cr_sin) */
-cr_sin_back   = 0x6006118b;
-cr_sb_back    = 0x60061214;
 cr_pbk1_back  = 0x61113424;         /* crop round 9b: SimplePlayCommon after mov (2844,sp),d2; mov 78,a0 */
 ex_tag        = 0x6042f92e;         /* #93: the shown photo's Exif tag text (d0 group, d1 tag, a0 copy to / 0, a1 its size) -> a0 */
 cr_pq_back    = 0x60c7c18f;         /* crop round 10: the record-mode lookup after its first three */
@@ -415,10 +421,19 @@ cr_lr_j       = 0x60bf2d2b;         /* the live view ratio switch: mov d0,(28,sp
 cr_rc_j       = 0x60c0d35f;         /* ratioToConvertSize: mov d0,(4,a1); retf [],0 */
 cr_oa_j       = 0x60c14b95;         /* getOutputAspect: mov d0,(16,sp) */
 cr_spec_back  = 0x611cb253;         /* crop round 3: after the screen spec's ratio byte */
+cr_sf_back    = 0x61042767;         /* subject frames: after the ratio compare */
+cr_sfr_back   = 0x610427a5;         /* crop built-in 3: subject frames' clip, after the row pick */
+cr_akr_back   = 0x61292135;         /* crop built-in 5: the AF target's area by key */
+cr_rowp_back  = 0x60046a31;         /* crop built-in 5, cb8: the boxes' screen row picker */
+cr_afw_back   = 0x60903ffa;         /* crop modes: the AF module's point window */
+cr_afi_back   = 0x609b3c34;         /* crop built-in 5, cb7: the AF module's Image Aspect read */
+cr_xsv_back   = 0x60455cff;         /* crop built-in 6, cb10: the XMP writer after its first two instructions */
+cr_akm_back   = 0x61291376;         /* crop built-in 5: the AF target move's area key */
 cr_dhm_back   = 0x60dc4bb7;         /* crop round 5: Set_Histogram_CalcMode after its entry */
 cr_gar        = 0x60c14644;         /* #97: CapThr_ThroughImage::getAspectRatio (Image Aspect as it is; 10 / 1 / 3 in video) */
 cr_za1_back   = 0x60c15488;         /* #97: getZoomArea after its getAspectRatio call */
 cr_za2_back   = 0x60c13f9c;         /* #97: adjustZoomFrameLimitPos after the same call */
+cr_zl_back    = 0x60c140ab;         /* crop built-in 2: adjustZoomFrameLimitPos after its row pick */
 cr_szt        = 0x61577278;         /* #97: the Image Aspect screen's size records (5 x 266 B: 4:3, 16:9, 3:2, 1:1, 3:4) */
 cr_szb        = 0x611f9660;         /* #97: its record loop after `add cr_szt,a1` (movhu (a1),d0: the record's ratio) */
 cr13_back     = 0x61050b59;

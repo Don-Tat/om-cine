@@ -87,13 +87,15 @@ def blank_core(core, ids_at, count):
     return bytes(c)
 
 
-def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1):
+def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=()):
     """CADUCEUS.BIN (firmware/sdcard/v41.s): the release main block rel as blocks + a patch list over cam (stock +
     the loader, as the camera has it in memory; its hook site is one more record, back to what rel has there).
     Checks that cam + the file = rel byte for byte (all but the two end words, used only by the boot).
     fmt 1 (the v0.41 SD build as camera-tested 2026-12-12): the card code writes the records byte by byte.
     fmt 2: after the records' end mark, a word table: u32 n, n x {uncached address, word}: the tails' words, then
-    each record's (its first word last), each word as it is in the finished image, for one aligned store each."""
+    each record's (its first word last), each word as it is in the finished image, for one aligned store each.
+    marks (fmt 2 only): (address, word) pairs stored last, after the image equals rel: words that only a start from the
+    card has (crop built-in, #204: crop.s cr_sdl = 1, the card code's sign that it came from the card)."""
     o = lambda a: a - BASE
     u32 = lambda b, a: struct.unpack_from('<I', b, o(a))[0]
     blocks, skip = [], set()
@@ -155,6 +157,13 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1):
             at = struct.unpack_from('<I', w)[0] - 0x40000000 - BASE
             chk[at:at + 4] = w[4:]
         assert chk == sim
+        for a, w in marks:                     # after the check: the image is rel, then these words differ
+            assert a % 4 == 0 and BASE <= a < BASE + len(rel), hex(a)
+            pl[-4 - 8 * len(words):-8 * len(words)] = struct.pack('<I', len(words) + 1)
+            words.append(struct.pack('<II', a + 0x40000000, w))
+            pl += words[-1]
+    else:
+        assert not marks, 'marks need fmt 2'
     left = {i for a, n in skipped for i in range(a - BASE, a - BASE + n)}
     bad = [i for i in diffs(sim, rel) if i not in skip and i not in left]
     assert not bad, [hex(i + BASE) for i in bad[:8]]

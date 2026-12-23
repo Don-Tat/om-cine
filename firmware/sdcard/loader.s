@@ -289,19 +289,53 @@ sl_task:
  mov ST_BACK,d0
 sl_set:
  mov d0,(sl_st)
+sl_fin:                            /* every section in, the card looked at: the crops without our code (sl_crx) */
+ call sl_crx,[d2,d3,a2,a3],24
 sl_end:
  call sdl_ext_tsk,[a2],8
  ret [],40
 sl_close:                          /* the file open, no block yet (sl_st says why) */
  mov a3,a0
  call OS_FCLOSE,[d2,a2,a3],16
- jmp sl_end
+ jmp sl_fin
 sl_free:                           /* the file closed, the block taken (sl_st says why) */
  mov a2,a0
  call free,[],4
  clr d0
  mov d0,(sl_blk)
- jmp sl_end
+ jmp sl_fin
+
+/* sl_crx (crop built-in, #204; review 2026-12-19, owner: "Yes, go ahead"): `call sl_crx,[d2,d3,a2,a3],24` once the
+ * card was looked at, every section in. Caduceus saves the crops (Image Aspect 5 = 5:4, 6 = XPan, 7 = 21:9) as the
+ * camera's own setting; without our code (no card, no card files, the load refused, or a load without SDFULL.BIN) the
+ * stock firmware does not know them. Then: Image Aspect to 4:3 (1, the camera's default) through the camera's own
+ * setter, in a photo mode only (the switch byte, as fnl_el's fallback: #53, no setting writes while video live view
+ * starts). Our code in is told by our crop hook at 0x60455cfa (the JPEG XMP writer's entry: `jmp`, 0xdc, once
+ * CADUCEUS.BIN's hooks are in; the stock byte is 0x2c). */
+ .set CR_A1, 0x629209c2            /* Image Aspect in the camera's settings (crop.s) */
+ .set UI_PSW, 0xa32d9d0d           /* the photo / movie / S&Q switch byte, 2 = photo (editor.s) */
+ .set SEC_READY, 0xa32de58c        /* bit 0x40: section 7 in (ar_setv) */
+ .set CR_HOOK, 0x60455cfa
+sl_crx:
+ movbu (CR_A1),d0
+ cmp 5,d0
+ bcs 9f
+ cmp 8,d0
+ bcc 9f
+ movbu (CR_HOOK),d0
+ cmp 0xdc,d0
+ beq 9f                            /* our code is in: it knows the crops */
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f
+ mov (SEC_READY),d0
+ and 0x40,d0
+ beq 9f
+ mov 269,d0
+ mov 1,d1
+ call ar_setv,[d2,a2],20
+9:
+ ret [d2,d3,a2,a3],24
 
 sl_name:
  .asciz "SLOAD"

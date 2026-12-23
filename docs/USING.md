@@ -156,21 +156,29 @@ its version under *Firmware on the camera*.)
 
 More on LookLab: [how to use it](CONTROL_PANEL.md).
 
-## Crop modes: XPan, 21:9 and 5:4 (v0.40-alpha)
+## Crop modes: XPan, 21:9 and 5:4 (v0.40-alpha; built in from the test builds after v0.42-beta)
 
 Image Aspect has three more choices, on the super control panel and in the Image Aspect menus: **5:4**, **XPan**
-(65:24, the panoramic film camera's shape) and **21:9**.
+(65:24, the panoramic film camera's shape) and **21:9**. From the test builds after v0.42-beta they work as if the
+camera had them from the start ([#204](https://github.com/androidfanman/caduceus-om3/issues/204)).
 
 - **Photos:** JPEGs are saved at that shape: XPan 5184 × 1920, 21:9 5184 × 2224, 5:4 4864 × 3888. RAW keeps the whole
-  sensor with the crop marked, as for the camera's own ratios.
-- **Shooting:** live view shows the crop; the grid lines, the focus target and the histogram fit inside it, and a
-  film's Border is drawn inside the crop.
-- **Image review and playback** show XPan, 21:9 or 5:4 with the quality (for example LSF+RAW). A photo trimmed to one
-  of those shapes in the camera gets the same label.
-- **Switching on:** from v0.40-beta the crop is back as soon as the camera has started, with no half-press. (In
-  v0.40-alpha the camera showed 16:9 or 4:3 until your first half-press.) The camera's green frame lines sit at the
-  crop's edges.
-- Photos only. LookLab previews the crops.
+  sensor with the crop marked, as for the camera's own ratios. The JPEG's XMP names the crop (`cad:Crop`, see
+  [the file formats](FORMATS.md)), because the camera's own photo data calls XPan 7:6 and 21:9 6:5.
+- **Shooting:** live view shows the crop. The grid lines, the green frame lines (also at viewfinder Styles 1 and 2),
+  the histogram and a film's Border fit inside it.
+- **Focus:** the focus target, its area and subject detection's frames stay inside the crop, and the camera focuses
+  where the target is.
+- **Magnify** stays inside the crop.
+- **RAW Data Edit and JPEG Edit** offer 5:4, XPan and 21:9 under Aspect, and the JPEG they make carries its own crop.
+- **Image review and playback** show XPan, 21:9 or 5:4 with the quality (for example LSF+RAW).
+- **Switching on:** the camera saves the crop as its own setting, so it is there at every switch-on, in custom modes
+  too. A crop saved by an older build starts once in 16:9: set it again.
+- **Before you flash the stock firmware, set Image Aspect to a stock ratio** (4:3, 16:9, ...), in each custom mode
+  too. The stock firmware doesn't know the crops: with XPan saved, its ratio label is blank and photos come out in its
+  hidden 7:6 shape (4544 x 3888) until you pick a ratio again; focus works. The SD card build has the crops too; started without its card files it sets a crop to 4:3 itself. Before you
+  take `SDFULL.BIN` off the card, set a stock ratio.
+- The phone app's live view shows a crop in 4:3's shape. Photos only. LookLab previews the crops.
 
 ## Centre lines: Cross and Ticks (from v0.41)
 

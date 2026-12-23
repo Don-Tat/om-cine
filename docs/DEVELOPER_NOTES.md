@@ -906,3 +906,40 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
 - LookLab: `webapp/src/xmp.ts` (`cadText`, `findXmp`, `readCad`, `lookFromPhoto`); Open reads the cad: fields of a camera JPEG that has no photo code.
 - Tests: `webapp/tests/xmp.test.ts`; `tools/test/emu_test.py` `look-in-photo-formatter-matches-the-contract`, `look-in-photo-hook-writes-the-look`.
 - Details, limits and the camera-only risks: `research/notes/2026-12-14-look-in-photo-xmp-on-main.md`.
+
+## Crop modes built in (#204, feature/crop-built-in, camera-tested on cb1..cb10)
+
+- Image Aspect (setting 269, M + 0x2c2 = `CR_A1`) saves 5 (5:4), 6 (XPan), 7 (21:9) as itself: the 'CR' tag and its
+  restore (cr_sin / cr_sinr / cr_el / cr_hp / cr_rst / cr_chk / cr_sv, hooks 0x60061183 / 0x6006120e) are gone; a crop
+  saved the old way (16:9 + tag) starts once in 16:9. Allowed by the stills rule map (`cr_rmap`) and 269's validator
+  list (`cr_vlist`, also given to RAW / JPEG Edit's 510 / 511).
+- Lists that only know the stock ratios still get the base ratio through `cr_gv` (5 -> 4:3, 6 / 7 -> 16:9); labels
+  still borrow stock slots (`cr_gvl` + `cr_ic`).
+- Hooks added: `hook_crf` 0x61042760 (#197, by feffef), `hook_czl` 0x60c140a6, `hook_csf` 0x610427a0, `hook_cak`
+  0x6129212f, `hook_cam` 0x61291370, `hook_caq` 0x612926ad, `hook_cai` 0x609b3c2c, `hook_cgw` 0x60903ff5, `hook_crp` 0x60046a19, `hook_crx`
+  0x60455cfa, `hook_crl` 0x611509c2; patch sites listed in `tools/test/hooks.json`. What each does and why: PR #210 and the
+  `research/notes/2026-12-1[78]-crop-built-in-*` entries; summary `research/notes/areas/crop.md`.
+- The photo's XMP gets `cad:Crop` from the photo-info block's maker-note AspectRatio (+0x1dc6), so RAW Data Edit's
+  developments carry their own crop (`cr_xmp`, .ext12; `docs/FORMATS.md`).
+- Focus (feffef on #210, camera-tested on cb16, flashed): the AF module's point window is the crop's strip (`cr_afw`), and the
+  target's area has rows of its own with the Digital Tele-converter on and at 5:4 in SH2 (`cr_akt` rows 19..21).
+- Playback (crombach's second review): `.hook_crl` 0x611509c2, the ratio label's choice: `cr_lbs` sets another
+  choice first when the photo's crop shape changed, so stepping XPan / 21:9 (both 16:9's choice) draws the label
+  again. `cr_sdr` logs when its check ran (ms after switch-on).
+- Space after it (with main 9931835 merged in; `cr_xmp` moved from .ext15, which #222 filled, to .ext12): .ext1 1572 /
+  1744, .ext4 1444 / 1776, .ext11 64848 / 65536, .ext12 127992 / 131072, .ext15 134848 / 135168.
+- SD card build (owner's choice: the start-up part in the flashed loader, the rest on the card): `build_sd.py`
+  flashes `crop.SD_TABLES` with the loader (the AF point grids' and the live view display set-up's rows for 5..7,
+  60 B); `cr_sdr` sets the crop again once after the load, told by `cr_sdl`, which only CADUCEUS.BIN's word table sets
+  (sd.json `caduceus_marks`, so `patch.py` makes the same file); started without its card files (no card, no
+  CORE.BIN / CADUCEUS.BIN, a refused load), `loader.s` `sl_crx` sets a crop to 4:3.
+- SD card build, the start-up with XPan / 21:9 saved (2026-12-20): the stock start lays live view out ~0.8 s before
+  the card code is in, and setting Image Aspect again after the load does not make the camera lay it out again
+  (camera: a stretched picture). So the loader image also carries the ids 6 / 7 rows of the size tables (`crop.py`
+  `sd_start_runs`, 89 runs, 800 B, from the release image) and the live view's ratio: the id 6 / 7 cases of the three
+  stock w : h switches (ratioToConvertSize 0x60c0d338, getOutputAspect 0x60c14b6b, the histogram's 0x60bf2d01) changed
+  in place to 65 : 24 and 21 : 9 (`SD_START_CODE`, 12 bytes differ, no code of ours). The card code's records put the
+  stock bytes back as they point the jump tables at its stubs. Camera-tested (scs1, 2026-12-20): the crops are right
+  at switch-on, and video works with a crop set and after a start with a crop saved.
+- `build.py` `CPU3_HOOKS`: hooks in code CPU 3 runs must sit inside one 16-byte cache line (the SD card build writes
+  them while CPU 3 runs and empties only CPU 0's instruction cache); `.hook_csf` moved to 0x610427a0 for it.

@@ -62,8 +62,9 @@ CARD_README_SD = '''Caduceus for OM-3, SD card build: put it on the camera
    shutter once and your films load. (If you hold the shutter button while switching on, it starts when you let go.)
 
 Speed for safety: only a small loader is flashed. Caduceus itself is in OM3MOD (CORE.BIN, CADUCEUS.BIN, SDFULL.BIN)
-and is read at every switch-on. Without the card the camera runs as stock (or take OM3MOD/SDFULL.BIN off the card:
-Caduceus is then only loaded and checked, not switched on).
+and is read at every switch-on. Without the card the camera runs as stock, and a crop (5:4, XPan, 21:9) set then goes
+to 4:3 (or take OM3MOD/SDFULL.BIN off the card: Caduceus is then only loaded and checked, not switched on; set
+Image Aspect to 4:3 first if a crop is set).
 Leave these files on the card. OM3MOD/SDLOAD.TXT is the loader's own log.
 
 The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
@@ -75,10 +76,12 @@ restore/E1479999.BIN  the camera's own firmware (OM-3 firmware 1.1), unchanged.
 VERSION.txt           which version of Caduceus you made.
 
 To go back to the camera's own firmware:
-1. Copy restore/E1479999.BIN into the DCOLYMP folder on the SD card (make the folder at the top of the card if it
+1. If Image Aspect is 5:4, XPan or 21:9, set it to 4:3. Do the same in each custom mode that uses one.
+2. Copy restore/E1479999.BIN into the DCOLYMP folder on the SD card (make the folder at the top of the card if it
    is not there). Replace the file that is there.
-2. Battery fully charged, camera off: hold OK and switch the camera on. Wait until the light blinks.
-3. Delete DCOLYMP/E1479999.BIN from the card afterwards.
+3. Battery fully charged, camera off: hold OK and switch the camera on. Wait until the light blinks.
+4. Delete DCOLYMP/E1479999.BIN from the card afterwards.
+If the ratio label is blank afterwards, pick a ratio in Shooting Menu 1 > Image Aspect.
 
 Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/#going-back-to-the-cameras-own-firmware
 '''
@@ -280,7 +283,8 @@ def apply_sd(raw, patch, sd):
     if sha(core) != sd['core_sha256']:
         raise Refuse('internal: CORE.BIN does not match the expected SHA-256')
     print('Making CADUCEUS.BIN (Caduceus for the card) ...')
-    cad, _ = sdc.caduceus(stock, rel, cam, sd['caduceus_label'].encode('ascii'), fmt=sd.get('caduceus_format', 1))
+    cad, _ = sdc.caduceus(stock, rel, cam, sd['caduceus_label'].encode('ascii'), fmt=sd.get('caduceus_format', 1),
+                          marks=[(int(a, 16), int(w, 16)) for a, w in sd.get('caduceus_marks', [])])
     if sha(cad) != sd['caduceus_sha256']:
         raise Refuse('internal: CADUCEUS.BIN does not match the expected SHA-256')
     return pkg, core, cad

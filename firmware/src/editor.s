@@ -5136,35 +5136,6 @@ gx_map:
  mov d3,mdr
  add 16,sp
 2:
- movbu (cr_rch),d1                /* crop83-2: the next GUI state change (a screen the user opens) stops crop.s cr_chk */
- cmp 0,d1
- beq 84f
- mov d0,d1
- exthu d1
- cmp 0,d1
- beq 84f
- clr d1
- movbu d1,(cr_rch)
-84:
- movbu (cr_on),d1                 /* #83: the crop back at the GUI's first state change, after the films (crop.s cr_el) */
- cmp 0,d1
- bne 85f
- mov d0,d1
- exthu d1
- cmp 0,d1
- beq 85f
- mov mdr,d3
- add -16,sp
- mov d3,(4,sp)
- mov d0,(8,sp)
- mov a1,(12,sp)
- call cr_el,[d2,d3,a2,a3],20
- mov (12,sp),a1
- mov (8,sp),d0
- mov (4,sp),d3
- mov d3,mdr
- add 16,sp
-85:
  mov d0,d1                        /* #31 fl7: the Fn lever at each GUI state change (fnlever.s fnl_el): the first ends
                                     the start-up; later ones catch a lever moved while the camera was off */
  exthu d1
@@ -5176,6 +5147,7 @@ gx_map:
  mov d0,(8,sp)
  mov a1,(12,sp)
  call fnl_el,[d2,d3,a2,a3],20
+ call cr_sdr,[d2,d3,a2,a3],20     /* crop built-in, SD card build: the crop set again after a start without our code */
  mov (12,sp),a1
  mov (8,sp),d0
  mov (4,sp),d3
@@ -11001,6 +10973,7 @@ s_xmp:
  mov d2,a0                        /* the packet as copied into this JPEG */
  calls (a1)
 9:
+ call cr_xmp,[d2,d3,a2,a3],28     /* crop built-in 6 (crop.s): cad:Crop="XPan" etc. with a crop set */
  add 16,sp
  mov 2301,a0
  add d2,a0
@@ -12150,7 +12123,7 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call ub_try,[d2,d3,a2,a3],36     /* films in camera memory: a block write held back by the camera's own save */
  call el_card,[d2,d3,a2,a3],36
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
- call cr_hp,[d2,d3,a2,a3],20      /* crop modes: the first shutter event after an early load (crop.s) */
+ call cr_sdr,[d2,d3,a2,a3],20     /* crop built-in, SD card build: as at a GUI state change (crop.s) */
  call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
                                    * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
@@ -16429,21 +16402,6 @@ fnl_sxb:
 1:
  cmp 897,d0
  beq 2f
- cmp 269,d0                       /* crop83-2: Image Aspect set through the facade (crop.s cr_sv), then stock */
- bne 86f
- add -16,sp
- mov a0,(4,sp)
- mov a1,(8,sp)
- mov d1,(12,sp)
- call cr_sv,[d2,d3,a2,a3],20
- mov (4,sp),a0
- mov (8,sp),a1
- mov (12,sp),d1
- add 16,sp
- mov 269,d0
- mov (68,sp),d2                   /* MDR = the setter's return address again, as the 1440 path leaves it */
- mov d2,mdr
-86:
  jmp sl_set0
 2:
  clr d2
@@ -17539,7 +17497,6 @@ ex_out:                           /* the record as coded (ex_cd1) */
 nm_ex:
  call nm_load,[d2,d3,a2,a3],36
  call ex_live,[d2,d3,a2,a3],48
- call cr_hp,[d2,d3,a2,a3],20      /* crop modes: at a half-press load, cr_on and the crop back (crop.s) */
  ret [d2,d3,a2,a3],36
 
 /* ex_live: `call ex_live,[d2,d3,a2,a3],48` at each half-press (the first: sd_load via nm_ex; then lg_pr after the editor's save),

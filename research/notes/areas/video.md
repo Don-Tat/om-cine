@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-19
+through: 2026-12-20
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -40,6 +40,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - `clarity-and-glow-show-in-live-view` calls the Glow / Clarity gate directly in om-emu. The picture stays camera-only ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 
 ## Open
+- SD card builds with a crop saved as itself (Image Aspect 6, the crop built-in draft): video is black and a recording does not save, on sdw2, sdw3 and scs1 (camera-tested). Black with 4:3 saved, with the card out and on the official firmware too; a full reset of the camera brought video back (camera-tested). So it was the camera's saved state, not running code; which value and what wrote it is not known. After the reset scs1 recorded movies at 4:3, XPan and 21:9, and video worked after a start with a crop saved: not seen again ([scs1 on the camera](../2026-12-20-sd-card-build-scs1-on-the-camera.md)).
 - Why a movie started from the photo position gets no look is not known. The camera may change the mode code while recording, or the frames may not reach `st_run` / `s_lv6` as a COLOR job. That is a guess, and no recording flag is needed for now ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - B reads code 0 on the camera and 62 in om-emu, so om-emu would count B as video in `mx_photo` (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 

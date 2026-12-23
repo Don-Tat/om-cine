@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-21
+through: 2026-12-22
 ---
 
 # Stock routines and assets we can reuse
@@ -41,6 +41,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Other
 - Colour builder 0x60518381 (records at output + 836, stride 24). Camera-tested (proven on the camera).
 - Stock 12 colour areas, table 0x606ba608. Camera-tested ([colour areas](../2026-12-17-stock-colour-areas-found.md)).
+- The firmware's clock 0x60023c0d: 0x7fffffff minus the microsecond down-counter at 0x98900284 = time since power-on. Camera-tested ([films at start-up](../2026-11-14-films-at-start-up-from-the-camera-s-memory.md)); `cr_sdr` reads the counter the same way ([review 2](../2026-12-20-crop-built-in-review-2-playback-label-and-start-up-log.md)).
 - Section loader 0x60045ed5, loaded-end word 0x60045e9c. Camera-tested (proven on the camera).
 - OpenVG calls (vgCreatePath 0x617b4958, vgDrawPath 0x617b4b80, vgSetPaint 0x617b4beb, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
 - Gamma curve copier 0x605169a4: `call ..,[d2,d3,a2,a3],32`, a0 the output block (tables go to +1252, 640 bytes apart), a1 / d0 / d1 the R / G / B curve objects (256 entries at +144). Called from the RGB gamma stage 0x60516ad9, which skips it when the curves are the last pass's. Emulator ([live tone](../2026-12-19-live-view-keeps-its-tone-tables.md)).
@@ -51,20 +52,31 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Data cache write back and empty 0x60070e69: `call ..,[d2,d3],16`, no arguments, this CPU only. It leaves the instruction cache alone, and no stock routine empties that after start-up. Emulator (same entry).
 - LOCK 0x60075f73 / UNLOCK 0x60075fbc: `call ..,[d2],8`. Emulator (same entry).
 
+## Crop modes (Image Aspect 5:4, XPan, 21:9)
+Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9; ids 6 / 7 are the stock's hidden 7:6 / 6:5, which the stock menus cannot pick). `firmware/crop.py` asserts the stock bytes at each site before it changes them. Camera-tested on the crop built-in builds ([crop built-in review fixes](../2026-12-19-crop-built-in-review-fixes-cb13.md), [the crop at the first frame](../2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)).
+- Settings: the facade setter 0x61085d05 (`ar_setv`) sets 269 after an SD card start (`cr_sdr`, `sl_crx`). 269's validator 0x6061b670 (list 0x60616696), the stills rule 0x605d1134 (map 0x605d100c): the crops added.
+- Size tables, rows 5 / 6 / 7: photo sizes W 0x606e60c0 / H 0x606e6270 (ids 1..9 x 24 classes), the recorded-size lists 0x60f15360, {w, h, code} 0x60663af4, {id, 0, w, h} 0x60e97f28, the rec-view arrays 0x606e6420 / 0x606e6444, the Image Aspect screen's size records 0x61577278 and its names 0x61577208, the size text table 0x61600c10.
+- Ratio switches: the live view / histogram ratio 0x60bf2cc8 (jump table 0x60e81df0; id 6 / 7 cases 0x60bf2d01 / 0x60bf2d09, the 16:9 tail 0x60bf2d1f), ratioToConvertSize 0x60c0d30b (table 0x60e905b8; cases 0x60c0d338 / 0x60c0d33f, tail 0x60c0d32a), getOutputAspect 0x60c14b28 (table 0x60e90efc; cases 0x60c14b6b / 0x60c14b73, tail 0x60c14b89), the wide / tall split 0x60c0e135 (table 0x60e90610, wide case 0x60c0e163), RAW AspectFrame 0x605580b1 (table 0x606e5fbc, width-limited case 0x605580c8). The SD card build changes the three cases' immediates in place (65 : 24, 21 : 9) and flashes the rows and the two jump table entries (`crop.sd_start_runs`, 800 B).
+- Live view and focus: the display set-up's areas 0x602ed11e / 0x602ed152 / 0x602ed186 (rows at 0x602ed132 / 166 / 19a), the AF point grids 0x60a3cd1e / 0x60a3cd4a (rows at 0x60a3cd32 / 0x60a3cd5e; a 0 x 0 row logs 0x0f804001 at 0x60903f0f), the window made from them 0xa33ca38e (0x60903e88; columns / rows by 0x60913aad; emulator, [focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)), the AF target limits x 0x6035f79c / y 0x6035f7c8, the target screens' area table 0x615ee5c0 (lookups 0x6129212b, 0x61291330, 0x612926b2; a fourth, 0x61290b62, compares on an 11-column grid and stays on the stock table), getAspectRatio 0x60c14644 (Magnify), the viewfinder Style 1 / 2 box table 0x60378140 (read at 0x6117d036), the frame-line styles 0x60377760.
+- AF result to the display (read only, not called): On1 / On2's boxes from 0x60907645 (the in-focus points, area numbers row x 39 + column) through 0x60046885 (d0 kind, a0 boxes of 8 B, d1 count; count at 0xa320e766). Analysis ([focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)).
+- Labels and menus: the GUI value read 0x610fd8ef (16 call sites, `cr_gvl`), the picture lookup 0x610f5611 (`cr_ic`), the playback label's choice setter 0x6128abe0 (`cr_lbs`, read at 0x611509bc), the SCP strip 0x61560388 and its list 0x615491c0, the panel cell list 0x615582b4, RAW Data Edit / JPEG Edit validators 0x6061c50c / 0x6061c520 and picture lists 0x616462e8 / 0x61647330.
+- Subject detection hands its frames over with its ratio (mdet_laf_dl_get_subject_detect_frame 0x6087256d; knows 1, 2, 3, 4, 9, 10 only).
+- Tried and dropped: holding the SD card build's start at the start-up task's live view call 0x60215b60 until the card code is in (`feature/sd-load-wait`): it reorders the camera's own start-up.
+
 ## Patch sites
 
-Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 97 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
+Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 105 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
 
 | Address | Hook | Stock code there | Our use | Source |
 |---|---|---|---|---|
-| 0x60061183 | hook_crs | Stock: mov a1,(12,sp), mov a0,a3, call 0x60060eff (start of the stills rule setup). | cr_g1 adds the crop ratios to the stills rule once section 6 is in. | crop.s |
-| 0x6006120e | hook_crb | Stock: mov 0xa373d280,d3 (in the rule setup, after 0x60061214 clears d0). | cr_g2 is the crop mode counterpart of cr_g1. | crop.s |
+| 0x60046a19 | hook_crp | The boxes' screen row picker: cmp 10,d0; beq 0x60046a2f; bra 0x60046a31 (d0 the ratio). | cr_rowp gives XPan / 21:9 16:9's row, 5:4 keeps 4:3's, so the green AF box sits on the target. | crop.s |
 | 0x601f368f | hook_evl | The OSD level setter 0x601f3639 makes its OSD1 call: clr d1, mov a2,a0, call 0x60211d01. | bz_osd1 sets OSD1 to full level 128 so the black band is not see-through. | editor.s |
 | 0x6020dcaa | hook_evm | The camera's other OSD level write 0x6020dc80 makes its OSD1 call: clr d1, mov a2,a0, mov d3,d0, call 0x60211d01. | bz_osd2 sets OSD1 to full level 128, as bz_osd1 does. | editor.s |
 | 0x603c8038 | hook_nr1 | Calls the stills Noise Filter getter (0x9719): call getter, 12 byte frame. | s_nr lets the code block answer the value, else stock getter. | editor.s |
 | 0x603e767f | hook_sh | Calls the Sharpness getter (0x8119, capture +37648). | s_nr lets the code block answer the value, else stock getter. | editor.s |
 | 0x603e7891 | hook_nr2 | Calls the noise filter getter at capture +37674. | s_nr lets the code block answer the value, else stock getter. | editor.s |
 | 0x60415216 | hook_shutter | The half-press path calls 0x60415343,[d2,d3,a2,a3],36 inside the frame of 0x60415111. | pr_hook runs the displaced call, then loads the code block and card files on the first event per power-on. | 2026-11-04-proven-on-the-camera.md |
+| 0x60455cfa | hook_crx | The JPEG XMP writer's entry: mov 255,d0; movbu d0,(a1). | cr_xsv keeps the photo-info block so the crop tag (`cad:Crop`) can name the photo's own crop. | crop.s |
 | 0x60455d39 | hook_xmp | The EXIF APP1 writer copies the 2301-byte packet 0x62a982e6, then does mov 2301,a0, add d2,a0 and returns d2+2301. | xm_g jumps to s_xmp, which writes the look into the copy, else the stock instructions. | editor.s |
 | 0x60457578 | hook_ex | The per-shot EXIF fill after Artist and Copyright: mov (8,sp),a0, movhu (37666,a0),d0. | ex_hook writes the film name into ImageDescription and UserComment when COLOR k holds a film. | 2026-11-10-v0-27-buttons-release-plan-and-first-research.md |
 | 0x6046b8bb | hook_lv | Record to development request, Art Effect gate: checks record+234 and record+644, then the picture mode (record+250). | Same checks in fewer bytes, plus COLOR (mode 11) goes to s_lv. | editor.s |
@@ -83,11 +95,16 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x6054fffd | hook_dp1 | Development parameters +323 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g1 answers Detail Priority for a photo that takes our grain texture. | editor.s |
 | 0x60555e50 | hook_fx | movbu (a1),d0, cmp 0,d0, blt 0x60555ebc (capture flags read). | s_cap lets the code block set capture flags for the Extras effects. | editor.s |
 | 0x60558041 | hook_dp2 | Capture +7482 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g2 answers Detail Priority for a photo that takes our grain texture. | editor.s |
+| 0x60903ff5 | hook_cgw | The AF module's point window 0x60903e88, after the photo branch's table read: mov sp,a0; add 30,a0; movhu (a0),d0 ((28,sp) rows, (30,sp) columns, d2 the settings block). | cr_afw gives the crops their strip's rows / columns, so AF picks no point in the bars. | crop.s |
+| 0x609b3c2c | hook_cai | The AF module's Image Aspect read 0x609b3c1f: mov d0,d1; extbu d1; cmp 10,d1; bne +4 (17:9 already goes as 16:9). | cr_afi gives XPan / 21:9 to the AF module as 16:9, 5:4 as 4:3. | crop.s |
 | 0x60b8798b | hook_set | The facade SetValue calls the settings manager 0x60bb528f,[d2,d3,a2,a3],68. | cv_sv keeps the camera's H&S values while our rgb-curves page is on, else sl_set. | editor.s |
 | 0x60c13f97 | hook_cz2 | adjustZoomFrameLimitPos calls 0x60c14644,[d2],16. | cr_za2 makes Magnify work inside a crop. | crop.s |
+| 0x60c140a6 | hook_czl | adjustZoomFrameLimitPos after its row pick: asl 4,d0; add d0,a0. | cr_zl takes Magnify's movement limits from the crop's strip. | crop.s |
 | 0x60c15483 | hook_cz1 | getZoomArea calls 0x60c14644,[d2],16. | cr_za1 makes Magnify work inside a crop. | crop.s |
 | 0x60c7c18a | hook_crq* | mov d0,d3, mov 57,a3, mov a3,(sp) in a [d2,d3,a2,a3],20 frame. | cr_pqo handles crop picture records for the playback label. | crop.s |
 | 0x60dc4bb1 | hook_crh* | movm [d2,d3,a2,a3],(sp), add -256,sp at the function start. | cr_dhm draws the live histogram for a crop. | crop.s |
+| 0x61042760 | hook_crf | The subject frame drawing's ratio compare (CPU 3). | cr_sf hands XPan / 21:9 16:9's row and 5:4 4:3's, so the face / eye frames draw at the crops (#197). | crop.s |
+| 0x610427a0 | hook_csf | The frame hand-over after its row pick (CPU 3): mov d1,(12,sp); movhu (16,sp),d3. | cr_sfr cuts the subject frames to the crop's strip. | crop.s |
 | 0x61050bbb | hook_hv | The command 13 renderer calls 0x610502fc,[],16 just before its frame swap, then ret [a2,a3],28. | hv_c13 draws the sliders' gradients when the guide shows the published buffer. | hvbars.s |
 | 0x61050dcf | hook_hvb | Command 13's wheel drawing calls vg_seti,[d2,d3],12 after the background picture (sprite 350). | hv_bg dims the wheel background for Split toning's Balance step. | hvbars.s |
 | 0x61083040 | hook_dsk | The key dispatcher: mov d3,d0, call 0x610830c9,[d2,d3,a2,a3],20. | ds_k1 records the key event and the key handler's questions, then the stock code. | dialswap.s |
@@ -107,6 +124,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x611133cd | hook_crr* | SimplePlayCommon: mov (1012,sp),d0, mov (1016,sp),d1 (file type, record mode). | cr_pqg handles the crop record for playback. | crop.s |
 | 0x6111341e | hook_crk* | mov (2844,sp),d2, mov 78,a0 in the playback code. | cr_pbk1 updates the playback ratio label for crops. | crop.s |
 | 0x611356e6 | hook_rr | Property 275's handler, the row refresh: movm [d2,a2,a3],(sp), add -16,sp, mov a0,a2. | rr_g runs the row refresh for our rows once section 6 is in. | editor.s |
+| 0x611509c2 | hook_crl | The playback ratio label's update: call 0x6128abe0,[d2,a2],12 (the choice setter, which skips a choice the widget already holds). | cr_lbs sets another choice first when the photo's crop shape changed, so XPan / 21:9 / 5:4 labels draw again. | crop.s |
 | 0x61157d30 | hook_scw | The super control panel update calls 0x6128abe0,[d2,a2],12 (a0 the Picture Mode cell widget, d0 its choice). | fl_scw redraws the cell after a film change by setting the neighbouring choice first. | editor.s |
 | 0x6119a063 | hook_pmp | The application table post: mov sp,a2, add 36,a2, mov a2,(4,sp), mov 0,a0, mov a0,a1. | pm_post requests Picture Mode after our button's release. | pmbtn.s |
 | 0x611b201b | hook_stp | A bar stops at its ends if its id is in table 0x6152d520: clr d0, mov 116,a0, add a3,a0, mov d0,(a0). | st_chk makes Blacks and Whites stop at their ends. | editor.s |
@@ -151,5 +169,8 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x6128b1d3 | hook_stw | A text widget's string id from d0: call 0x6128ab86,[],4, jmp 0x6128b2c6. | fl_stw draws the film's name for the Color Profile panel title. | editor.s |
 | 0x6128f5ab | hook_msr1* | mov 0x6037e2c4,d0, bra 0x6128f628 (Dial Function screen A page, exposure comp.). | ls_rg handles the register read for our dial function. | minss.s |
 | 0x6128f5ba | hook_msr2* | mov 0x6037e2fc,d0, bra 0x6128f628 (Dial Function screen A page, flash comp.). | ls_rg handles the register read for our dial function. | minss.s |
+| 0x61291370 | hook_cam | The AF target move 0x61291330's area key: mov 0x615f11be,d1. | cr_akm gives the move the crop's key. | crop.s |
+| 0x6129212f | hook_cak | The AF target screens' area lookup 0x6129212b: mov 0x615ee5c0,a2 (the area table). | cr_akr looks the area up in a copy with rows for XPan, 21:9 and 5:4. | crop.s |
+| 0x612926ad | hook_caq | The AF target step 0x612926b2's key: mov d2,d0; extbu d0; ret [d2,d3,a2],32. | cr_akq gives the step the crop's key (also at the half-size area, setting 34). | crop.s |
 | 0x6129ba07 | hook_pmod | COLOR profile changed?: clr d3, mov 0x6037ec10,a2. | fl_pmod makes a COLOR holding a film follow its own settings flag, else ed_pmod. | editor.s |
 | 0x612a8db3 | hook_tch | A touch re-arms the idle timer: call 0x612970e8,[d2,d3],12 (d0 timer id, d1 ms). | s_tch extends Picture Mode's touch timer from 8000 to 30000 ms. | editor.s |

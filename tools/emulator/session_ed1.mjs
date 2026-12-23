@@ -624,7 +624,8 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   }
   else if (t.startsWith('count:')) {
     // count:PC:D0 (v0.30.4, #72) counts, from here, how often the code reaches PC (hex) with d0 = D0 (hex; * any d0);
-    // expect:count:PC=N ends the run with exit 1 unless that count is N (decimal). count: again starts it over.
+    // expect:count:PC=N ends the run with exit 1 unless that count is N (decimal); PC=N..M accepts N to M (crop
+    // built-in 7: a count that one more screen update can reach on a build whose code moved). count: again starts it over.
     const [pc, d0] = t.slice(6).split(':'), PC = parseInt(pc, 16) >>> 0;
     let c = counts.get(PC);
     if (!c) { c = { n: 0 }; counts.set(PC, c); }
@@ -652,7 +653,8 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   }
   else if (t.startsWith('expect:count:')) {
     const [pc, want] = t.slice(13).split('='), c = counts.get(parseInt(pc, 16) >>> 0), got = c ? String(c.n) : 'not counted';
-    if (got !== want) { console.error(`expect:count ${pc}: ${got}, not ${want}`); process.exit(1); }
+    const [lo, hi = lo] = want.split('..');
+    if (!c || !(c.n >= Number(lo) && c.n <= Number(hi))) { console.error(`expect:count ${pc}: ${got}, not ${want}`); process.exit(1); }
   }
   else if (t === 'strpoke') {
     const dd = Debugger.attach(lab.sim, { lab });
