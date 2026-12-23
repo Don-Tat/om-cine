@@ -39,6 +39,12 @@ CPU3_HOOKS = ('.hook_crf', '.hook_csf', '.hook_crp')
 LAYOUT = HERE / 'vendor' / 'caduceus-bundles-layout.json'    # Caduceus (Apache-2.0) bundle-table layout
 HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_crg': (0x611cb24d, bytes.fromhex('5c0870f85309')),       # crop round 3: the GUI screen spec's ratio byte
+         '.hook_rg1': (0x611e429e, bytes.fromhex('2c0d01f0f2')),         # #220: the full panel's position guide
+         '.hook_rg2': (0x611eabe5, bytes.fromhex('2c0d01f0f2')),         # #220: the same on the second panel layout
+         '.hook_rg3': (0x611d5187, bytes.fromhex('2c0d01f0f2')),         # #220: the same on the third panel layout
+         '.hook_rc1': (0x6122bc2d, bytes.fromhex('2c0d01f0f2')),         # #220: sequential shooting's AF target: the screen opens
+         '.hook_rc2': (0x6122c2ba, bytes.fromhex('2c0d01f0f2')),         # #220: its update, first read
+         '.hook_rc3': (0x6122c348, bytes.fromhex('2c0d01f0f2')),         # #220: its update, second read
          '.hook_crf': (0x61042760, bytes.fromhex('f04600f89310ad')),     # subject frames at 5:4 / XPan / 21:9: the drawing's ratio compare (s7, CPU 3)
          '.hook_csf': (0x610427a0, bytes.fromhex('460cf8bf10')),         # crop built-in 3: subject frames' clip, after the row pick (s7, CPU 3; one cache line: review)
          '.hook_cak': (0x6129212f, bytes.fromhex('fcdec0e55e61')),       # crop built-in 5: the AF target's area by key (s7)

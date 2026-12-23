@@ -1,0 +1,178 @@
+# Every place in the stock 1.1 main block that loads, compares or adds 269 (Image Aspect's setting) or 12417 (its key,
+# 0x3081). 5 (5:4), 6 (XPan) and 7 (21:9) are live values there since #210; this list is #220's check of each place.
+# static:aspect-reads fails on a place missing from this list. Columns: address, number, state, reason.
+# safe: no Image Aspect, or 5..7 do no harm. handled: our patch covers it. fix: wrong at 5..7, not fixed yet.
+# check: not settled. How it is known: analysis (reading the stock code) unless the reason says emulator or camera-tested.
+0x6004e7c8	12417	safe	not an instruction: bytes inside data or another instruction
+0x601e477f	269	safe	the same number, not Image Aspect: a source line number for the log
+0x601ff4ab	12417	safe	factory debug shell command only
+0x60206263	269	safe	the same number, not Image Aspect: a hardware register number
+0x6020628b	269	safe	the same number, not Image Aspect: a hardware register number
+0x6020eae0	269	safe	the same number, not Image Aspect: a hardware register number
+0x602177b9	12417	handled	display areas: rows 5..7 in the three tables (crop.py)
+0x603e7c10	12417	safe	hands the value to the photo job; its size tables have rows 5..7 and photos are camera-tested
+0x603f4367	269	handled	AF target limits: rows 5..7 in 0x6035f79c / 0x6035f7c8 (crop.py)
+0x603f44cf	269	handled	AF target limits: rows 5..7 in 0x6035f79c / 0x6035f7c8 (crop.py)
+0x60424451	269	safe	phone live view size: falls back to 4:3 (owner left it)
+0x60438c9c	269	safe	hands the value to the photo job; its size tables have rows 5..7 and photos are camera-tested
+0x60439032	269	handled	focus frame boxes: the row comes from cr_rowp
+0x6043dd7c	269	safe	hands the value to the photo job; its size tables have rows 5..7 and photos are camera-tested
+0x604414b1	269	safe	hands the value to the photo job; its size tables have rows 5..7 and photos are camera-tested
+0x60444a63	269	safe	hands the value to the photo job; its size tables have rows 5..7 and photos are camera-tested
+0x60444cd4	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60454160	12417	safe	the same number, not Image Aspect: an error code
+0x604543bf	12417	safe	the same number, not Image Aspect: an error code
+0x6045822a	12417	safe	factory debug shell command only
+0x6054f6ff	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60550213	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60553ac7	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60554e4f	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60554f42	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60555042	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60555346	269	safe	the same number, not Image Aspect: an offset into a structure
+0x605553db	269	safe	the same number, not Image Aspect: an offset into a structure
+0x605555a1	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60558094	269	safe	the same number, not Image Aspect: an offset into a structure
+0x6056dcfc	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60574cdd	269	safe	the same number, not Image Aspect: a state, message or list index
+0x60578391	269	safe	the same number, not Image Aspect: a state, message or list index
+0x605784eb	269	safe	the same number, not Image Aspect: a state, message or list index
+0x6057a4d1	269	safe	the same number, not Image Aspect: a state, message or list index
+0x6065f6cb	269	safe	not an instruction: bytes inside data or another instruction
+0x60661dbd	269	safe	not an instruction: bytes inside data or another instruction
+0x607027b9	12417	safe	live view frame record: range checked 0..10, its reader compares with 10 only
+0x607cb9f0	12417	safe	not an instruction: bytes inside data or another instruction
+0x60858b4c	269	safe	the same number, not Image Aspect: a state, message or list index
+0x6087395c	269	safe	the same number, not Image Aspect: a state, message or list index
+0x60873986	269	safe	the same number, not Image Aspect: a state, message or list index
+0x608739c8	269	safe	the same number, not Image Aspect: a state, message or list index
+0x608739f2	269	safe	the same number, not Image Aspect: a state, message or list index
+0x608a85d7	269	safe	the same number, not Image Aspect: a source line number for the log
+0x608bd465	12417	safe	hands the value to the photo job; its size tables have rows 5..7 and photos are camera-tested
+0x608dd9de	12417	safe	hands the value to the photo job; its size tables have rows 5..7 and photos are camera-tested
+0x60958cd8	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60958ce6	269	safe	the same number, not Image Aspect: a source line number for the log
+0x609b3c1f	12417	handled	the AF module gets the base ratio (cr_afi)
+0x609effdd	12417	safe	AF module's cache of setting pointers: no caller of 0x609f03c3 asks for 12417; its one read is cr_afi's
+0x60a85144	269	safe	the same number, not Image Aspect: a hardware register number
+0x60b06589	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60b0f672	269	handled	keystone AF coordinates: 0x6052b9b1 looks the ratio up in size table 0x60663af4, which has rows 5..7 (crop.py)
+0x60b0f804	269	handled	keystone AF coordinates: 0x6052b9b1 looks the ratio up in size table 0x60663af4, which has rows 5..7 (crop.py)
+0x60b148d2	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60b148df	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60b14929	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60bb6197	269	safe	only compares a setting number with 269, never looks at the value
+0x60bb62e5	269	safe	only compares a setting number with 269, never looks at the value
+0x60bdb76d	269	handled	multiple exposure preview: size looked up through 0x60c24980 in the size list crop.py rewrites
+0x60bf2cc8	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
+0x60c04597	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60c04e42	269	safe	photo-info aspect code: written as 4:3, nothing found reads it
+0x60c066b7	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
+0x60c0e135	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
+0x60c0e18e	269	handled	Magnify place after AF on output types 16 / 17 (probably HDMI): cr_fau hands it the base ratio (emulator, the read run directly; HDMI not tested on a camera)
+0x60c0e207	269	handled	Magnify place after AF, viewfinder Style 1 / 2: table 0x60e905e4 rows 5..7 go to the base ratio's (crop.py; camera-tested)
+0x60c14694	269	handled	Magnify base ratio: both callers go through cr_za1 / cr_za2
+0x60c146da	269	handled	returns the raw value to getOutputSize, getTakeAreaSize and others, whose tables have rows 5..7 (crop.py)
+0x60c14f62	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
+0x60c191c0	269	safe	phone remote AF grid: falls back to 4:3, the shape the phone shows
+0x60c1b623	269	safe	only compares a setting number with 269, never looks at the value
+0x60c1c29f	269	safe	phone remote AF grid: falls back to 4:3, the shape the phone shows
+0x60c25731	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60c28c24	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
+0x60c29f4b	269	safe	only asks "4:3 or not"
+0x60c2ab11	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
+0x60c341a3	269	safe	the same number, not Image Aspect: a state, message or list index
+0x60c343ca	269	safe	the same number, not Image Aspect: a state, message or list index
+0x60c34ae9	269	safe	the same number, not Image Aspect: a state, message or list index
+0x60c3535d	269	safe	the same number, not Image Aspect: a state, message or list index
+0x60c35368	269	safe	the same number, not Image Aspect: a state, message or list index
+0x60c9f786	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60ca7526	269	safe	e-Portrait editor: the same call as the record view's 0x60cbfc50
+0x60cad23f	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60cb179c	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cb1d0c	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cb1d16	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cb2570	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cb257a	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cb5d30	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cb5ee6	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cb6206	269	safe	white balance sample: saves the value, sets 4:3, puts the value back; the validator takes 5..7
+0x60cbfc50	269	safe	record view after a shot: right at the crops (camera-tested)
+0x60cc15cc	269	safe	the same number, not Image Aspect: a source line number for the log
+0x60cce518	12417	safe	the same number, not Image Aspect: a source line number for the log
+0x60cf0618	269	safe	touch shooting: only compares with other stock ratios; the crops go the way of 3:2
+0x60dc2fc4	269	handled	recorded size: the lists at 0x60f15360 have rows 5..7 (crop.py)
+0x6104208c	12417	handled	subject frames: keeps a pointer to the value, read by the compare cr_sf handles
+0x61042471	12417	handled	subject frames: compared through the base ratio (cr_sf)
+0x6108ef55	269	safe	live histogram start: unknown ratio takes 4:3; cr_dhm trims the area afterwards
+0x6108f174	269	safe	live histogram start: unknown ratio takes 4:3; cr_dhm trims the area afterwards
+0x61124e2e	269	check	aspect icon code 0x62ce9e1c stays 0 at 5..7, so the icon would be missing; its screen was not found
+0x611306bf	269	safe	the same number, not Image Aspect: an offset into a structure
+0x6117bef0	269	safe	the same number, not Image Aspect: GUI data block 269
+0x6117bf16	269	safe	the same number, not Image Aspect: GUI data block 269
+0x6117bf26	269	safe	the same number, not Image Aspect: GUI data block 269
+0x6117d4eb	269	safe	viewfinder metering guide: one of 5 pictures by ratio, 5..7 draw none; no difference seen in Style 1 (emulator)
+0x6119b23b	269	safe	AF target cursor settings: no row, left out on purpose (black screens at crop round 1); target tested at the crops
+0x6119c928	269	safe	11 x 11 grid edge cells: not found falls back to 4:3, no effect on the target
+0x6119dc40	269	handled	AF target move: its area lookup goes through cr_akr
+0x611b7885	269	safe	opens the menu's Image Aspect screen with the value; it shows 5..7 (emulator)
+0x611ca631	269	check	Digital_Shift_Viewer grid picture: 5..7 draw none; the screen was not opened in the emulator (all menu pages but My Menu tried), Keystone Comp. draws its grid another way
+0x611cadaf	269	handled	AF target screen spec: base ratio from cr_spec
+0x611cc4b0	269	safe	the same number, not Image Aspect: GUI data block 269
+0x611cd93d	269	handled	recorded size by ratio: table cr_rtab has columns for the crops
+0x611d5187	269	handled	the same area choice in another shooting screen: the base ratio's through cr_rb (crop.s; emulator, the read run directly)
+0x611d8467	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x611d8496	269	safe	only asks "4:3 or not"
+0x611e2702	269	handled	full Super Control Panel cell: list cr_spt
+0x611e429e	269	handled	position guide on the rear panel while the AF target moves: the base ratio's area through cr_rb (crop.s; emulator)
+0x611eabe5	269	handled	the same guide code in the second panel layout: cr_rb (crop.s; emulator, the read run directly)
+0x611ebb74	269	check	Lv_Control_Mode_Viewer: returns the value; the screen was not opened in the emulator (all menu pages but My Menu tried)
+0x611f4631	269	safe	the same number, not Image Aspect: an offset into a structure
+0x611f470a	269	safe	the same number, not Image Aspect: an offset into a structure
+0x611f8a7d	269	check	screen picture 420: stores the value; the screen was not opened in the emulator (all menu pages but My Menu tried)
+0x611f93e3	269	safe	Grid Settings > Color of Preset: aspect label slot, not drawn there (emulator)
+0x611f9416	269	safe	Grid Settings > Color of Preset: 5..7 only lose the faint aspect edge lines behind the colour boxes (emulator)
+0x612107d2	269	check	picture by ratio and size for two screens (0x611cf971, 0x6128aa41): 5..7 take entry 0; the screen was not opened in the emulator (all menu pages but My Menu tried)
+0x6122bc2d	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; camera-tested)
+0x6122c2ba	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; camera-tested)
+0x6122c348	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; camera-tested)
+0x6123232c	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x612356c0	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x612357fb	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x61238152	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x612385d1	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x61238839	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x61238985	269	handled	focus stacking's frame: cr_gvs and the table cr_fss give the crop's (crop.s, crop.py 4d; camera-tested)
+0x61238b3c	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x6123907e	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x612395e7	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x61239848	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x61239a5b	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x6123b059	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x6123b246	269	safe	the same number, not Image Aspect: an offset into a structure
+0x6123e9df	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x6123eb5c	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
+0x61257308	12417	safe	not an instruction: bytes inside data or another instruction
+0x612581e1	269	safe	only compares a setting number with 269, never looks at the value
+0x6127c513	269	safe	only compares a setting number with 269, never looks at the value
+0x61289c82	269	safe	the same number, not Image Aspect: GUI data block 269
+0x61289ed8	269	safe	the same number, not Image Aspect: GUI data block 269
+0x61292183	269	safe	only compares with 3 and 10, for video coordinates
+0x612925d4	269	handled	AF target step: area key from cr_akq
+0x612ab210	269	safe	the same number, not Image Aspect: GUI data block 269
+0x612aba61	269	safe	the same number, not Image Aspect: GUI data block 269
+0x612abd0e	269	safe	the same number, not Image Aspect: GUI data block 269
+0x612e70e0	269	safe	not an instruction: bytes inside data or another instruction
+0x6136773f	269	safe	not an instruction: bytes inside data or another instruction
+0x617266f5	269	safe	the same number, not Image Aspect: a state, message or list index
+0x6172935b	269	safe	not an instruction: bytes inside data or another instruction
+0x6179754b	12417	safe	the same number, not Image Aspect: a state, message or list index
+0x6179806b	12417	safe	the same number, not Image Aspect: a state, message or list index
+0x6182b9b8	269	safe	the same number, not Image Aspect: a state, message or list index
+0x6182baf4	269	safe	the same number, not Image Aspect: a state, message or list index
+0x618bee5a	269	handled	keystone AF coordinates: 0x6052b9b1 looks the ratio up in size table 0x60663af4, which has rows 5..7 (crop.py)
+0x618e4946	12417	safe	RAW Data Edit development path: crops developed on the camera come out right (camera-tested, 5184 x 2224)
+0x618e786e	12417	safe	remaining-shots estimate, the function shooting uses too
+0x618f2af3	12417	handled	size table 0x60386628: rows 6 / 7 changed (WH4 in crop.py)
+0x61a02b78	269	safe	not an instruction: bytes inside data or another instruction
+0x61a4586b	12417	safe	factory debug command for the lens (ASK LDP RE) only

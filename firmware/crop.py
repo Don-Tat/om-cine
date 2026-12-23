@@ -174,12 +174,13 @@ def apply(m, o, sy, log=print):
     LABEL_SITES = (0x611d8467, 0x612357fb, 0x612356c0)   # c2: the SCP cell's and the top bar's label reads, and the top
                                                          # bar's "show the label?" (hidden at 4:3) -> cr_gvl
     FRAME_SITE = 0x612385d1                              # framelines-1: the aspect frame's style (0x6123853c) -> cr_gvf
+    STACK_SITE = 0x61238985                              # #220: focus stacking's frame style (0x61238902) -> cr_gvs
     for a in GV_SITES:
         assert bytes(m[o(a):o(a) + 3]) == b'\x2c\x0d\x01', hex(a)
         c = next(c for c in range(a + 3, a + 12) if m[o(c)] == 0xdd)
         assert (c + struct.unpack_from('<i', m, o(c) + 1)[0]) & 0xffffffff == 0x610fd8ef, hex(a)
         assert bytes(m[o(c) + 5:o(c) + 7]) == b'\xf0\x1c', hex(a)
-        to = 'cr_gvl' if a in LABEL_SITES else 'cr_gvf' if a == FRAME_SITE else 'cr_gv'
+        to = 'cr_gvl' if a in LABEL_SITES else 'cr_gvf' if a == FRAME_SITE else 'cr_gvs' if a == STACK_SITE else 'cr_gv'
         struct.pack_into('<i', m, o(c) + 1, sy[to] - c)
     # 4b. framelines-1 (2026-11-18): the shooting screen's aspect frame lines. 0x6123853c writes a frame style into the
     # screen object (+2962) from Image Aspect (8 4:3, 10 16:9 on the rear screen; 16 16:9, 32 none at 4:3 in the
@@ -218,6 +219,23 @@ def apply(m, o, sy, log=print):
     m[o(sy['cr_ebx']):o(sy['cr_ebx']) + 40] = b''.join(struct.pack('<4h', *r) for r in boxes)
     m[o(sy['cr_ebt']):o(sy['cr_ebt']) + 60] = bytes(m[o(ET):o(ET) + 60])
     put32(0x6117d038, sy['cr_ebt'])
+    # 4d. #220: focus stacking's frame (0x6117df23) takes its rectangle from table 0x603781d4 (10 x {u16 style, i16 x0,
+    # y0, x1, y1}: rear 8..12, viewfinder 14..18, 0.86 of the picture; its only reader: `add 0x603781d4,d2` at 0x6117df3f,
+    # `cmp 10,d3` at 0x6117df5f). It is read from cr_fss: the camera's rows, then the crops' under the styles cr_fst gives.
+    SF = 0x603781d4
+    rows = [struct.unpack_from('<H4h', m, o(SF) + 10 * k) for k in range(10)]
+    assert [r[0] for r in rows] == [8, 9, 10, 11, 12, 14, 15, 16, 17, 18]
+    assert bytes(m[o(0x6117df3f):o(0x6117df45)]) == b'\xfc\xc2' + struct.pack('<I', SF)
+    assert bytes(m[o(0x6117df5f):o(0x6117df61)]) == b'\xaf\x0a'
+    for wide, tall, xpan, w219, f5x4 in ((10, 8, 26, 27, 29), (16, 14, 30, 31, 22)):
+        x0, y0, x1, y1 = next(r[1:] for r in rows if r[0] == wide)
+        for sid, share in ((xpan, Fraction(24, 65)), (w219, Fraction(3, 7))):
+            a, b = narrowed(y0, y1, share / Fraction(9, 16)); rows.append((sid, x0, a, x1, b))
+        x0, y0, x1, y1 = next(r[1:] for r in rows if r[0] == tall)
+        a, b = narrowed(x0, x1, Fraction(15, 16)); rows.append((f5x4, a, y0, b, y1))
+    assert sy['cr_fss'] % 4 == 0 and len(rows) == 16
+    m[o(sy['cr_fss']):o(sy['cr_fss']) + 160] = b''.join(struct.pack('<H4h', *r) for r in rows)
+    put32(0x6117df41, sy['cr_fss']); m[o(0x6117df60)] = 16
     # 5. Labels. The SCP strip draws its choices from a 5-entry list (0x615491c0, values 1,3,2,9,4, pictures 472 / 471 /
     # 473 / 475 / 2413; its record holds the pointer at 0x6154a8dc and the count at 0x6154a8e0) -> 8 entries, ours
     # CR_IC0 + 0..2 (firmware/mkicons.py crop_streams, 100 x 76) for 5, 6, 7.
@@ -298,6 +316,16 @@ def apply(m, o, sy, log=print):
     JT = 0x60e90610
     assert [u32(JT + 4 * k) for k in range(11)] == [0x60c0e173, 0x60c0e158, 0x60c0e163, 0x60c0e163] + [0x60c0e158] * 6 + [0x60c0e163]
     put32(JT + 24, 0x60c0e163); put32(JT + 28, 0x60c0e163)
+    # #220: finishedAfUpdate's other two reads (the place Magnify opens at after AF). Its scale by ratio (jump table
+    # 0x60e905e4) left 5, 6, 7 unscaled -> their base's cases, whose coordinates the focused point is in; and on output
+    # types 16 / 17 the read at 0x60c0e191 -> cr_fau, the getter with a crop as its base.
+    JT = 0x60e905e4
+    assert [u32(JT + 4 * k) for k in range(11)] == [0x60c0e2c2, 0x60c0e22a, 0x60c0e266, 0x60c0e283, 0x60c0e236] + \
+        [0x60c0e2c2] * 4 + [0x60c0e242, 0x60c0e2a0]
+    put32(JT + 20, 0x60c0e22a); put32(JT + 24, 0x60c0e283); put32(JT + 28, 0x60c0e283)
+    c = 0x60c0e191
+    assert bytes(m[o(c) - 3:o(c) + 7]) == b'\x2c\x0d\x01\xdd' + struct.pack('<i', 0x60419315 - c) + b'\x00\x04'
+    struct.pack_into('<i', m, o(c) + 1, sy['cr_fau'] - c)
     # c5: the live view's own ratio (camera c4: none of the switches above ran at XPan / 21:9). ratioToConvertSize
     # 0x60c0d30b (getOutputSize / ForFineZoom's normal path) and getOutputAspect 0x60c14b28 pick w : h through jump
     # tables by id 0..10; ids 6 / 7 were 7:6 / 6:5 -> cr_rc6/7, cr_oa6/7 (65:24 / 21:9).

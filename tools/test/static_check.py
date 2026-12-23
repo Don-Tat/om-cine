@@ -14,6 +14,7 @@ import argparse, ast, bisect, functools, hashlib, json, math, os, pathlib, re, s
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 HOOKS_FILE = REPO / 'tools/test/hooks.json'
+ASPECT_FILE = REPO / 'tools/test/aspect_reads.tsv'
 BUILD_PY = REPO / 'firmware/build.py'
 EDITOR_S = REPO / 'firmware/src/editor.s'
 PATCH_PY = REPO / 'firmware/patch.py'
@@ -709,11 +710,50 @@ def arrow_lists(build, stock):
     return fails
 
 
+ASPECT_STATES = ('safe', 'handled', 'fix', 'check')
+ASPECT_OPS = ([bytes([0x2c + r]) for r in range(4)] + [bytes([0x24 + r]) for r in range(4)]     # mov imm16,dN / aN
+              + [bytes([0xfa, op + r]) for op in (0xc0, 0xc8, 0xd0, 0xd8) for r in range(4)])         # add / cmp imm16
+ASPECT_OPS32 = [bytes([0xfc, 0xcc + r]) for r in range(4)]                                      # mov imm32,dN
+
+
+def aspect_places(m):
+    """{address: number} of each instruction pattern in m that carries Image Aspect's setting or key."""
+    out = {}
+    for n in (269, 12417):
+        for pat in [op + struct.pack('<H', n) for op in ASPECT_OPS] + [op + struct.pack('<I', n) for op in ASPECT_OPS32]:
+            i = m.find(pat)
+            while i >= 0:
+                out[MAIN_BASE + i] = n
+                i = m.find(pat, i + 1)
+    return out
+
+
+def aspect_reads(build, stock):
+    """#220: every place in the stock firmware that names Image Aspect is in aspect_reads.tsv with a state and a reason."""
+    places, listed, fails = aspect_places(stock_main(stock)), {}, []
+    for k, line in enumerate(ASPECT_FILE.read_text().splitlines(), 1):
+        if line.startswith('#'):
+            continue
+        f = line.split('\t')
+        if len(f) != 4 or f[2] not in ASPECT_STATES or not f[3].strip():
+            fails.append(f'{ASPECT_FILE.name}:{k}: not "address, number, {" / ".join(ASPECT_STATES)}, reason"')
+            continue
+        a = int(f[0], 16)
+        if a in listed:
+            fails.append(f'{ASPECT_FILE.name}:{k}: {hx(a)} is listed twice')
+        listed[a] = int(f[1])
+    fails += [f'{hx(a)} names Image Aspect ({n}) and is not in {ASPECT_FILE.name}: read what it does with 5, 6 and 7, '
+              'then add it' for a, n in sorted(places.items()) if a not in listed]
+    fails += [f'{hx(a)} in {ASPECT_FILE.name} is no place that names {n}' for a, n in sorted(listed.items())
+              if places.get(a) != n]
+    return fails
+
+
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
           'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
           'section-order': section_order, 'comment-swallow': comment_swallow, 'set-names': set_names, 'bar-hues': bar_hues,
           'bar-saturation': bar_saturation, 'bar-tints': bar_tints,
-          'arrow-lists': arrow_lists}
+          'arrow-lists': arrow_lists, 'aspect-reads': aspect_reads}
 
 
 # ---------------------------------------------------------------- command line

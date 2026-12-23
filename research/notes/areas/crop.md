@@ -1,6 +1,6 @@
 ---
 area: crop
-through: 2026-12-22
+through: 2026-12-23
 ---
 
 # Crop modes: 5:4, XPan, 21:9
@@ -58,6 +58,10 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 | AF module's point window: `.hook_cgw` 0x60903ff5 -> `cr_afw` (`.ext4`) | editor.ld, crop.s | camera-tested | [focus points](../2026-12-22-crop-built-in-focus-points-and-area.md) |
 | AF module's Image Aspect copy 0xa33f2c9c (ratio at +20): `.hook_cai` 0x609b3c2c -> `cr_afi` (`.ext4`) | editor.ld, crop.s | camera-tested | [step 5](../2026-12-17-crop-built-in-step-5-focus-in-the-strip.md) |
 | AF boxes' screen row picker: `.hook_crp` 0x60046a19 -> `cr_rowp` (`.ext1`) | editor.ld, crop.s | camera-tested | [step 5](../2026-12-17-crop-built-in-step-5-focus-in-the-strip.md) |
+| Position guide areas: `.hook_rg1..3` -> `cr_rb` (`.ext12`) | editor.ld, crop.s | emulator | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
+| Sequential shooting's AF areas: `.hook_rc1..3` -> `cr_rb` (`.ext12`) | editor.ld, crop.s | camera-tested | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
+| Magnify's place after AF: jump table 0x60e905e4 rows 5..7, `cr_fau` (`.ext4`) | crop.py, crop.s | rows 5..7 camera-tested, `cr_fau` emulator | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
+| Focus stacking's frame: `cr_gvs`, `cr_fst`, table 0x603781d4 -> `cr_fss` | crop.py, crop.s | camera-tested | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
 | RAW / JPEG Edit: validators 0x6061c50c / 0x6061c520, picture lists 0x616462e8 / 0x61647330 (records `cr_rl0`, `cr_rl1`), labels CR_IC2 0x7d40 + 0..2 | crop.py, crop.s, mkicons | camera-tested | [step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md) |
 | Photo tag: `cr_xmp` (`.ext12`, called from `s_xmp` in editor.s), `.hook_crx` 0x60455cfa (`cr_xsv`, `.ext1`); photo-info maker note AspectRatio at +0x1dc6 | crop.s, editor.s | camera-tested | [step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md) |
 | Saved Image Aspect in M: 0x629209c2 (M + 0x2c2) and M + 0x32458 | crop.s `CR_A1` | camera-tested | [cb1 on the camera](../2026-12-17-crop-built-in-cb1-on-the-camera.md) |
@@ -89,13 +93,14 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - The Version page shows only VERSION's first word: put the step in it ([step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md)).
 
 ## Open
-- Every stock read of Image Aspect (126 places) to list as safe / handled / to fix, with a static test: #220, before the full release.
+- Every stock place that names Image Aspect (173) is in `tools/test/aspect_reads.tsv` as safe, handled or check, and `static:aspect-reads` fails on one that is missing (#220). 5 are not settled ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
+- The position guide's fix (0x611e429e, 0x611eabe5, 0x611d5187) is tested in the emulator only ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
 - A RAW developed in RAW Data Edit to another aspect than Image Aspect gets its Border (and shading) placed for Image Aspect: `cr_bdc` reads CR_A1, not 510 / 511. Since crop round 7, stock ratios too; #214, to fix later (camera-tested, [step 7](../2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)).
 - The phone app's live view shows a crop in 4:3's shape. Left as it is by the owner ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - Photo-info aspect code 0x60c04e42: crops are written as 4:3; nothing found that reads it ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - Label slots are still borrowed: `cr_gvl` / `cr_ic` give each crop another ratio's slot (5 -> 1:1's, 6 -> 16:9's, 7 -> 3:2's). A clean-up, step 7, with the old `cr_gv` remaps ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md), [step 3](../2026-12-17-crop-built-in-step-3-viewfinder-style-box.md)).
 - The 16:9 development case of the crop tag (a RAW developed to 16:9, no tag) is emulator only ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
-- Not looked at: focus stacking's frame (0x61238902, setting 1356) and HDMI output ([step 3](../2026-12-17-crop-built-in-step-3-viewfinder-style-box.md)).
+- HDMI output is not tested: a known gap (om-emu has none, the owner has no HDMI screen), and 5 stock reads of Image Aspect belong to screens not found in the emulator ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
 - Camera only: touch AF, face / eye detection's area, the viewfinder and video at a crop; where the camera focuses, beyond the green box ([step 5](../2026-12-17-crop-built-in-step-5-focus-in-the-strip.md)).
 - RAW Data Edit's own development path (0x618e4946 / 0x618e786e) with a crop picked was not traced; it ran on the camera without a freeze ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - The Image Aspect menu screen's names and sizes ([#97](../2026-11-20-97-magnify-and-the-image-aspect-screen-in-5.md)) and the crop-aware Magnify base reads have an emulator result only in their own entry; Magnify itself works at the crops on the camera ([step 4](../2026-12-17-crop-built-in-step-4-subject-frames-and-magnify.md)).
@@ -131,3 +136,5 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - `2026-12-20` crombach's second review: the playback label of the photo before (XPan / 21:9 share 16:9's choice; the setter skips an unchanged choice): `cr_lbs` sets another choice first, as `fl_scw`; `cr_sdr` logs its check's time after switch-on; main merged in, the stock-reuse index filled in (camera-tested on cb14 SD: every label matched; [review 2](../2026-12-20-crop-built-in-review-2-playback-label-and-start-up-log.md)).
 - `2026-12-22` Main merged in again (#215, #218, #222, #225): with #222 .ext15 was 192 B over, so `cr_xmp` moved to .ext12. Camera-tested on cb15, flashed ([main merged again](../2026-12-22-crop-built-in-main-merged-again.md)).
 - `2026-12-22` feffef's four focus findings: the target area with the Digital Tele-converter and in SH2, and the AF module's points kept to the strip (camera-tested on cb16, flashed; [focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)).
+- `2026-12-23` #220: every stock read of Image Aspect listed, with a static test; one fault shown in the emulator ([every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
+- `2026-12-23` #220: the 8 wrong reads and focus stacking's frame fixed; camera-tested on `0.42-ia1`, not on HDMI ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).

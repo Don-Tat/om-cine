@@ -7,8 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (44), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (4)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (4)
 
+- 2026-12-23 camera-tested crop [The stock reads of Image Aspect that were wrong at 5:4, XPan and 21:9, fixed (#220)](2026-12-23-image-aspect-reads-fixed-at-the-crops.md)
+- 2026-12-23 emulator crop [Every place in the stock firmware that reads Image Aspect, checked for 5:4, XPan and 21:9 (#220)](2026-12-23-every-place-that-reads-image-aspect.md)
 - 2026-12-22 camera-tested crop,code-space [Crop modes built-in: main with #215, #218, #222 and #225 merged in, the photo tag's code moved to .ext12, camera-tested](2026-12-22-crop-built-in-main-merged-again.md)
 - 2026-12-22 camera-tested crop [Crop modes built-in: feffef's four focus findings fixed; the AF module picks only points inside the strip (camera-tested)](2026-12-22-crop-built-in-focus-points-and-area.md)
 - 2026-12-21 emulator film-rolls,stock-reuse [Film Rolls taken out of main: the firmware, its card file, its tests and LookLab's part (emulator only, camera test pending)](2026-12-21-film-rolls-taken-out-of-main.md)

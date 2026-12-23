@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-22
+through: 2026-12-23
 ---
 
 # Stock routines and assets we can reuse
@@ -60,12 +60,13 @@ Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9;
 - Live view and focus: the display set-up's areas 0x602ed11e / 0x602ed152 / 0x602ed186 (rows at 0x602ed132 / 166 / 19a), the AF point grids 0x60a3cd1e / 0x60a3cd4a (rows at 0x60a3cd32 / 0x60a3cd5e; a 0 x 0 row logs 0x0f804001 at 0x60903f0f), the window made from them 0xa33ca38e (0x60903e88; columns / rows by 0x60913aad; emulator, [focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)), the AF target limits x 0x6035f79c / y 0x6035f7c8, the target screens' area table 0x615ee5c0 (lookups 0x6129212b, 0x61291330, 0x612926b2; a fourth, 0x61290b62, compares on an 11-column grid and stays on the stock table), getAspectRatio 0x60c14644 (Magnify), the viewfinder Style 1 / 2 box table 0x60378140 (read at 0x6117d036), the frame-line styles 0x60377760.
 - AF result to the display (read only, not called): On1 / On2's boxes from 0x60907645 (the in-focus points, area numbers row x 39 + column) through 0x60046885 (d0 kind, a0 boxes of 8 B, d1 count; count at 0xa320e766). Analysis ([focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)).
 - Labels and menus: the GUI value read 0x610fd8ef (16 call sites, `cr_gvl`), the picture lookup 0x610f5611 (`cr_ic`), the playback label's choice setter 0x6128abe0 (`cr_lbs`, read at 0x611509bc), the SCP strip 0x61560388 and its list 0x615491c0, the panel cell list 0x615582b4, RAW Data Edit / JPEG Edit validators 0x6061c50c / 0x6061c520 and picture lists 0x616462e8 / 0x61647330.
+- Frames and places by ratio: focus stacking's frame style 0x61238902 and its rectangle lookup 0x6117df23 (table 0x603781d4, 10 x {u16 style, i16 x0, y0, x1, y1}, count at 0x6117df60), Magnify's place after AF 0x60c0dfa0 (jump table 0x60e905e4, cases 0x60c0e22a / 0x60c0e283; its read at 0x60c0e18e, call 0x60c0e191; hands over to 0x60c16495). Emulator ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
 - Subject detection hands its frames over with its ratio (mdet_laf_dl_get_subject_detect_frame 0x6087256d; knows 1, 2, 3, 4, 9, 10 only).
 - Tried and dropped: holding the SD card build's start at the start-up task's live view call 0x60215b60 until the card code is in (`feature/sd-load-wait`): it reorders the camera's own start-up.
 
 ## Patch sites
 
-Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 105 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
+Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 112 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
 
 | Address | Hook | Stock code there | Our use | Source |
 |---|---|---|---|---|
@@ -147,10 +148,16 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x611d1725 | hook_rdb | Readout digit glyph lookup, as the sign lookup. | rd_b adds Blacks and Whites to the -5..+5 table. | editor.s |
 | 0x611d1982 | hook_lc | Left-column id lookup: cmp 5400,d0, beq 0x611d19ac, bra 0x611d19b4. | gr_lc searches our grain table gr_tab for Film Grain Effect. | editor.s |
 | 0x611d33d8 | hook_lv2 | mov 2664,a2, add d3,a2 in the viewfinder level updater (shutter speed and ISO buffers). | hz_h2 puts the dial's mark on shutter speed and ISO after the level. | level.s |
+| 0x611d5187 | hook_rg3 | mov 269,d0, calls (a2): Image Aspect read for the area choice in a third shooting screen. | cr_rb hands 5:4 on as 4:3, XPan and 21:9 as 16:9. | crop.s |
+| 0x611e429e | hook_rg1 | mov 269,d0, calls (a2): Image Aspect read for the area choice in the position guide 0x611e4221. | cr_rb hands 5:4 on as 4:3, XPan and 21:9 as 16:9. | crop.s |
 | 0x611e44d7 | hook_bgc | The grid builder 0x611e4221 makes the same line color read. | bl_gv returns our band colors. | editor.s |
+| 0x611eabe5 | hook_rg2 | mov 269,d0, calls (a2): Image Aspect read for the area choice in the second panel layout's guide 0x611eab68. | cr_rb hands 5:4 on as 4:3, XPan and 21:9 as 16:9. | crop.s |
 | 0x611eae1e | hook_bgd | The grid builder 0x611eab68 makes the same line color read. | bl_gv returns our band colors. | editor.s |
 | 0x611f965a | hook_cz3 | add 0x61577278,a1 (size record in the Image Aspect screen builder 0x611f9572). | cr_szr uses our size records for 5:4, XPan and 21:9. | crop.s |
 | 0x6120b698 | hook_fv | mov (20,sp),a0, mov a3,d0, movbu d0,(a0) when the version page opens. | fv_add adds our own line to the firmware version page. | fwver.s |
+| 0x6122bc2d | hook_rc1 | mov 269,d0, calls (a2): Image Aspect read for the area choice in sequential shooting. | cr_rb hands 5:4 on as 4:3, XPan and 21:9 as 16:9. | crop.s |
+| 0x6122c2ba | hook_rc2 | mov 269,d0, calls (a2): Image Aspect read for the area choice in sequential shooting. | cr_rb hands 5:4 on as 4:3, XPan and 21:9 as 16:9. | crop.s |
+| 0x6122c348 | hook_rc3 | mov 269,d0, calls (a2): Image Aspect read for the area choice in sequential shooting. | cr_rb hands 5:4 on as 4:3, XPan and 21:9 as 16:9. | crop.s |
 | 0x6122d5b9 | hook_df1 | Screen state filler 0x6122d04b: mov (68,sp),d0, cmp 4,d0, beq +6. | ds_f1 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
 | 0x6122d67c | hook_df2 | Screen state filler 0x6122d04b: mov (68,sp),d0, cmp 4,d0, beq +6. | ds_f2 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |
 | 0x6122d73f | hook_df3 | Screen state filler 0x6122d04b: mov (68,sp),d0, cmp 4,d0, beq +6. | ds_f3 picks the position 1 or 2 Dial Function settings for the dial jobs. | dialswap.s |

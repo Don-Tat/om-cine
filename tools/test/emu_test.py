@@ -1489,6 +1489,10 @@ def NO_FRAME_AT_COL(x):
     return FRAME_AT_COL(x, p='same')
 
 
+# #220: Shooting Menu 2 > 1. Computational Modes > Focus Stacking > On, from the shooting screen of a fresh camera
+STACKING_ON = 'menu wait sub+5 wait down down down ok wait ok wait down wait ok wait menu wait menu wait'
+
+
 def EVF_FRAME_AT_ROW(y):
     return f'expect:pxdiff:600,{y},600,{y + 12 if y < 384 else y - 12}'
 
@@ -2886,6 +2890,22 @@ TESTS = {
     'crop-frame-box-in-viewfinder-style-2': [
         Boot(f's1 wait wait {EVF_STYLE(2)} {PICK_ASPECT(6)} s1 wait wait eye wait wait {EVF_FRAME_AT_ROW(157)} '
              f'{EVF_FRAME_AT_ROW(533)} {EVF_NO_FRAME_AT_ROW(59)} poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    # #220: focus stacking's frame (0.86 of the picture) at a crop: rear XPan rows 157 / 440 and none at 16:9's 83; 21:9
+    # rows 134 / 464; 5:4 columns 127 / 770 and none at 4:3's 107; 16:9 keeps rows 83 / 516. Viewfinder: XPan rows
+    # 222 / 545, 21:9 rows 196 / 571, 5:4 columns 100 / 922, 16:9 rows 137 / 631. Before, the crops had 16:9's / 4:3's frame.
+    'crop-focus-stacking-frame-in-the-strip': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait {STACKING_ON} s1 wait wait {FRAME_AT_ROW(157)} {FRAME_AT_ROW(440)} '
+             f'{NO_FRAME_AT_ROW(83)} {SCP_ASPECT(1)} s1 wait wait {FRAME_AT_ROW(134)} {FRAME_AT_ROW(464)} '
+             f'{SCP_ASPECT(-2)} s1 wait wait {FRAME_AT_COL(127)} {FRAME_AT_COL(770)} {NO_FRAME_AT_COL(107)} '
+             f'{SCP_ASPECT(-4)} s1 wait wait {FRAME_AT_ROW(83)} {FRAME_AT_ROW(516)} poweroff'),
+    ],
+    'crop-focus-stacking-frame-in-the-viewfinder': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait {STACKING_ON} s1 wait wait eye wait wait {EVF_FRAME_AT_ROW(222)} '
+             f'{EVF_FRAME_AT_ROW(545)} {EVF_NO_FRAME_AT_ROW(137)} {SCP_ASPECT(1)} s1 wait wait {EVF_FRAME_AT_ROW(196)} '
+             f'{EVF_FRAME_AT_ROW(571)} {EVF_NO_FRAME_AT_ROW(137)} {SCP_ASPECT(-2)} s1 wait wait {EVF_FRAME_AT_COL(100)} '
+             f'{EVF_FRAME_AT_COL(922)} {SCP_ASPECT(-4)} s1 wait wait {EVF_FRAME_AT_ROW(137)} {EVF_FRAME_AT_ROW(631)} poweroff',
+             env=(('DEVICE', 'evf'),)),
     ],
     # framelines-1: video keeps its own frame: with XPan saved, a video boot draws no line at the strip's edge.
     'crop-frame-lines-not-in-video': [
@@ -5279,6 +5299,64 @@ def run_cropsave(emu, build, out, card0):
     return CROPSAVE, errors
 
 
+# #220: stock reads of Image Aspect that only know the camera's own ratios, each run from just before its read to just
+# after it (or after its scaling), with the setting's bytes at each ratio. A crop must give what the ratio it sits inside
+# gives (5:4 -> 4:3, XPan / 21:9 -> 16:9), a stock ratio what it gives without us. The panels' and the sequential
+# screen's reads are inside screens om-emu does not open by itself, so their code is called directly.
+CROPREAD = 'crop-in-the-stock-reads-of-image-aspect'
+CROPREAD_BYTES = (0x629209c2, 0x62952b58)          # Image Aspect as the getters read it
+CROPREAD_BASE = {1: 1, 2: 2, 3: 3, 4: 4, 5: 1, 6: 3, 7: 3, 9: 9, 10: 10}
+CROPREAD_AT = 'B+0x400'
+# name -> (start, end, registers, where the value goes): `call` for the settings object, `mov 269,d0; calls (a2)`
+CROPREAD_VALUE = {
+    'panel-guide-1': (0x611e428e, 0x611e42a3, {}, 'SP+28'),
+    'panel-guide-2': (0x611eabd5, 0x611eabea, {}, 'SP+28'),
+    'panel-guide-3': (0x611d5178, 0x611d518c, {}, 'SP+16'),
+    'sequential-af-target-open': (0x6122bc1d, 0x6122bc32, {'d2': f'{CROPREAD_AT}-4'}, CROPREAD_AT),
+    'sequential-af-target-update-1': (0x6122c2aa, 0x6122c2bf, {'d2': CROPREAD_AT}, CROPREAD_AT),
+    'sequential-af-target-update-2': (0x6122c33a, 0x6122c34d, {'d2': '0'}, CROPREAD_AT)}
+# finishedAfUpdate 0x60c0dfa0, the place Magnify opens at after AF: from its read to setModeCoordinates' arguments, on a
+# point (50, 40) of a 320 x 240 area; the scaled point for each ratio as the camera's own code gives it.
+CROPREAD_POINT = {
+    'magnify-place': (0x60c0e207, {1: (71, 57), 2: (79, 56), 3: (79, 47), 4: (53, 57), 9: (40, 57), 10: (79, 45)}),
+    'magnify-place-on-a-16-9-output': (0x60c0e18e, {1: (66, 40), 2: (58, 35), 3: (50, 30), 4: (66, 40), 9: (66, 40),
+                                                    10: (50, 30)})}
+CROPREAD_POINT_END = 0x60c0e2c2
+
+
+def run_cropread(emu, build, out, card0):
+    """Each CROPREAD_VALUE / CROPREAD_POINT stretch at each ratio: the value or the point its base gives."""
+    d = out / CROPREAD
+    d.mkdir(parents=True, exist_ok=True)
+    spec = []
+    def add(name, ratio, pc, end, regs, mem, read):
+        spec.append({'name': f'{name}:{ratio}', 'pc': f'{pc:#x}', 'stop': [f'{end:#x}'], 'max': 20000, 'regs': regs,
+                     'mem': [[f'{a:#x}', f'{ratio:02x}'] for a in CROPREAD_BYTES] + mem, 'read': [read],
+                     'restore': [[f'{a:#x}', '01'] for a in CROPREAD_BYTES]})
+    for ratio in CROPREAD_BASE:
+        for name, (pc, end, regs, at) in CROPREAD_VALUE.items():
+            mem = [['SP+28', f'={at}']] if name == 'sequential-af-target-update-2' else []
+            add(name, ratio, pc, end, regs, mem, [at, 4])
+        for name, (pc, _) in CROPREAD_POINT.items():
+            mem = [['SP+28', struct.pack('<2I', 320, 240).hex()], ['SP+44', struct.pack('<2h', 50, 40).hex()]]
+            add(name, ratio, pc, CROPREAD_POINT_END, {'d3': '2'}, mem, ['SP+44', 4])
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return CROPREAD, [res]
+    errors = []
+    for ratio, base in CROPREAD_BASE.items():
+        for name in [*CROPREAD_VALUE, *CROPREAD_POINT]:
+            r = res[f'{name}:{ratio}']
+            raw = bytes.fromhex(r['mem'][0])
+            got, want = (struct.unpack('<I', raw)[0], base) if name in CROPREAD_VALUE else \
+                (struct.unpack('<2h', raw), CROPREAD_POINT[name][1][base])
+            if r['steps'] >= 20000:
+                errors.append(f'{name} at ratio {ratio}: did not come to its end (out.json)')
+            elif got != want:
+                errors.append(f'{name} at ratio {ratio}: {got}, want {want} (out.json)')
+    return CROPREAD, errors
+
+
 # glow-shots-2: hl_run gives its CPU back between lock groups (hl_yld) only while the shutter button is half-pressed
 # (hl_hp, set by lg_pr through the uncached alias), until the photo's sleeps add up to HL_YUS (r1, 2026-11-20: was 800
 # sleeps; a held burst stretched a photo to 4.9 s). Called directly: button up, button held, 799 sleeps taking
@@ -6482,7 +6560,8 @@ def run_mixhalf(emu, build, out, card0):
 DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
           ARTBKT: run_artbkt, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
-          SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
+          SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
+          CROPREAD: run_cropread}
 
 
 def main():

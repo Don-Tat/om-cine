@@ -198,7 +198,45 @@ cr_gvf:
  mov d2,d0
  ret [d2,d3,a2,a3],28
 
-/* cr_fst <- 0x6123853c's `ret [d2,d3,a2,a3],52` when cr_gvf sent it here: its caller's registers and sp. The style
+/* #220: focus stacking's frame (the part of the picture its result keeps) has its own style and table: 0x61238902
+ * writes the style at +2960 from its read of 269 (0x61238985; a3 points at the style, its frame is [d2,d3,a2,a3],32)
+ * and 0x6117df23 takes the rectangle from 0x603781d4. Through cr_gv the crops got 16:9's / 4:3's frame, taller (5:4:
+ * wider) than the crop. cr_gvs <- that read: as cr_gvf, with its return at 32 + 28. cr_fst gives the crop's style and
+ * crop.py 4d puts the crops' rectangles in the table (cr_fss). */
+cr_gvs:
+ mov a0,(8,sp)
+ call cr_gv0,[d2,d3,a2,a3],28
+ mov d0,d2
+ mov (8,sp),a0
+ mov (a0),d1
+ cmp 5,d1
+ bcs 9f
+ cmp 8,d1
+ bcc 9f
+ mov 1,d3
+ cmp 5,d1
+ beq 1f
+ mov 3,d3
+1:
+ mov d3,(a0)
+ mov (cr_fra),d1
+ cmp 0,d1
+ bne 9f
+ call cr_pho,[],0
+ cmp 0,d0
+ beq 9f
+ mov a3,(cr_fsp)
+ mov (60,sp),d1
+ mov d1,(cr_fra)
+ mov cr_fst,d1
+ mov d1,(60,sp)
+9:
+ mov d2,d0
+ ret [d2,d3,a2,a3],28
+
+/* Also from cr_gvs: focus stacking's 0x61238902 (`ret [d2,d3,a2,a3],32`, style at +2960). It never writes 2, 4 or 32,
+ * so the cases for those, and their +2962, are 0x6123853c's only.
+ * cr_fst <- 0x6123853c's `ret [d2,d3,a2,a3],52` when cr_gvf sent it here: its caller's registers and sp. The style
  * it wrote -> the crop's (crop.py 4b): rear 16:9 (10) -> XPan 26, 21:9 27; rear 4:3 (8) -> 5:4 29; viewfinder 16:9
  * (16) -> XPan 30, 21:9 31; viewfinder 4:3 (32, no frame; (6916,this) 5) -> 5:4 22; any other style as it is. Back
  * to the caller through MDR (free after a call): d0, d1, a0, a1 as the function left them.
@@ -261,6 +299,11 @@ cr_fst:
  cmp 8,d0                         /* 5:4 */
  bne 1f
  mov 29,d0
+ bra 7f
+1:
+ cmp 14,d0                        /* focus stacking's viewfinder 4:3 (cr_gvs) -> 5:4's */
+ bne 1f
+ mov 22,d0
  bra 7f
 1:
  cmp 2,d0                         /* built-in 4: viewfinder Style 1 / 2's 4:3 box -> 5:4's */
@@ -528,6 +571,9 @@ cr_ebt:                           /* built-in 4: the camera's Style 1 / 2 box ta
                                    * here; at cr_ebt + 2 so each box is word aligned */
  .space 6 * 10
  .balign 4
+cr_fss:                           /* #220: focus stacking's frame table (stock 0x603781d4, 10 x {u16 style, i16 x0, y0, x1,
+                                   * y1}) + the crops' 6 (crop.py 4d) */
+ .space 16 * 10
 cr_spt:                           /* #184: the full Super Control Panel's Image Aspect cell, its value -> label slot
                                    * list (stock 0x615582b4, 5 x {u32 value, u32 slot}) + 5, 6, 7 (crop.py) */
  .space 8 * 8
@@ -920,6 +966,79 @@ cr_spn:                           /* specs mapped this power-on (the log) */
 .section .hook_crg,"ax"
  jmp cr_spec                      /* stock 0x611cb24d: mov (8,sp),a0; mov (a0),d0; movbu d0,(9,a3) */
  .byte 0xcb
+.section .ext12,"ax"
+
+/* #220 (2026-12-23): six more GUI reads of 269 that only know the stock ratios: the panels' AF position guide (three
+ * layouts; on the first, XPan and 5:4 drew only a dot at the top left, om-emu; the other two by analysis) and the AF
+ * target of the sequential shooting screen (its area key). Each site is `mov 269,d0; calls (a2)`, the settings object's read into *a1; the stub does
+ * that, then hands the value's place to cr_rb. None of them uses d0, d1, a0 or a1 after the read. The value gets the
+ * ratio the crop sits inside, as in cr_gv; cr_akr narrows the area to the strip where a key is used. */
+cr_rb:                            /* a0 -> the ratio read: 5 -> 1, 6 / 7 -> 3 (d0 used) */
+ mov (a0),d0
+ cmp 5,d0
+ bne 1f
+ mov 1,d0
+ bra 3f
+1:
+ cmp 6,d0
+ beq 2f
+ cmp 7,d0
+ bne 9f
+2:
+ mov 3,d0
+3:
+ mov d0,(a0)
+9:
+ ret [],0
+cr_rg1:                           /* 0x611e429e: the full panel's position guide */
+ mov 269,d0
+ calls (a2)
+ mov a3,a0
+ call cr_rb,[],0
+ jmp cr_rg1_back
+cr_rg2:                           /* 0x611eabe5: the same on the second panel layout */
+ mov 269,d0
+ calls (a2)
+ mov a3,a0
+ call cr_rb,[],0
+ jmp cr_rg2_back
+cr_rg3:                           /* 0x611d5187: the same on the third panel layout */
+ mov 269,d0
+ calls (a2)
+ mov sp,a0
+ add 16,a0
+ call cr_rb,[],0
+ jmp cr_rg3_back
+cr_rc1:                           /* 0x6122bc2d: sequential shooting's AF target: the screen opens */
+ mov 269,d0
+ calls (a2)
+ mov d2,a0
+ call cr_rb,[],0
+ jmp cr_rc1_back
+cr_rc2:                           /* 0x6122c2ba: its update, first read */
+ mov 269,d0
+ calls (a2)
+ mov d2,a0
+ call cr_rb,[],0
+ jmp cr_rc2_back
+cr_rc3:                           /* 0x6122c348: its update, second read */
+ mov 269,d0
+ calls (a2)
+ mov (28,sp),a0
+ call cr_rb,[],0
+ jmp cr_rc3_back
+.section .hook_rg1,"ax"
+ jmp cr_rg1                       /* stock 0x611e429e: mov 269,d0; calls (a2) */
+.section .hook_rg2,"ax"
+ jmp cr_rg2                       /* stock 0x611eabe5: mov 269,d0; calls (a2) */
+.section .hook_rg3,"ax"
+ jmp cr_rg3                       /* stock 0x611d5187: mov 269,d0; calls (a2) */
+.section .hook_rc1,"ax"
+ jmp cr_rc1                       /* stock 0x6122bc2d: mov 269,d0; calls (a2) */
+.section .hook_rc2,"ax"
+ jmp cr_rc2                       /* stock 0x6122c2ba: mov 269,d0; calls (a2) */
+.section .hook_rc3,"ax"
+ jmp cr_rc3                       /* stock 0x6122c348: mov 269,d0; calls (a2) */
 .section .ext12,"ax"
 
 /* ---- Crop built-in 5 (#204; owner 2026-12-17: "focus should only cover visible strip just like every other crop
@@ -1671,10 +1790,10 @@ cr_za2:
  call cr_zm,[],0
  jmp cr_za2_back                  /* 0x60c13f9c: mov d0,d2 */
  .balign 4
-cr_zn:                            /* zoom table reads given the crop's base (debug log) */
+cr_zn:                            /* zoom table reads, and Magnify places after AF (cr_fau), given the crop's base (debug log) */
  .long 0
 /* fixes2 (2026-11-20): ext6 is full with #99's code: cr_zm goes to the section-4 tail (loaded before section 6, whose
- * zoom code is its only caller), cr_szr to section 6's ext14 (loaded with section 6, before the section-7 GUI code
+ * zoom code calls it, and cr_fau below for section 6's finishedAfUpdate), cr_szr to section 6's ext14 (loaded with section 6, before the section-7 GUI code
  * that jumps there). The code is fix97-1's, camera-tested. */
 .section .ext4,"ax"
 cr_zm:                            /* d0 = the ratio -> the one the zoom tables have (d1 used: free after the call) */
@@ -1694,6 +1813,13 @@ cr_zm:                            /* d0 = the ratio -> the one the zoom tables h
  mov d1,(cr_zn)
 9:
  ret [],0
+/* #220 (2026-12-23): finishedAfUpdate 0x60c0dfa0 (section 6; the place Magnify opens at after AF) scales the focused
+ * point by Image Aspect. On the two 16:9 outputs (types 16 / 17) its read 0x60c0e191 took only 3 and 10 as wide; it
+ * calls this instead of the getter (crop.py): a crop as its base, whose coordinates the point is in. */
+cr_fau:                           /* d0 = 269 -> d0 = the ratio */
+ call cr_get,[],4
+ call cr_zm,[],0
+ ret [],4
 /* ---- Crop built-in 6 (2026-12-18, #204; owner: RAW Data Edit offers the crops, "yes"): its 82 x 62 labels (cr_ic
  * CR_IC2 + 0..2), here for room (.ext12 is nearly full); section 6 as .ext12, read only by the GUI (section 7). */
 .section .ext15,"ax"

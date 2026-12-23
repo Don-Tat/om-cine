@@ -1,6 +1,12 @@
 SECTIONS {
   .hook_color   0x60518615 : { *(.hook_color) }
   .hook_crg     0x611cb24d : { *(.hook_crg) }   /* crop round 3: the GUI screen spec's ratio byte */
+  .hook_rg1     0x611e429e : { *(.hook_rg1) }   /* #220: the full panel's position guide */
+  .hook_rg2     0x611eabe5 : { *(.hook_rg2) }   /* #220: the same on the second panel layout */
+  .hook_rg3     0x611d5187 : { *(.hook_rg3) }   /* #220: the same on the third panel layout */
+  .hook_rc1     0x6122bc2d : { *(.hook_rc1) }   /* #220: sequential shooting's AF target: the screen opens */
+  .hook_rc2     0x6122c2ba : { *(.hook_rc2) }   /* #220: its update, first read */
+  .hook_rc3     0x6122c348 : { *(.hook_rc3) }   /* #220: its update, second read */
   .hook_crf     0x61042760 : { *(.hook_crf) }   /* subject frames in the crop modes: the drawing's ratio compare */
   .hook_csf     0x610427a0 : { *(.hook_csf) }   /* crop built-in 3: subject frames' clip, after the row pick */
   .hook_cak     0x6129212f : { *(.hook_cak) }   /* crop built-in 5: the AF target's area by key */
@@ -421,6 +427,13 @@ cr_lr_j       = 0x60bf2d2b;         /* the live view ratio switch: mov d0,(28,sp
 cr_rc_j       = 0x60c0d35f;         /* ratioToConvertSize: mov d0,(4,a1); retf [],0 */
 cr_oa_j       = 0x60c14b95;         /* getOutputAspect: mov d0,(16,sp) */
 cr_spec_back  = 0x611cb253;         /* crop round 3: after the screen spec's ratio byte */
+cr_rg1_back  = 0x611e42a3;         /* #220: after 0x611e429e's read of Image Aspect */
+cr_rg2_back  = 0x611eabea;         /* #220: after 0x611eabe5's read of Image Aspect */
+cr_rg3_back  = 0x611d518c;         /* #220: after 0x611d5187's read of Image Aspect */
+cr_rc1_back  = 0x6122bc32;         /* #220: after 0x6122bc2d's read of Image Aspect */
+cr_rc2_back  = 0x6122c2bf;         /* #220: after 0x6122c2ba's read of Image Aspect */
+cr_rc3_back  = 0x6122c34d;         /* #220: after 0x6122c348's read of Image Aspect */
+cr_get        = 0x60419315;         /* the settings getter for `call`, no registers (d0 id -> d0) */
 cr_sf_back    = 0x61042767;         /* subject frames: after the ratio compare */
 cr_sfr_back   = 0x610427a5;         /* crop built-in 3: subject frames' clip, after the row pick */
 cr_akr_back   = 0x61292135;         /* crop built-in 5: the AF target's area by key */
