@@ -46,3 +46,20 @@ All five cases below and video-boot-after-photo-boot passed on the historical bu
 | video-h265-keeps-picture-mode | Codec 1, choice 9, picture-mode range 0, 100000000 bps |
 
 These results establish the historical menu and setting behavior in emulation. They do not demonstrate E-P7 film bank compatibility, correct colour rendering or 10-bit output from the camera.
+
+## Synthetic movie preview
+
+Use Node 24 and source index 2 with the E147 firmware already provisioned. Set EMU to that checkout's absolute emu subdirectory. Run from this directory with fresh output paths.
+
+```sh
+node movie.mjs "$EMU" rec rec.json
+python3 render.py rec.json normal
+node movie.mjs "$EMU" sq sq.json
+python3 render.py sq.json speed
+```
+
+The adapter observes CamApp.movframes assignments during the upstream movie dial tests in a separate process. It retains object references until stop and uses the same floor calculation as S-MOVFRAMES in src/lab/camapp.mjs. No source edits or simulated SD writes are needed for export. Timing comes from lab nanoseconds, independent of the time Node takes to run. A test failure, incomplete take or unrecognized CamApp source aborts export.
+
+FFmpeg generates a moving 640×360 test pattern at capture speed. Each frame is presented once at the playback rate. The clean and monitor outputs are lossless H.264 MP4s. Only the monitor applies stripes above 8-bit luma 210 and a 640×268 guide. The renderer reads back counts and rates with ffprobe. test_movie.py also compares clean pixels against the source and checks the white guide.
+
+This is an offline timing replay. There is no sensor, sound, TruePic processing, camera encoder, live display injection or card throughput simulation. To test actual film colour, first establish where a preview transform can be compared with recorded chart footage. Treat synthetic overlays as host-side prototypes.
