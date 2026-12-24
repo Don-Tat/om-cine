@@ -76,3 +76,44 @@ class LiveTests(unittest.TestCase):
         self.trace.update(commands=[30, 31], restarted={'t0': 33})
         with self.assertRaisesRegex(ValueError, 'Expected'):
             require_clean_stop(self.trace)
+
+    def test_repeat_requires_both_stops_and_dial_writes(self):
+        from verify_live import verify_cycles
+        sec = 10**9
+        slots = [1, 0, 0, 0]
+        self.trace.update(commands=[30, 31], restarted=None, menu=dict(afterStop=slots))
+        self.trace['log'][-1]['ns'] = 3 * sec
+        cycles = []
+        for start, turns in [(4, []), (12, [0, 1])]:
+            events = [dict(stage='set897', d2=v, ns=start*sec-1) for v in ([988, 901] if turns else [])]
+            events.append(dict(stage='skip897', ns=(start+4)*sec, d0=901, d2=901, position=1))
+            cycles.append(dict(turns=turns, commands=[30, 31], restarted=False,
+                               t0=start*sec, stopped=(start+4)*sec, observed=(start+6)*sec,
+                               slots=slots, events=events))
+        verify_cycles(self.trace, cycles)
+        for changes in [dict(commands=[30, 31, 30]), dict(restarted=True), dict(slots=[0]*4),
+                        dict(t0=2*sec), dict(events=cycles[1]['events'][1:]),
+                        dict(events=cycles[1]['events'][:-1])]:
+            with self.assertRaises(ValueError):
+                verify_cycles(self.trace, [cycles[0], {**cycles[1], **changes}])
+
+    def test_mapped_repeat_checks_resolved_film_and_active_selection(self):
+        from verify_live import verify_cycles
+        sec = 10**9
+        self.trace.update(commands=[30, 31], restarted=None)
+        self.trace['log'][-1]['ns'] = 3 * sec
+        cycles = []
+        for position, family, film in [(0, 988, 6), (1, 901, 1)]:
+            t = (4 + 8*position)*sec
+            events = [dict(stage='set897', d2=family, ns=t-2),
+                      dict(stage='mapped', position=position, family=901, choice=film+10, ns=t-1),
+                      dict(stage='skip897', position=position, d0=901, d2=family, ns=t+4*sec)]
+            cycles.append(dict(turns=[position], fixture='mapped', filmValue=99+film,
+                               t0=t, stopped=t+4*sec, observed=t+6*sec, commands=[30, 31],
+                               restarted=False, events=events))
+        verify_cycles(self.trace, cycles)
+        with self.assertRaisesRegex(ValueError, 'assignment'):
+            verify_cycles(self.trace, [cycles[0], {**cycles[1], 'filmValue':105}])
+        cycles[0]['events'][1]['choice'] = 0
+        with self.assertRaisesRegex(ValueError, 'assignment'):
+            verify_cycles(self.trace, cycles)

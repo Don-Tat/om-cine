@@ -129,6 +129,42 @@ def verify(directory, strict=False):
         print('WARNING Unexpected TAKE_FUNC sequence', report['commands'])
 
 
+def verify_cycles(report, cycles):
+    require_clean_stop(report)
+    if len(cycles) != 2:
+        raise ValueError('Expected two follow-up recordings')
+    previous = report['log'][-1]['ns']
+    mapped = cycles[0].get('fixture') == 'mapped'
+    for cycle, turns in zip(cycles, [[0], [1]] if mapped else [[], [0, 1]]):
+        if cycle['turns'] != turns or cycle['commands'] != [30, 31] or cycle['restarted']:
+            raise ValueError('Unexpected repeat commands or dial sequence')
+        if not (previous < cycle['t0'] < cycle['stopped'] <= cycle['observed'] - 2_000_000_000):
+            raise ValueError('Repeat interval overlaps or lacks stop observation')
+        position = turns[-1] if turns else 1
+        requested = 901 if position else 988
+        if mapped:
+            film = 1 if position else 6
+            resolved = [e for e in cycle['events'] if e['stage'] == 'mapped' and e['ns'] < cycle['t0']]
+            if (cycle.get('fixture') != 'mapped' or cycle.get('filmValue') != 99 + film
+                    or not resolved or resolved[-1]['choice'] != 10 + film
+                    or resolved[-1]['family'] != 901 or resolved[-1]['position'] != position):
+                raise ValueError('Custom dial assignment did not resolve to the expected film')
+        elif cycle['slots'] != report['menu']['afterStop']:
+            raise ValueError('Film slots changed between takes')
+        writes = [e for e in cycle['events'] if e['stage'] == 'set897']
+        # REC startup can reapply COLOR after the physical turn back to COLOR.
+        families = [e['d2'] for e in writes]
+        expected = [988 if value == 0 else 901 for value in turns]
+        allowed = [expected, expected + [requested]] if turns else [[]]
+        if any(not previous < e['ns'] < cycle['t0'] for e in writes) or families not in allowed:
+            raise ValueError('Unexpected dial writes')
+        skips = [e for e in cycle['events'] if e['stage'] == 'skip897']
+        if not skips or any(not cycle['stopped'] <= e['ns'] <= cycle['observed']
+                            or e['d0'] != 901 or e['d2'] != requested or e['position'] != position for e in skips):
+            raise ValueError('Missing or misplaced COLOR stop guard')
+        previous = cycle['observed']
+
+
 def verify_soak(directory):
     report = json.loads((directory/'soak.json').read_text())
     report.update(count=900, log=[{}]+[dict(ns=round(i*1e9/15)) for i in range(900)],
@@ -141,10 +177,16 @@ def verify_soak(directory):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    parser.add_argument('--soak', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--soak', action='store_true')
+    mode.add_argument('--repeat', action='store_true')
     parser.add_argument('--strict-stop', action='store_true')
     args = parser.parse_args()
     if args.soak:
         verify_soak(args.directory)
     else:
-        verify(args.directory, args.strict_stop)
+        verify(args.directory, args.strict_stop or args.repeat)
+        if args.repeat:
+            verify_cycles(json.loads((args.directory/'trace.json').read_text()),
+                          json.loads((args.directory/'cycles.json').read_text()))
+            print('Two further REC cycles verified, including MONO and COLOR turns')

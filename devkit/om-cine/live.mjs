@@ -30,6 +30,7 @@ if (control!==undefined && (menuMode || !['stock-card','caduceus-card'].includes
 const boot = menuMode || control ? await menuBoot(load) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const dial = options ? cfg.dialControl : undefined;
+if (cfg.repeatProbe && (!menuMode || dial!=='stop-only')) throw Error('Repeat probe requires native stop-only mode');
 const targeted=dial==='stop-only';
 if (targeted && (!boot || control==='stock-card')) throw Error('Stop guard requires Caduceus');
 if (!targeted && dial!==undefined) {
@@ -129,8 +130,14 @@ try {
       },'obs-creative-dial-'+stage);
     }
   }
-  let stopping=null;
+  let stopping=null, mapping=null;
   if (targeted) {
+    // dm_turn returns the resolved mode in d0. Only keep the current position.
+    lab.observe(0x60f5d4c4-0x60021020+0x50000000,(_,r)=>{
+      const position=[4,3,1,0][r.d2], family=[900,899,901,988][r.d0];
+      mapping=position===s.cdial_index && family ? {position,family} : null;
+      dialEvents.push({stage:'mapped',ns:now(),position,family,choice:r.d1});
+    },'obs-dm-turn-return');
     const branch=0x61093560;
     const bytes=Buffer.from(lab.sim.read(branch-1,3));
     if (bytes.toString('hex')!=='a8c802' || lab.hooks.has(branch))
@@ -164,7 +171,7 @@ try {
   // E147 can ignore a second REC during startup. Hold the last preview
   // for short inputs without duplicating any frames in the host movie.
   until(recording.t0+3500e6);
-  stopping={take:recording,position:s.cdial_index};
+  stopping={take:recording,position:s.cdial_index,mapping};
   try { rec(); } finally { stopping=null; }
   for (let i=0;recording.stopped===null && i<20;i++) idle(100);
   if (recording.stopped===null || !ca.movframes_writes) throw Error('REC stop not confirmed');
@@ -174,9 +181,10 @@ try {
   if (targeted && menu) menu.afterStop=selection.check();
   const {width,height} = log[0];
   const {t0, stopped} = recording;
-  const commands=ca.take.requests.slice(cursor)
+  const movieCommands=mark=>ca.take.requests.slice(mark)
     .filter(q=>q.dir==='in' && q.task==='TAKE_FUNC' && [30,31].includes(q.command))
     .map(q=>q.command);
+  const commands=movieCommands(cursor);
   console.log('TAKE_FUNC movie commands',commands);
   const restarted = ca.movframes!==recording ? ca.movframes : null;
   if (restarted) console.warn('Unexpected new recording after stop',restarted.t0);
@@ -185,6 +193,50 @@ try {
   ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
      '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
   writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,recording,restarted,commands,control,dialControl:dial,dialEvents,log},null,2));
+  if (cfg.repeatProbe) {
+    const cycles=[];
+    const mapped=cfg.repeatProbe==='mapped';
+    if (mapped) {
+      if (cfg.film!==1) throw Error('Mapped fixture starts on film 1');
+      // Test-only return values at the two pinned settings reads in dm_mode and dm_turn.
+      // Physical MONO and COLOR both route to COLOR, with FILM6 and FILM1 respectively.
+      for (const [pc,key,values] of [[0x60f5d56b,'d3',{3:3903,2:3903}],
+                                     [0x60f5d4aa,'d2',{3:4016,2:4011}]]) {
+        if (lab.hooks.has(pc)) throw Error('Dial fixture hook collision');
+        lab.hook_rt(pc,(_,r)=>{
+          const value=values[r[key]];
+          if (value!==undefined) lab.sim.set_registers({...r,d0:value});
+          lab.passthrough(r);
+        },'OM-Cine simulated dial assignment');
+      }
+    }
+    for (const turns of (mapped ? [[0],[1]] : [[],[0,1]])) {
+      const from=dialEvents.length, mark=ca.take.requests.length;
+      for (const value of turns) {
+        pl.run_input({type:'switch',id:'creative_dial',value});
+        ca.pump(); idle(1500);
+      }
+      const prior=ca.movframes;
+      rec(); idle(400);
+      const take=ca.movframes;
+      if (!take || take===prior || take.stopped!==null) throw Error('Repeat REC failed');
+      until(take.t0+3500e6);
+      stopping={take,position:s.cdial_index,mapping};
+      try { rec(); } finally { stopping=null; }
+      idle(2000);
+      const cycle={turns,commands:movieCommands(mark),t0:take.t0,stopped:take.stopped,
+        observed:now(),restarted:ca.movframes!==take,events:dialEvents.slice(from)};
+      console.log('Cycle',cycle);
+      if (mapped) {
+        cycle.fixture='mapped';
+        cycle.filmValue=menu.events.at(-1);
+        console.log('Mapped film',cycle.filmValue);
+      } else cycle.slots=selection.check();
+      cycles.push(cycle);
+      writeFileSync(join(output,'cycles.json'),JSON.stringify(cycles,null,2));
+      if (cycle.restarted || take.stopped===null) throw Error('Repeat stop failed');
+    }
+  }
   console.log('Done',count,ca.movframes);
 } finally {
   recorder?.abort();

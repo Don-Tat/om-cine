@@ -61,3 +61,14 @@ test('stop guard only skips unchanged families on the same stopped take and posi
   take.stopped=null;
   assert.equal(skipDialWrite(stop,take,1,901,901),false);
 });
+
+test('remapped MONO uses the resolved family only on the same position',()=>{
+  const take={stopped:10};
+  const stop={take,position:0,mapping:{position:0,family:901}};
+  assert.equal(skipDialWrite(stop,take,0,901,988),true);
+  assert.equal(skipDialWrite(stop,take,0,988,988),false);
+  assert.equal(skipDialWrite(stop,take,0,899,988),false);
+  assert.equal(skipDialWrite(stop,take,1,901,901),false);
+  assert.equal(skipDialWrite({...stop,mapping:null},take,0,901,988),false);
+  assert.equal(skipDialWrite({...stop,mapping:{position:3,family:901}},take,0,901,988),false);
+});

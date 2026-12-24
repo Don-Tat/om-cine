@@ -79,5 +79,5 @@ export function skipDialWrite(stop, current, position, before, requested) {
   return !!stop && stop.take===current && Number.isFinite(current?.stopped) &&
     position===stop.position && Number.isInteger(position) &&
     Number.isInteger(requested) && [988,901,null,899,900][position]===requested &&
-    before===requested;
+    before===(stop.mapping?.position===position ? stop.mapping.family : requested);
 }

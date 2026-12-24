@@ -300,10 +300,27 @@ With dialControl set to stop-only the lab leaves the ROM intact. The E147 adapte
 
 - The emulator has acknowledged stop for that same recording.
 - The Creative Dial still reports the position sampled at the stop press.
-- The current and requested family match each other and the known family for that position.
+- The requested family matches the physical position and the current family matches its resolved assignment. The adapter uses the latest dm_turn return for that position or the native family when no assignment was observed.
 
 Other cases execute the original Caduceus instruction. These include a new recording, the unconfirmed position 2, a changed family, and same-family mapping outside shutdown. The adapter never filters TAKE_FUNC commands. The trace records skip897 for a bypass, set897 for entry to the setter path, and afterStop for the four film slots after the two-second observation. The verifier checks those slots against the end of the take.
 
 This guard is specific to the pinned emulator and the scripted REC input. Asynchronous stops after the key transaction are outside its scope. It does not change any on-camera code.
 
 Verified with Portra 400 (film 1, 150 frames, 18 intermediate checkpoints) and Ektar 100 (film 6, 30 frames, 4 checkpoints). Both traces had two equal comparisons, two skip897 events, unchanged film slots and exactly [30, 31]. Portra's clean clip matched the unguarded clip byte for byte. A follow-up Ektar probe switched the dial to MONO and back to COLOR after the observation interval. Both transitions reached set897 (988 then 901). This checks the normal setter path. Custom assignments for every position have not been exercised.
+
+### Repeat recording and simulated dial assignments
+
+Run with the native menu environment above. Each plan boots once, saves one 30-frame HEVC clip with Portra 400 and then performs two additional REC cycles using the held preview. The later cycles exercise firmware state only. They do not encode additional files or demonstrate the grade of a second clip.
+
+```sh
+node live.mjs "$EMU" input.mp4 repeat-test repeat.json
+python3 verify_live.py --repeat repeat-test
+node live.mjs "$EMU" input.mp4 mapped-test repeat-mapped.json
+python3 verify_live.py --repeat mapped-test
+```
+
+The standard plan repeats REC without input, then turns MONO and back to COLOR before recording again. The mapped plan supplies simulated setting reads at the pinned dm_mode and dm_turn return sites after the encoded take. MONO routes to COLOR with FILM6 (Ektar 100), then COLOR recalls FILM1 (Portra 400). This exercises the firmware mapping logic without editing the virtual card settings or going through the assignment menu. The fixture is confined to repeatProbe set to mapped.
+
+A remapped position can request 988 (MONO) while the active and intended family is 901 (COLOR). Comparing the raw values alone allowed a redundant write and another start. The adapter now observes dm_turn at its return, snapshots the resolved family when stopping, and only uses it for that same physical position. The normal dial path remains active outside the stop transaction. A repeated COLOR write during REC startup is permitted before the new take starts.
+
+The repeat verifier checks the primary trace and both entries in cycles.json for distinct recording intervals, start/stop command pairs, two seconds of observation, expected dial writes and guard decisions. The mapped case checks the resolved family and choice against the last film selection event. It does not establish persistence across power cycles.
