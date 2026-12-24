@@ -23,8 +23,12 @@ const menuMode = options && 'film' in cfg;
 const codec = options ? cfg.codec ?? 'h264' : 'h264';
 const limit = options ? cfg.frames ?? 60 : 60;
 if (!Number.isInteger(limit) || limit<2 || limit>180 || !['hevc','h264'].includes(codec)) throw Error('Invalid codec or frame limit');
-const boot = menuMode ? await menuBoot(load) : null;
-const env = await load('checks/lib/env.mjs');
+const env = await load("checks/lib/env.mjs");
+const control = options ? cfg.control : undefined;
+if (control!==undefined && (menuMode || !['stock-card','caduceus-card'].includes(control)))
+  throw Error('Controls require a schedule and stock-card or caduceus-card');
+const boot = menuMode || control ? await menuBoot(load) : null;
+if (control==='stock-card') boot.env.rom=env.loadImage();
 const {Player} = await load('src/lab/player.mjs');
 const {PLAYER_PARSER} = await load('scenarios/session_replay.mjs');
 const {LV_SCALED} = await load('src/lab/display.mjs');
@@ -55,7 +59,7 @@ try {
   idle(1000);
   pl.run_input({type:'switch',id:'still_movie',value:1});
   ca.pump(); idle(1500);
-  const selection = boot && pickFilm(s,idle,cfg.film,boot.names,()=>ffStill('picker',screen().yuv));
+  const selection = menuMode && pickFilm(s,idle,cfg.film,boot.names,()=>ffStill('picker',screen().yuv));
   const menu = selection?.evidence;
   if (menu) console.log('Native picker',menu);
   const grade = plan && await prepare(menu ? [[0,menu.name]] : (options ? cfg.schedule : cfg),count,web);
@@ -108,6 +112,7 @@ try {
     if (log.length<=2) console.log(log.at(-1));
   }
   capture('before');
+  const cursor=ca.take.requests.length;
   rec(); idle(400);
   if (!ca.movframes || ca.movframes.stopped!==null) throw Error('REC did not start');
   const recording=ca.movframes;
@@ -137,13 +142,17 @@ try {
   idle(2000); capture('after');
   const {width,height} = log[0];
   const {t0, stopped} = recording;
+  const commands=ca.take.requests.slice(cursor)
+    .filter(q=>q.dir==='in' && q.task==='TAKE_FUNC' && [30,31].includes(q.command))
+    .map(q=>q.command);
+  console.log('TAKE_FUNC movie commands',commands);
   const restarted = ca.movframes!==recording ? ca.movframes : null;
   if (restarted) console.warn('Unexpected new recording after stop',restarted.t0);
   if (log.slice(1,-1).some(f => f.ns < t0 || f.ns >= stopped)) throw Error('Outside REC');
   if (new Set(counter.slice(1,-1)).size < 2 && count >= 30) throw Error('Counter unchanged');
   ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
      '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
-  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,recording,restarted,log},null,2));
+  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,recording,restarted,commands,control,log},null,2));
   console.log('Done',count,ca.movframes);
 } finally {
   recorder?.abort();

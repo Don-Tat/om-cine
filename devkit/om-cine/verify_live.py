@@ -74,6 +74,15 @@ def verify_checkpoints(report, clean):
     print(f'{len(entries)-1} in-recording checkpoints verified, last held {frames} frames')
 
 
+def require_clean_stop(report):
+    if 'restarted' not in report or 'commands' not in report:
+        raise ValueError('Missing stop evidence. Repeat the recording with the current live.mjs')
+    if report['restarted'] is not None or report['commands'] != [30, 31]:
+        raise ValueError(f"Expected one REC start and stop, saw {report['commands']}")
+    if report['log'][-1]['ns'] - report['recording']['stopped'] < 2_000_000_000:
+        raise ValueError('Less than two seconds observed after stop')
+
+
 def verify(directory, strict=False):
     report = json.loads((directory/'trace.json').read_text())
     count = validate(report)
@@ -109,11 +118,13 @@ def verify(directory, strict=False):
         if video and Fraction(stream['avg_frame_rate']) != 15:
             raise ValueError('Unexpected display playback rate')
     print(f'{directory} verified {count} ordered samples and both screen captures')
-    if report.get('restarted'):
+    if strict:
+        require_clean_stop(report)
+    elif report.get('restarted'):
         warning = 'New REC interval after stop. Standby unverified.'
-        if strict:
-            raise ValueError(warning)
         print('WARNING', warning)
+    elif 'commands' in report and report['commands'] != [30, 31]:
+        print('WARNING Unexpected TAKE_FUNC sequence', report['commands'])
 
 
 def verify_soak(directory):

@@ -237,3 +237,32 @@ python3 verify_live.py --strict-stop stock-test
 A second REC can issue TAKE_FUNC 31 and then TAKE_FUNC 30 again with a film active. In a separate instrumented E147 test the second start occurred about 117 ms after stop. Keep a reference to the original recording for validation because the emulator replaces camapp.movframes on each start. The host captures only the first interval. If another begins, trace.json contains restarted, after.png can show REC, and verify_live.py emits a warning. Use --strict-stop to reject that condition. A verified first interval alone does not establish a return to standby. No manual intervention or flash procedure is part of this test.
 
 The 150-frame stock comparison passed at 640×360, 15 fps, HEVC Main 10 with 18 intermediate writes. The one-minute synthetic runs decoded 900 frames per codec. In the final pair the H.264 run had 38 intermediate writes and HEVC had 37. The recovery test reproduced a race where FFmpeg accepted input before the first complete fragment was visible. The host now polls briefly at sample index 15 if needed. No recovery is guaranteed before the first published checkpoint.
+
+### Isolating the second start on E147
+
+Use the same environment as the native picker test and the same input clip (at least ten seconds). The two short controls share the same card contents, task registration, host Portra grade and REC inputs. Both skip the picker. The stock control substitutes the stock ROM after preparing the card, so both controls still require the local baseline image and card. Each run opens a fresh in-memory copy. Use a separate process for each.
+
+```sh
+node live.mjs "$EMU" input.mp4 stock-card-test stock-card.json
+node live.mjs "$EMU" input.mp4 caduceus-card-test caduceus-card.json
+node live.mjs "$EMU" input.mp4 menu-long-test menu-long.json
+python3 verify_live.py --strict-stop stock-card-test
+python3 verify_live.py caduceus-card-test
+python3 verify_live.py menu-long-test
+```
+
+Each short run saves 30 frames and holds the last preview until at least 3.5 seconds from REC start. The long run requests 150 frames with native film selection. A shorter source shortens the test. Check the reported frame count.
+
+The commands field collects incoming TAKE_FUNC movie commands from just before the first REC through the after capture. Strict verification requires exactly [30, 31], an explicit null restarted field and at least two seconds of emulated time after stop. Older traces lack this evidence and require a fresh capture for strict verification. Standard verification still checks the first interval and reports a warning on a second start. Use --strict-stop for all three runs when testing a candidate fix.
+
+In a separate two-press probe (100 ms down, 2000 ms released, repeated twice), stock with either the default card or the test card produced [30, 31]. Caduceus with the test card and no menu navigation produced [30, 31, 30]. The stop at 6892674858 ns and next start at 7009745510 ns are 117.071652 ms apart. This reproduces the issue without selecting a film. The comparison isolates a difference between firmware images in this emulator. It does not identify a specific firmware change or establish behavior on hardware.
+
+Recorded results with a shared input at 15 fps, HEVC Main 10, 640×360
+
+| Plan | Ordered frames | Intermediate checkpoints | Movie commands | Next start after stop |
+| --- | ---: | ---: | --- | --- |
+| stock-card.json | 30 | 4 | 30, 31 | none observed |
+| caduceus-card.json | 30 | 4 | 30, 31, 30 | 118.484476 ms |
+| menu-long.json | 150 | 18 | 30, 31, 30 | 114.771634 ms |
+
+The two short clean.mp4 files were byte-identical. Only the stock run passed strict stop verification. The next diagnostic is to compare the movie request caller and UI state transitions between command 31 and the extra 30. Filtering the extra command would hide this failure.

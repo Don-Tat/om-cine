@@ -54,3 +54,20 @@ class LiveTests(unittest.TestCase):
         self.trace['restarted']['t0'] = 29
         with self.assertRaisesRegex(ValueError, 'restart'):
             validate(self.trace)
+
+    def test_strict_stop_requires_command_history_and_observation(self):
+        from verify_live import require_clean_stop
+        with self.assertRaisesRegex(ValueError, 'Missing'):
+            require_clean_stop(self.trace)
+        self.trace.update(restarted=None, commands=[30, 31])
+        with self.assertRaisesRegex(ValueError, 'two seconds'):
+            require_clean_stop(self.trace)
+        self.trace['log'][-1]['ns'] = 2_000_000_032
+        require_clean_stop(self.trace)
+        for commands in ([30], [30, 31, 30], [30, 31, 30, 31]):
+            self.trace['commands'] = commands
+            with self.assertRaisesRegex(ValueError, 'Expected'):
+                require_clean_stop(self.trace)
+        self.trace.update(commands=[30, 31], restarted={'t0': 33})
+        with self.assertRaisesRegex(ValueError, 'Expected'):
+            require_clean_stop(self.trace)
