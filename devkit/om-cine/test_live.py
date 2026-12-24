@@ -34,3 +34,23 @@ class LiveTests(unittest.TestCase):
         ]}
         with self.assertRaisesRegex(ValueError, 'differs'):
             verify_checkpoints(self.trace, b'ab')
+
+    def test_menu_grade_consistency(self):
+        self.trace['menu'] = dict(number=6, name='Ektar 100', value=105, events=[100,105],
+                                  confirmed=[0,1,0,0], atStart=[0,1,0,0], atEnd=[0,1,0,0])
+        for row in self.rows:
+            row['film'] = 'Ektar 100'
+        self.assertEqual(validate(self.trace), 30)
+        self.rows[-1]['film'] = 'Gold 200'
+        with self.assertRaisesRegex(ValueError, 'grade'):
+            validate(self.trace)
+        self.trace['menu']['atEnd'][1] = 0
+        with self.assertRaisesRegex(ValueError, 'slot'):
+            validate(self.trace)
+
+    def test_restart_is_separate_from_first_take(self):
+        self.trace['restarted'] = {'t0': 32.5, 'stopped': None}
+        self.assertEqual(validate(self.trace), 30)
+        self.trace['restarted']['t0'] = 29
+        with self.assertRaisesRegex(ValueError, 'restart'):
+            validate(self.trace)

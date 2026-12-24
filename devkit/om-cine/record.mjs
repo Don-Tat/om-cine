@@ -1,6 +1,7 @@
 import {readFileSync, writeFileSync, renameSync} from 'node:fs';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {lookLab} from './looklab.mjs';
@@ -47,7 +48,12 @@ export function mediaEnd(bytes) {
   return end;
 }
 
-export async function startRecorder(load, snapshot, output, fps) {
+export async function startRecorder(load, snapshot, output, fps, codec='h264') {
+  if (!['h264','hevc'].includes(codec)) throw Error('Expected h264 or hevc');
+  const encoder = codec==='hevc'
+    ? ['-pix_fmt','yuv420p10le','-c:v','libx265','-preset','ultrafast','-tag:v','hvc1',
+       '-x265-params','pools=none:frame-threads=1:log-level=error:open-gop=0:rc-lookahead=0:bframes=0']
+    : ['-pix_fmt','yuv420p','-c:v','libx264'];
   const {cardImage,cardFromImage} = await load('src/lab/sdcard.mjs');
   const {cardPut} = await load('src/lab/cardfs.mjs');
   const {openVolume} = await load('refs/volume.mjs');
@@ -70,7 +76,7 @@ export async function startRecorder(load, snapshot, output, fps) {
     checkpoints.push({frame,ns,bytes:saved,sha256:createHash('sha256').update(bytes).digest('hex')});
   }
   const child = spawn('ffmpeg',['-nostdin','-v','error','-n','-f','rawvideo','-pix_fmt','rgba',
-    '-s','640x360','-framerate',String(fps),'-i','pipe:0','-pix_fmt','yuv420p','-c:v','libx264',
+    '-s','640x360','-framerate',String(fps),'-i','pipe:0',...encoder,
     '-tune','zerolatency','-g','5','-crf','15','-movflags','+empty_moov+frag_keyframe+default_base_moof',
     '-flush_packets','1',file],{stdio:['pipe','ignore','inherit']});
   let failure;
@@ -81,10 +87,20 @@ export async function startRecorder(load, snapshot, output, fps) {
     async write(data, frame, ns) {
       if (failure) throw failure;
       await new Promise((resolve,reject)=>child.stdin.write(data,err=>err?reject(err):resolve()));
-      if (frame>0 && frame%5===0) {
-        const bytes = readFileSync(file);
-        const end = mediaEnd(bytes);
-        if (end>saved) publish(bytes.subarray(0,end),frame,ns);
+      if (frame>0 && frame%Math.max(5,Math.ceil(frame/60)*5)===0) {
+        // A pipe write can finish before the encoder publishes the first keyframe group.
+        const deadline = performance.now() + (frame===15 && !saved ? 1500 : 0);
+        for (;;) {
+          if (failure) throw failure;
+          const bytes = readFileSync(file);
+          const end = mediaEnd(bytes);
+          if (end>saved) {
+            publish(bytes.subarray(0,end),frame,ns);
+            break;
+          }
+          if (performance.now()>=deadline) break;
+          await delay(20);
+        }
       }
     },
     async finish(ns) {
@@ -94,7 +110,7 @@ export async function startRecorder(load, snapshot, output, fps) {
       const bytes = readFileSync(file);
       if (!mediaEnd(bytes)) throw Error('No movie payload');
       publish(bytes,null,ns);
-      return {path,bytes:bytes.length,sha256:checkpoints.at(-1).sha256,checkpoints};
+      return {codec,path,bytes:bytes.length,sha256:checkpoints.at(-1).sha256,checkpoints};
     },
     abort() { child.stdin.destroy(); if (child.exitCode===null) child.kill('SIGKILL'); }
   };

@@ -128,6 +128,16 @@
       "source": 2,
       "path": "emu/refs/volume.mjs",
       "git_blob": "40a446f85276873cbeaa43cbfcab5e2a7d6fd34b"
+    },
+    {
+      "source": 0,
+      "path": "firmware/src/editor.s",
+      "git_blob": "be5917622a152118366db892e91f5560123d05a1"
+    },
+    {
+      "source": 0,
+      "path": "releases/v0.41-beta9/LOOKS.BIN",
+      "git_blob": "099b8aad8fe081c673b7ab0764c830df8f3d756c"
     }
   ]
 }

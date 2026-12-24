@@ -151,9 +151,9 @@ To test a film, supply a clean MP4 from render.py as input. The grade is baked i
 
 The adapter switches to Movie, selects S-SCENE and provides 1620×1080 packed YUYV rows through the session's scene_render method. PlaySession.scene_frame loads the existing live-view bank. The emulator composites the E147 GUI and input at the TFT boundary with A15 enabled. The REC button is pressed twice. Counter-region bounds follow test/test_moviedial.mjs. Only the local session is adapted. The emulator checkout and firmware remain unchanged.
 
-- before.png and after.png show standby. display.mp4 is a host export of the 900×600 display during REC. No movie is written to the virtual card.
+- before.png and after.png show the states before and after the take. display.mp4 is a host export of the 900×600 display during REC. No movie is written to the virtual card.
 - trace.json records input indices, composite and counter-region hashes, lab timestamps and the S-MOVFRAMES recording interval. The verifier checks ordering, boundaries, counter activity, output sizes and decoded counts.
-- The source is predecoded at 15 fps, limited to 60 samples (four seconds, about 310 MB temporary space). Each sample is held through histogram reads and display boundary advances to avoid losing frames. Playback is fixed at 15 fps. Lab time may jitter and wall-clock execution can be much slower.
+- The default source is predecoded at 15 fps, limited to 60 samples (four seconds, about 310 MB temporary space). Each sample is held through histogram reads and display boundary advances to avoid losing frames. Playback is fixed at 15 fps. Lab time may jitter and wall-clock execution can be much slower.
 - The preview substitutes display pixels. Sensor exposure, autofocus, film development and hardware compression are outside this test. GUI indications such as 4K are emulated settings and do not describe the exported clip.
 
 Verified on the CC0 taxi motion source (53 samples) and its shorter Portra 400 LookLab export (48 samples). Both passed verify_live.py. An earlier clock-only implementation skipped input 19 and repeated input 20. test_live.py covers that regression, a frozen counter region and the exclusive stop boundary.
@@ -170,11 +170,11 @@ node --test test_record.mjs
 
 Each pair in switch.json gives a zero-based 15 fps input index and a LookLab film name. A null name restores the source. Changes must be in increasing order. Pass an empty array for an ungraded recording. Omitting the schedule entirely preserves the original display-only pipeline. For separate checkouts the optional fifth argument is a trusted LookLab webapp/src directory. Set OM_CINE_WEB for the Node tests when using separate checkouts.
 
-With a schedule, the host decodes 640×360 SDR frames and evaluates the current LookLab recipe as each sample enters the scene. The graded pixel buffer feeds both the TFT scene and an independent clean stream before the emulator draws its GUI. Changes are scripted on the host. Camera menu selection and native film development remain unverified.
+With a schedule, the host decodes 640×360 SDR frames and evaluates the current LookLab recipe as each sample enters the scene. The graded pixel buffer feeds both the TFT scene and an independent clean stream before the emulator draws its GUI. Changes are scripted on the host. For firmware menu selection use the object mode below. Native film development remains unverified.
 
 ### Streaming and recovery
 
-The host starts a silent 640×360 H.264 encoder after REC begins. Frames enter FFmpeg through a pipe with backpressure. The encoder produces a fragmented MP4 at 15 fps with a five-frame keyframe interval. Every five samples the adapter checks for a new complete media fragment. It writes the complete playable prefix to DCIM/100OMCIN/OC000001.MP4 on a detached snapshot of the virtual card. The mounted card is untouched. A pre-existing movie is refused.
+The host starts a silent 640×360 H.264 encoder after REC begins. Frames enter FFmpeg through a pipe with backpressure. The encoder produces a fragmented MP4 at 15 fps with a five-frame keyframe interval. The adapter checks for complete media fragments every five samples initially, increasing the interval by five every 60 frames. If no fragment is available at index 15 the host waits up to 1.5 seconds for the first one. It writes the complete playable prefix to DCIM/100OMCIN/OC000001.MP4 on a detached snapshot of the virtual card. The mounted card is untouched. A pre-existing movie is refused.
 
 Each checkpoint is written to a temporary OMSD image, reopened with the emulator's independent volume reader, compared byte for byte and renamed to movie.omsd. On interruption the most recent published image remains available. Frames still in the encoder or an unpublished fragment can be lost. Stop drains the encoder and publishes the final file. trace.json records submission indices, lab times, byte counts and digests. verify_live.py checks each recorded prefix against clean.mp4 and decodes the fragments to check frame counts.
 
@@ -187,4 +187,53 @@ python3 -m unittest discover -v
 
 The interruption test skips when OM_CINE_CARD is absent. The taxi replay produced 53 ordered samples and nine verified checkpoints during REC. The last held 45 decodable frames. Stop produced a 1,561,118-byte clean file containing all 53 frames. A separate interruption test recovered 10 frames from 17 submitted. Checkpoint availability varies with encoder buffering.
 
-The host rewrites the complete prefix at each checkpoint. This costs additional I/O and sparse card images can retain previously allocated sectors. This bounded simulation cannot measure card throughput, native encoder performance, firmware playback or physical power-loss safety. The 60-sample limit still applies.
+The host rewrites the complete prefix at each checkpoint. This costs additional I/O and sparse card images can retain previously allocated sectors. This bounded simulation cannot measure card throughput, native encoder performance, firmware playback or physical power-loss safety. Array schedules retain the original 60-sample limit.
+
+## Native Movie picker and host HEVC
+
+Use the CINE-002 baseline main.bin and a fresh card0.omsd generated by the OM-3 test runner with the standard LOOKS.BIN, GUIDES.BIN, LABELS.BIN and DEBUG.TXT. Use the E147 resources and standalone emulator at source index 2. From devkit/om-cine run
+
+```sh
+export OM_CINE_MAIN="$BUILD/main.bin"
+export OM_CINE_CARD="$TEST_RESULTS/card0.omsd"
+export OM_CINE_EMU="$EMU"
+node live.mjs "$EMU" input.mp4 movie-test menu.json
+python3 verify_live.py movie-test
+```
+
+The object in menu.json selects a one-based film (1–20), host codec (h264 or hevc) and maximum display frames (2–180 at 15 fps). Use a clip at least six seconds long for the supplied 76-frame menu example. An array instead of an object still selects scripted mode. The firmware and test card stay local. Use trusted inputs. The snapshot contains the original virtual card's files, so do not publish it.
+
+The adapter loads the checked Caduceus image and film bank. In Movie standby it half-presses the shutter, opens the Super Control Panel and enters the existing Picture Mode picker. Starting at COLOR 1 it steps right past COLOR 2–4 and onto the requested film. It captures picker.png and presses OK, then half-presses again. No setting is written directly by the adapter.
+
+- [fl_set](../../firmware/src/editor.s#L6515) receives setting 901 with value 100+j. The observer uses the pinned ELF's fl_set address 0x60f4d103 converted to the emulator code address by subtracting 0x10021020. The permitted writer task comes from lg_wk in the same ELF.
+- The adapter validates the selected COLOR group's slot at P+712 after confirmation and at the first and last parts of recording. For film index j starting at zero, the active group is floor(j/5) and the slot must equal j%5+1. Other groups may retain their previous slots. The look name comes from the checked bank's 16-byte labels at offset 1312. A mismatch aborts the take.
+- The host passes that name to LookLab for the entire take. The camera GUI controls the selection. Colour processing and encoding still run on the host. The codec option does not change camera setting 2131. No camera firmware modification or physical recording is required.
+- Short inputs hold the final display until at least 3.5 seconds of emulator recording time before requesting stop. The host output contains only the requested samples. Stop must be confirmed before the final checkpoint. A partial checkpoint can still exist after a failed run.
+
+HEVC uses libx265, hvc1 and yuv420p10le. The Main 10 container and stream test starts with 8-bit SDR samples. It cannot establish native sensor precision, dynamic range, sustained SD bandwidth or OM-3 encoder support. Colour, motion and compression results are a simulation.
+
+## One-minute encoder and card test
+
+```sh
+node soak.mjs "$EMU" "$OM_CINE_CARD" long-avc h264
+node soak.mjs "$EMU" "$OM_CINE_CARD" long-hevc hevc
+python3 verify_live.py --soak long-avc
+python3 verify_live.py --soak long-hevc
+```
+
+This test bypasses the camera boot and GUI. A moving bar exercises the same encoder and virtual-card code for 900 samples at 15 fps. The runner decodes the final movie and checks its count, duration, codec and HEVC profile. The verifier decodes every saved prefix and compares its digest with the matching portion of the final movie. Counts of intermediate writes can vary with host scheduling.
+
+The native path expects the film bank matching releases/v0.41-beta9/LOOKS.BIN. It removes DEBUG.TXT only from the in-memory card copy to isolate movie events from debug logging. The original OMSD is unchanged. The test with DEBUG.TXT present showed the same REC restart.
+
+To isolate the emulator's original movie controls, run the stock comparison below. It uses a scheduled grade without loading Caduceus or entering the picker.
+
+```sh
+node live.mjs "$EMU" input.mp4 stock-test long.json
+python3 verify_live.py --strict-stop stock-test
+```
+
+### Stop diagnostics
+
+A second REC can issue TAKE_FUNC 31 and then TAKE_FUNC 30 again with a film active. In a separate instrumented E147 test the second start occurred about 117 ms after stop. Keep a reference to the original recording for validation because the emulator replaces camapp.movframes on each start. The host captures only the first interval. If another begins, trace.json contains restarted, after.png can show REC, and verify_live.py emits a warning. Use --strict-stop to reject that condition. A verified first interval alone does not establish a return to standby. No manual intervention or flash procedure is part of this test.
+
+The 150-frame stock comparison passed at 640×360, 15 fps, HEVC Main 10 with 18 intermediate writes. The one-minute synthetic runs decoded 900 frames per codec. In the final pair the H.264 run had 38 intermediate writes and HEVC had 37. The recovery test reproduced a race where FFmpeg accepted input before the first complete fragment was visible. The host now polls briefly at sample index 15 if needed. No recovery is guaranteed before the first published checkpoint.

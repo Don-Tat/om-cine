@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
+import {menuBoot,pickFilm} from './menu.mjs';
 import {prepare, displayFrame, startRecorder} from './record.mjs';
 const [dir, input, output, plan, web] = process.argv.slice(2);
 if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY [SCHEDULE.json [WEB_SRC]]');
@@ -15,6 +16,14 @@ const load = path => import(new URL(path, root));
 const hash = data => createHash('sha256').update(data).digest('hex');
 if (hash(readFileSync(new URL('src/lab/camapp.mjs',root))) !==
     '759fb84b52f67e7eff8ac4fa45f04f5c4c42f00c898a449224c0b612d568ae34') throw Error('Use locked emulator index 2');
+const cfg = plan ? JSON.parse(readFileSync(plan,'utf8')) : [];
+const options = !Array.isArray(cfg);
+if (options && (!cfg || ('film' in cfg) === ('schedule' in cfg))) throw Error('Choose film or schedule');
+const menuMode = options && 'film' in cfg;
+const codec = options ? cfg.codec ?? 'h264' : 'h264';
+const limit = options ? cfg.frames ?? 60 : 60;
+if (!Number.isInteger(limit) || limit<2 || limit>180 || !['hevc','h264'].includes(codec)) throw Error('Invalid codec or frame limit');
+const boot = menuMode ? await menuBoot(load) : null;
 const env = await load('checks/lib/env.mjs');
 const {Player} = await load('src/lab/player.mjs');
 const {PLAYER_PARSER} = await load('scenarios/session_replay.mjs');
@@ -29,14 +38,14 @@ try {
   ff('-i',resolve(input),'-map','0:v:0','-vf',
      plan ? 'fps=15,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,format=rgba' :
      `fps=${fps},scale=${w}:${h}:force_original_aspect_ratio=decrease:out_range=full:out_color_matrix=bt601,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,format=yuyv422`,
-     '-frames:v','60','-f','rawvideo',path);
+     '-frames:v',String(limit),'-f','rawvideo',path);
   const count = statSync(path).size/size;
   if (!Number.isInteger(count) || count < 2) throw Error('Need at least two frames');
-  const grade = plan && await prepare(JSON.parse(readFileSync(plan,'utf8')),count,web);
+
   let graded;
   fd = openSync(path,'r');
   pl = new Player({...PLAYER_PARSER,no_browser:true,idle:'off',a15:'on',out:'<out>',no_wait_on_error:true},
-    {rom:env.loadImage(),resBlock:env.loadBlock(),nand:env.loadNand(),createHash,wallClock:()=>performance.now()/1000});
+    {...(boot?.env ?? {rom:env.loadImage()}),resBlock:env.loadBlock(),nand:env.loadNand(),createHash,wallClock:()=>performance.now()/1000});
   pl.open_session();
   const s = pl.session, lab = s.lab, ca = s.camapp;
   const now = () => lab.lab_time();
@@ -46,6 +55,10 @@ try {
   idle(1000);
   pl.run_input({type:'switch',id:'still_movie',value:1});
   ca.pump(); idle(1500);
+  const selection = boot && pickFilm(s,idle,cfg.film,boot.names,()=>ffStill('picker',screen().yuv));
+  const menu = selection?.evidence;
+  if (menu) console.log('Native picker',menu);
+  const grade = plan && await prepare(menu ? [[0,menu.name]] : (options ? cfg.schedule : cfg),count,web);
   let requested = 0, index = -1, rows;
   // Hold a sample across to_boundary() and any intervening histogram reads.
   const step = () => requested;
@@ -75,13 +88,17 @@ try {
     ff('-f','rawvideo','-pix_fmt','yuv444p','-s','900x600','-i',file,
        '-frames:v','1',join(output,label+'.png'));
   }
-  function capture(label) {
+  function screen() {
     const [width,height,raw] = s.frame('boundary',true);
     const n = width*height, yuv = Buffer.alloc(n*3);
     for (let i=0;i<n;i++) {
       yuv[i]=raw[i*4]; yuv[n+i]=raw[i*4+1]; yuv[2*n+i]=raw[i*4+2];
     }
     if (width!==900 || height!==600) throw Error('Expected E147 TFT');
+    return {width,height,yuv};
+  }
+  function capture(label) {
+    const {width,height,yuv}=screen();
     const box = createHash('sha256');
     for (let y=4;y<36;y++) box.update(yuv.subarray(y*width+120,y*width+280));
     counter.push(box.digest('hex'));
@@ -93,29 +110,40 @@ try {
   capture('before');
   rec(); idle(400);
   if (!ca.movframes || ca.movframes.stopped!==null) throw Error('REC did not start');
+  const recording=ca.movframes;
+  if (menu) menu.atStart=selection.check();
   if (grade) {
     const {cardImage} = await load('src/lab/sdcard.mjs');
-    recorder = await startRecorder(load,cardImage(s.storage.card),output,fps);
+    recorder = await startRecorder(load,cardImage(s.storage.card),output,fps,codec);
   }
   const start = now();
   for (let i=0;i<count;i++) {
     until(start+Math.ceil(i*1e9/fps));
     requested = i;
+    if (i%15===0) console.log('record',i,now(),ca.movframes_writes,lab.state_names.get(lab.state()));
     capture('frame'+i);
     if (index !== i) throw Error('Frame was not consumed: '+i);
     if (recorder) await recorder.write(graded.data,i,now());
   }
+  if (menu) menu.atEnd=selection.check();
+  // E147 can ignore a second REC during startup. Hold the last preview
+  // for short inputs without duplicating any frames in the host movie.
+  until(recording.t0+3500e6);
   rec();
+  for (let i=0;recording.stopped===null && i<20;i++) idle(100);
+  if (recording.stopped===null || !ca.movframes_writes) throw Error('REC stop not confirmed');
+  console.log('stop',recording,ca.movframes,ca.movframes_writes);
   const card = await recorder?.finish(now());
   idle(2000); capture('after');
-  if (ca.movframes.stopped===null || !ca.movframes_writes) throw Error('No recorded interval');
   const {width,height} = log[0];
-  const {t0, stopped} = ca.movframes;
+  const {t0, stopped} = recording;
+  const restarted = ca.movframes!==recording ? ca.movframes : null;
+  if (restarted) console.warn('Unexpected new recording after stop',restarted.t0);
   if (log.slice(1,-1).some(f => f.ns < t0 || f.ns >= stopped)) throw Error('Outside REC');
   if (new Set(counter.slice(1,-1)).size < 2 && count >= 30) throw Error('Counter unchanged');
   ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
      '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
-  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,recording:ca.movframes,log},null,2));
+  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,recording,restarted,log},null,2));
   console.log('Done',count,ca.movframes);
 } finally {
   recorder?.abort();

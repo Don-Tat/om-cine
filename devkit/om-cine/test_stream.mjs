@@ -14,7 +14,7 @@ test('only complete media boxes advance a checkpoint',()=>{
   assert.throws(()=>mediaEnd(Buffer.alloc(8)),/box size/);
 });
 
-test('interrupted REC leaves a decodable checkpoint and protects the original card',
+for (const codec of ['h264','hevc']) test(codec+' interrupted REC leaves a decodable checkpoint and protects the original card',
   {skip:!process.env.OM_CINE_CARD}, async t=>{
     const root=pathToFileURL(resolve(process.env.OM_CINE_EMU)+'/');
     const load=p=>import(new URL(p,root));
@@ -24,7 +24,7 @@ test('interrupted REC leaves a decodable checkpoint and protects the original ca
     t.after(()=>rmSync(output,{force:true,recursive:true}));
     const original=readFileSync(process.env.OM_CINE_CARD);
     const snapshot=new Uint8Array(original);
-    const recorder=await startRecorder(load,snapshot,output,15);
+    const recorder=await startRecorder(load,snapshot,output,15,codec);
     try {
       for(let i=0;i<17;i++) await recorder.write(Buffer.alloc(640*360*4,i*10),i,i*100);
     } finally { recorder.abort(); }
@@ -37,5 +37,5 @@ test('interrupted REC leaves a decodable checkpoint and protects the original ca
       '-show_entries','stream=nb_read_frames','-of','csv=p=0','pipe:0'],{input:bytes}));
     assert.ok(frames>=5 && frames<17);
     t.diagnostic('Recovered '+frames+' frames after interrupting 17 submitted samples');
-    await assert.rejects(startRecorder(load,image,output,15),/already exists/);
+    await assert.rejects(startRecorder(load,image,output,15,codec),/already exists/);
   });

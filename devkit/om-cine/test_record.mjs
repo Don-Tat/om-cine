@@ -18,3 +18,16 @@ test('reject invalid indices, duplicate changes and unknown films', async () => 
     await assert.rejects(prepare(plan,2,web),/Frame outside|Unknown film/);
   }
 });
+
+import {selectedFilm} from './menu.mjs';
+
+test('native selection requires the correct slot across all four COLOR groups',()=>{
+  const names=Array.from({length:20},(_,i)=>'film '+(i+1));
+  for (let i=0;i<20;i++) {
+    const slots=[0,0,0,0];
+    assert.throws(()=>selectedFilm(100+i,slots,names),/disagree/);
+    slots[Math.floor(i/5)]=i%5+1;
+    assert.equal(selectedFilm(100+i,slots,names),names[i]);
+  }
+  assert.throws(()=>selectedFilm(54,[1,0,0,0],names),/disagree/);
+});

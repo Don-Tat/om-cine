@@ -11,12 +11,15 @@ def validate(report):
     first, *frames, last = report['log']
     rec = report['recording']
     count = report['count']
-    if not 2 <= count <= 60 or len(frames) != count:
+    if not 2 <= count <= 180 or len(frames) != count:
         raise ValueError('Unexpected sample count')
     if first['label'] != 'before' or last['label'] != 'after':
-        raise ValueError('Missing standby captures')
+        raise ValueError('Missing before/after captures')
     if not first['ns'] < rec['t0'] < rec['stopped'] < last['ns']:
-        raise ValueError('Recording outside standby captures')
+        raise ValueError('Recording outside before/after captures')
+    restart = report.get('restarted')
+    if restart and not rec['stopped'] <= restart['t0'] <= last['ns']:
+        raise ValueError('Invalid restart timestamp')
     prev = first['ns']
     for i, row in enumerate(frames):
         if row['index'] != i or row['label'] != f'frame{i}':
@@ -24,6 +27,16 @@ def validate(report):
         if not rec['t0'] <= row['ns'] < rec['stopped'] or row['ns'] <= prev:
             raise ValueError(f'Invalid sample time at {i}')
         prev = row['ns']
+    if report.get('menu'):
+        menu = report['menu']
+        index = menu['number'] - 1
+        if not 0 <= index < 20 or menu['value'] != 100 + index or menu['events'][-1] != menu['value']:
+            raise ValueError('Invalid film selection')
+        for stage in ('confirmed', 'atStart', 'atEnd'):
+            if menu[stage][index // 5] != index % 5 + 1:
+                raise ValueError('Film slot changed during capture')
+        if not menu['name'] or any(row['film'] != menu['name'] for row in frames):
+            raise ValueError('Frame grade differs from selection')
     counter = report['counter']
     if len(counter) != count+2 or (count >= 30 and len(set(counter[1:-1])) < 2):
         raise ValueError('Missing or frozen counter region')
@@ -61,10 +74,12 @@ def verify_checkpoints(report, clean):
     print(f'{len(entries)-1} in-recording checkpoints verified, last held {frames} frames')
 
 
-def verify(directory):
+def verify(directory, strict=False):
     report = json.loads((directory/'trace.json').read_text())
     count = validate(report)
     files = ['before.png', 'display.mp4', 'after.png']
+    if report.get('menu'):
+        files.append('picker.png')
     if 'card' in report:
         clean = (directory/'clean.mp4').read_bytes()
         if hashlib.sha256(clean).hexdigest() != report['card']['sha256']:
@@ -77,7 +92,7 @@ def verify(directory):
     for name in files:
         stream, = json.loads(subprocess.check_output([
             'ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v',
-            '-show_entries', 'stream=width,height,nb_read_frames,avg_frame_rate',
+            '-show_entries', 'stream=width,height,nb_read_frames,avg_frame_rate,codec_name,profile,pix_fmt',
             '-of', 'json', str(directory/name)]))['streams']
         video = name.endswith('mp4')
         expected = (640, 360) if name == 'clean.mp4' else (900, 600)
@@ -85,12 +100,38 @@ def verify(directory):
             raise ValueError(f'Unexpected dimensions in {name}')
         if int(stream['nb_read_frames']) != (count if video else 1):
             raise ValueError(f'Unexpected decoded count in {name}')
+        if name == 'clean.mp4':
+            codec = report['card'].get('codec', 'h264')
+            if stream['codec_name'] != codec:
+                raise ValueError('Unexpected encoder')
+            if codec == 'hevc' and (stream['profile'], stream['pix_fmt']) != ('Main 10', 'yuv420p10le'):
+                raise ValueError('Expected HEVC Main 10')
         if video and Fraction(stream['avg_frame_rate']) != 15:
             raise ValueError('Unexpected display playback rate')
-    print(f'{directory} verified {count} ordered samples and two standby captures')
+    print(f'{directory} verified {count} ordered samples and both screen captures')
+    if report.get('restarted'):
+        warning = 'New REC interval after stop. Standby unverified.'
+        if strict:
+            raise ValueError(warning)
+        print('WARNING', warning)
+
+
+def verify_soak(directory):
+    report = json.loads((directory/'soak.json').read_text())
+    report.update(count=900, log=[{}]+[dict(ns=round(i*1e9/15)) for i in range(900)],
+                  recording={'stopped': 60_000_000_000})
+    if len(report['card']['checkpoints']) < 2:
+        raise ValueError('No checkpoint during soak')
+    verify_checkpoints(report, (directory/'clean.mp4').read_bytes())
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    verify(parser.parse_args().directory)
+    parser.add_argument('--soak', action='store_true')
+    parser.add_argument('--strict-stop', action='store_true')
+    args = parser.parse_args()
+    if args.soak:
+        verify_soak(args.directory)
+    else:
+        verify(args.directory, args.strict_stop)
