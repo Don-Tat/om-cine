@@ -172,6 +172,19 @@ Each pair in switch.json gives a zero-based 15 fps input index and a LookLab fil
 
 With a schedule, the host decodes 640×360 SDR frames and evaluates the current LookLab recipe as each sample enters the scene. The graded pixel buffer feeds both the TFT scene and an independent clean stream before the emulator draws its GUI. Changes are scripted on the host. Camera menu selection and native film development remain unverified.
 
-After stop, FFmpeg encodes the buffered samples as a silent H.264 clean.mp4. The adapter snapshots the session card, writes DCIM/100OMCIN/OC000001.MP4 to a detached copy using cardfs, saves movie.omsd and checks the reopened bytes via refs/volume.mjs. It refuses to replace an existing movie. trace.json records per-frame look names and a clean file digest. The standalone verifier checks the digest, card presence and both videos. The full card byte comparison occurs during capture. This exercises virtual filesystem interoperability. It does not test the camera encoder, DCF playback, sustained writes or the card's physical limits.
+### Streaming and recovery
 
-The taxi test produced 53 ordered samples on both paths. Frames 0–11 used source colour, 12–25 Portra 400, 26–39 Velvia 50 and 40–52 source colour. The restored movie matched all 838275 bytes of the clean export.
+The host starts a silent 640×360 H.264 encoder after REC begins. Frames enter FFmpeg through a pipe with backpressure. The encoder produces a fragmented MP4 at 15 fps with a five-frame keyframe interval. Every five samples the adapter checks for a new complete media fragment. It writes the complete playable prefix to DCIM/100OMCIN/OC000001.MP4 on a detached snapshot of the virtual card. The mounted card is untouched. A pre-existing movie is refused.
+
+Each checkpoint is written to a temporary OMSD image, reopened with the emulator's independent volume reader, compared byte for byte and renamed to movie.omsd. On interruption the most recent published image remains available. Frames still in the encoder or an unpublished fragment can be lost. Stop drains the encoder and publishes the final file. trace.json records submission indices, lab times, byte counts and digests. verify_live.py checks each recorded prefix against clean.mp4 and decodes the fragments to check frame counts.
+
+To exercise interruption recovery, set OM_CINE_EMU to the pinned emu directory and OM_CINE_CARD to a freshly formatted emulator card image without the destination file. Then run these tests from this directory.
+
+```sh
+node --test test_record.mjs test_stream.mjs
+python3 -m unittest discover -v
+```
+
+The interruption test skips when OM_CINE_CARD is absent. The taxi replay produced 53 ordered samples and nine verified checkpoints during REC. The last held 45 decodable frames. Stop produced a 1,561,118-byte clean file containing all 53 frames. A separate interruption test recovered 10 frames from 17 submitted. Checkpoint availability varies with encoder buffering.
+
+The host rewrites the complete prefix at each checkpoint. This costs additional I/O and sparse card images can retain previously allocated sectors. This bounded simulation cannot measure card throughput, native encoder performance, firmware playback or physical power-loss safety. The 60-sample limit still applies.

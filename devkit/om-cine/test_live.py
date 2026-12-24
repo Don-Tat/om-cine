@@ -25,3 +25,12 @@ class LiveTests(unittest.TestCase):
         self.trace['counter'][1:-1] = ['a']*30
         with self.assertRaisesRegex(ValueError, 'frozen'):
             validate(self.trace)
+
+    def test_reject_damaged_checkpoint(self):
+        from verify_live import verify_checkpoints
+        self.trace['card'] = {'checkpoints': [
+            dict(frame=10, ns=12, bytes=1, sha256='bad'),
+            dict(frame=None, ns=33, bytes=2, sha256='bad')
+        ]}
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            verify_checkpoints(self.trace, b'ab')

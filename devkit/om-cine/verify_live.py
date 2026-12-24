@@ -30,6 +30,37 @@ def validate(report):
     return count
 
 
+def verify_checkpoints(report, clean):
+    entries = report['card']['checkpoints']
+    if not entries or entries[-1]['frame'] is not None or entries[-1]['bytes'] != len(clean):
+        raise ValueError('Missing final checkpoint')
+    prev = 0
+    frames = 0
+    for checkpoint in entries:
+        size = checkpoint['bytes']
+        if not prev < size <= len(clean):
+            raise ValueError('Checkpoint size did not increase')
+        prefix = clean[:size]
+        if hashlib.sha256(prefix).hexdigest() != checkpoint['sha256']:
+            raise ValueError('Checkpoint differs from completed movie')
+        prev = size
+        i = checkpoint['frame']
+        if i is None:
+            if checkpoint is not entries[-1] or checkpoint['ns'] < report['recording']['stopped']:
+                raise ValueError('Unexpected finalization time')
+            continue
+        if not 0 <= i < report['count'] or checkpoint['ns'] != report['log'][i+1]['ns']:
+            raise ValueError('Checkpoint outside capture')
+        n = int(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v:0',
+            '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', 'pipe:0'
+        ], input=prefix))
+        if not frames < n <= i + 1:
+            raise ValueError('Unexpected checkpoint frame count')
+        frames = n
+    print(f'{len(entries)-1} in-recording checkpoints verified, last held {frames} frames')
+
+
 def verify(directory):
     report = json.loads((directory/'trace.json').read_text())
     count = validate(report)
@@ -40,6 +71,8 @@ def verify(directory):
             raise ValueError('Clean stream differs from original card readback')
         if not (directory/'movie.omsd').is_file():
             raise ValueError('Missing virtual card')
+        if 'checkpoints' in report['card']:
+            verify_checkpoints(report, clean)
         files.append('clean.mp4')
     for name in files:
         stream, = json.loads(subprocess.check_output([

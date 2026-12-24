@@ -1,5 +1,5 @@
-import {readFileSync, writeFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {readFileSync, writeFileSync, renameSync} from 'node:fs';
+import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -34,23 +34,68 @@ export function displayFrame(data) {
     '-pix_fmt','yuyv422','-f','rawvideo','-'],{input:data,maxBuffer:4000000});
 }
 
-export async function saveCard(load, snapshot, output, raw, fps) {
+// FFmpeg emits ordinary 32-bit MP4 box lengths here. Ignore an incomplete tail.
+export function mediaEnd(bytes) {
+  let end = 0;
+  for (let pos=0; pos+8<=bytes.length;) {
+    const size = bytes.readUInt32BE(pos);
+    if (size<8) throw Error('Unexpected MP4 box size');
+    if (pos+size>bytes.length) break;
+    if (bytes.toString('ascii',pos+4,pos+8)==='mdat') end=pos+size;
+    pos+=size;
+  }
+  return end;
+}
+
+export async function startRecorder(load, snapshot, output, fps) {
   const {cardImage,cardFromImage} = await load('src/lab/sdcard.mjs');
   const {cardPut} = await load('src/lab/cardfs.mjs');
   const {openVolume} = await load('refs/volume.mjs');
-  const file = join(output,'clean.mp4'), path = 'DCIM/100OMCIN/OC000001.MP4';
-  execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','rawvideo','-pix_fmt','rgba',
-    '-s','640x360','-framerate',String(fps),'-i',raw,'-pix_fmt','yuv420p','-c:v','libx264',
-    '-crf','15','-movflags','+faststart',file]);
-  const bytes = readFileSync(file);
   const card = cardFromImage(snapshot);
   const volume = device => openVolume((lba,n)=>device.read(lba,n));
+  const path = 'DCIM/100OMCIN/OC000001.MP4';
   if (volume(card).find(path)) throw Error('Movie already exists');
-  cardPut(card,[{path,bytes}]);
-  const image = join(output,'movie.omsd');
-  writeFileSync(image,cardImage(card),{flag:'wx'});
-  const restored = volume(cardFromImage(new Uint8Array(readFileSync(image))));
-  const entry = restored.find(path);
-  if (!entry || !bytes.equals(restored.data(entry))) throw Error('Virtual card readback failed');
-  return {path,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  const image = join(output,'movie.omsd'), file = join(output,'clean.mp4');
+  const checkpoints = [];
+  let saved = 0;
+  function publish(bytes, frame, ns) {
+    cardPut(card,[{path,bytes}]);
+    const tmp = image+'.tmp';
+    writeFileSync(tmp,cardImage(card),{flag:'wx'});
+    const restored = volume(cardFromImage(new Uint8Array(readFileSync(tmp))));
+    const entry = restored.find(path);
+    if (!entry || !bytes.equals(restored.data(entry))) throw Error('Virtual card readback failed');
+    renameSync(tmp,image);
+    saved = bytes.length;
+    checkpoints.push({frame,ns,bytes:saved,sha256:createHash('sha256').update(bytes).digest('hex')});
+  }
+  const child = spawn('ffmpeg',['-nostdin','-v','error','-n','-f','rawvideo','-pix_fmt','rgba',
+    '-s','640x360','-framerate',String(fps),'-i','pipe:0','-pix_fmt','yuv420p','-c:v','libx264',
+    '-tune','zerolatency','-g','5','-crf','15','-movflags','+empty_moov+frag_keyframe+default_base_moof',
+    '-flush_packets','1',file],{stdio:['pipe','ignore','inherit']});
+  let failure;
+  child.stdin.on('error',err=>{failure=err;});
+  child.on('error',err=>{failure=err;});
+  const closed = new Promise(resolve=>child.once('close',resolve));
+  return {
+    async write(data, frame, ns) {
+      if (failure) throw failure;
+      await new Promise((resolve,reject)=>child.stdin.write(data,err=>err?reject(err):resolve()));
+      if (frame>0 && frame%5===0) {
+        const bytes = readFileSync(file);
+        const end = mediaEnd(bytes);
+        if (end>saved) publish(bytes.subarray(0,end),frame,ns);
+      }
+    },
+    async finish(ns) {
+      child.stdin.end();
+      const code = await closed;
+      if (failure || code!==0) throw failure || Error('Encoder failed: '+code);
+      const bytes = readFileSync(file);
+      if (!mediaEnd(bytes)) throw Error('No movie payload');
+      publish(bytes,null,ns);
+      return {path,bytes:bytes.length,sha256:checkpoints.at(-1).sha256,checkpoints};
+    },
+    abort() { child.stdin.destroy(); if (child.exitCode===null) child.kill('SIGKILL'); }
+  };
 }

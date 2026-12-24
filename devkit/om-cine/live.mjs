@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
-import {prepare, displayFrame, saveCard} from './record.mjs';
+import {prepare, displayFrame, startRecorder} from './record.mjs';
 const [dir, input, output, plan, web] = process.argv.slice(2);
 if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY [SCHEDULE.json [WEB_SRC]]');
 process.env.OM_EMU_MODEL = 'E147';
@@ -23,7 +23,7 @@ const [w,h] = LV_SCALED.tft[0], size = plan ? 640*360*4 : w*h*2, fps = 15;
 const ff = (...args) => execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args]);
 mkdirSync(output);
 const tmp = mkdtempSync(join(tmpdir(),'omcine-'));
-let fd, pl;
+let fd, pl, recorder;
 try {
   const path = join(tmp,'frames');
   ff('-i',resolve(input),'-map','0:v:0','-vf',
@@ -33,7 +33,6 @@ try {
   const count = statSync(path).size/size;
   if (!Number.isInteger(count) || count < 2) throw Error('Need at least two frames');
   const grade = plan && await prepare(JSON.parse(readFileSync(plan,'utf8')),count,web);
-  const clean = join(tmp,'clean.rgba');
   let graded;
   fd = openSync(path,'r');
   pl = new Player({...PLAYER_PARSER,no_browser:true,idle:'off',a15:'on',out:'<out>',no_wait_on_error:true},
@@ -94,15 +93,21 @@ try {
   capture('before');
   rec(); idle(400);
   if (!ca.movframes || ca.movframes.stopped!==null) throw Error('REC did not start');
+  if (grade) {
+    const {cardImage} = await load('src/lab/sdcard.mjs');
+    recorder = await startRecorder(load,cardImage(s.storage.card),output,fps);
+  }
   const start = now();
   for (let i=0;i<count;i++) {
     until(start+Math.ceil(i*1e9/fps));
     requested = i;
     capture('frame'+i);
     if (index !== i) throw Error('Frame was not consumed: '+i);
-    if (grade) writeFileSync(clean,graded.data,{flag:'a'});
+    if (recorder) await recorder.write(graded.data,i,now());
   }
-  rec(); idle(2000); capture('after');
+  rec();
+  const card = await recorder?.finish(now());
+  idle(2000); capture('after');
   if (ca.movframes.stopped===null || !ca.movframes_writes) throw Error('No recorded interval');
   const {width,height} = log[0];
   const {t0, stopped} = ca.movframes;
@@ -110,14 +115,10 @@ try {
   if (new Set(counter.slice(1,-1)).size < 2 && count >= 30) throw Error('Counter unchanged');
   ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
      '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
-  let card;
-  if (grade) {
-    const {cardImage} = await load('src/lab/sdcard.mjs');
-    card = await saveCard(load,cardImage(s.storage.card),output,clean,fps);
-  }
   writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,recording:ca.movframes,log},null,2));
   console.log('Done',count,ca.movframes);
 } finally {
+  recorder?.abort();
   if (fd!==undefined) closeSync(fd);
   rmSync(tmp,{recursive:true,force:true});
   if (pl?.session) pl.close_session();
