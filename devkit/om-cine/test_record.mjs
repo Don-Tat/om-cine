@@ -19,7 +19,7 @@ test('reject invalid indices, duplicate changes and unknown films', async () => 
   }
 });
 
-import {selectedFilm} from './menu.mjs';
+import {selectedFilm,dialControl} from './menu.mjs';
 
 test('native selection requires the correct slot across all four COLOR groups',()=>{
   const names=Array.from({length:20},(_,i)=>'film '+(i+1));
@@ -30,4 +30,18 @@ test('native selection requires the correct slot across all four COLOR groups',(
     assert.equal(selectedFilm(100+i,slots,names),names[i]);
   }
   assert.throws(()=>selectedFilm(54,[1,0,0,0],names),/disagree/);
+});
+
+test('Creative Dial control checks the branch and never writes the source ROM',()=>{
+  const offset=0x6109355f-0x60021020;
+  const rom=Buffer.alloc(offset+4);
+  rom.set([0xa8,0xc8,0x02,0xcd],offset);
+  const guarded=dialControl(rom,'stock');
+  assert.deepEqual([...guarded.slice(offset)],[0xa8,0xc8,0x16,0xcd]);
+  assert.equal(rom[offset+2],2);
+  assert.deepEqual(Buffer.from(dialControl(guarded,'caduceus')),rom);
+  assert.throws(()=>dialControl(guarded,'stock'),/branch/);
+  assert.throws(()=>dialControl(rom,'other'),/policy/);
+  rom[offset]=0;
+  assert.throws(()=>dialControl(rom,'stock'),/branch/);
 });

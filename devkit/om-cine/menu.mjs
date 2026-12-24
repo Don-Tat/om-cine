@@ -59,3 +59,16 @@ export function pickFilm(s,idle,number,names,savePicker) {
     return current;
   }};
 }
+
+// E147 v1.1, editor.s .hook_dmg. Make an isolated emulator copy only.
+export function dialControl(rom, policy) {
+  const offset=0x6109355f-0x60021020;
+  const stock=policy==='stock';
+  if (!stock && policy!=='caduceus') throw Error('Unknown dial policy');
+  const expected=stock ? 0x02 : 0x16;
+  if (rom[offset]!==0xa8 || rom[offset+1]!==0xc8 || rom[offset+2]!==expected)
+    throw Error('Unexpected Creative Dial branch');
+  const copy=new Uint8Array(rom);
+  copy[offset+2]=stock ? 0x16 : 0x02;
+  return copy;
+}

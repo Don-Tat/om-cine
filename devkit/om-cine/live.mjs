@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
-import {menuBoot,pickFilm} from './menu.mjs';
+import {menuBoot,pickFilm,dialControl} from './menu.mjs';
 import {prepare, displayFrame, startRecorder} from './record.mjs';
 const [dir, input, output, plan, web] = process.argv.slice(2);
 if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY [SCHEDULE.json [WEB_SRC]]');
@@ -29,6 +29,12 @@ if (control!==undefined && (menuMode || !['stock-card','caduceus-card'].includes
   throw Error('Controls require a schedule and stock-card or caduceus-card');
 const boot = menuMode || control ? await menuBoot(load) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
+const dial = options ? cfg.dialControl : undefined;
+if (dial!==undefined) {
+  if (!boot || dial!==(control==='stock-card' ? 'caduceus' : 'stock'))
+    throw Error('Dial control must invert the loaded ROM policy');
+  boot.env.rom=dialControl(boot.env.rom,dial);
+}
 const {Player} = await load('src/lab/player.mjs');
 const {PLAYER_PARSER} = await load('scenarios/session_replay.mjs');
 const {LV_SCALED} = await load('src/lab/display.mjs');
@@ -112,6 +118,15 @@ try {
     if (log.length<=2) console.log(log.at(-1));
   }
   capture('before');
+  const dialEvents=[];
+  if (boot) {
+    // observe() takes flash notation. Neither observer replaces a movie callback.
+    for (const [pc,stage] of [[0x6109355f,'compare'],[0x6109356b,'set897']]) {
+      lab.observe(pc-0x60021020+0x50000000,(_,r)=>{
+        dialEvents.push({stage,ns:now(),d0:r.d0,d2:r.d2});
+      },'obs-creative-dial-'+stage);
+    }
+  }
   const cursor=ca.take.requests.length;
   rec(); idle(400);
   if (!ca.movframes || ca.movframes.stopped!==null) throw Error('REC did not start');
@@ -152,7 +167,7 @@ try {
   if (new Set(counter.slice(1,-1)).size < 2 && count >= 30) throw Error('Counter unchanged');
   ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
      '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
-  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,recording,restarted,commands,control,log},null,2));
+  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,recording,restarted,commands,control,dialControl:dial,dialEvents,log},null,2));
   console.log('Done',count,ca.movframes);
 } finally {
   recorder?.abort();

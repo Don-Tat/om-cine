@@ -266,3 +266,23 @@ Recorded results with a shared input at 15 fps, HEVC Main 10, 640×360
 | menu-long.json | 150 | 18 | 30, 31, 30 | 114.771634 ms |
 
 The two short clean.mp4 files were byte-identical. Only the stock run passed strict stop verification. The next diagnostic is to compare the movie request caller and UI state transitions between command 31 and the extra 30. Filtering the extra command would hide this failure.
+
+### E147 restart isolated to the Creative Dial equality check
+
+The pinned [editor.s](https://github.com/androidfanman/caduceus-om3/blob/a66d3a1fd0c76c3084e091096164a0f81c2724c0/firmware/src/editor.s#L11985-L11987) changes the equal branch so mapped dial positions can act even within one picture-mode family. The [stock bytes](https://github.com/androidfanman/caduceus-om3/blob/a66d3a1fd0c76c3084e091096164a0f81c2724c0/firmware/build.py#L76) skip the setting path on equality. During movie stop the current and requested family both read 901 (COLOR).
+
+In the caduceus-card.json run the E147 compared equal at stop +10.447 ms, reached the setup for the setting 897 call with value 901 at +13.318 ms, and posted TAKE_FUNC 30 again at +118.484 ms. The trace records entry to the call site, not a successful persistent settings write. The intermediate notification chain remains untraced.
+
+Changing just the branch displacement in a private emulator image gave both directions of the counterfactual in the two-press probe above. Caduceus with stock equality handling stopped once. Stock with the Caduceus equality behavior restarted after 83.852 ms. No movie commands were suppressed.
+
+Run the native menu comparison with the same input and environment as menu-long.json.
+
+```sh
+node live.mjs "$EMU" input.mp4 guarded-test menu-guard.json
+python3 verify_live.py --strict-stop guarded-test
+cmp menu-long-test/clean.mp4 guarded-test/clean.mp4
+```
+
+The guarded 150-frame Portra 400 run compared 901 with 901 twice after stop, never reached set897, and passed strict verification with [30, 31] and 18 intermediate checkpoints. The after capture showed FILM1 with REC off. The unguarded and guarded clean clips were byte-identical in this pair. Encoder builds and scheduling can affect reproducibility.
+
+The optional dialControl field accepts stock on Caduceus or caduceus on stock-card. Omitting it keeps the original behavior. The diagnostic acts throughout the emulator session and may disable same-family dial remapping. A narrower fix would preserve actual position changes while skipping redundant reapplication during movie teardown. Validate mapped positions and repeated takes before adopting any change. No hardware behavior is established here.
