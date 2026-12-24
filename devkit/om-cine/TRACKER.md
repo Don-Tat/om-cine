@@ -6,12 +6,13 @@
 | --- | --- | --- |
 | Native Movie film picker | Verified in E147 | Picture Mode events and active slots checked for the tested films |
 | Stop and return to standby | Verified in scripted REC | One start and one stop per take, followed by at least two seconds of observation |
-| Mapped Creative Dial | Simulated assignments | MONO recalls Ektar 100 and COLOR recalls Portra 400 through fixture settings |
+| Creative Dial | Passed | Native MONO, COLOR Ektar 100, ART Portra 400 in the saved settings test |
 | Multi-clip session | Passed | Three independently decoded HEVC Main 10 movies, 50 frames each, one boot |
 | Virtual card retention | Passed | Three numbered movies verified against the cumulative snapshot, eight intermediate writes per take |
-| Continuous native recording | Open | Extend the current 180-frame input limit with bounded streaming and run a full minute in the GUI |
-| Persistent dial assignments | Open | Configure through the native assignment menu and confirm after reboot without fixtures |
-| Camera encoder and open gate | Research only | Establish hardware encoder and sensor-mode evidence before making capability claims |
+| One-minute native UI recording | Passed | One REC interval of 60.56 emulated seconds, 900 display and host HEVC frames at 15 fps, 42 verified checkpoints and Portra 400 retained. A short source was looped. |
+| Persistent dial assignments | Passed via firmware settings API | Two fresh processes recalled both films from virtual NVRAM. Verified Ektar 100 recording on COLOR. Native assignment menu entry remains untested. |
+| Camera codec selection | Estimate verified | 100 Mbps AVC and 75 Mbps HEVC at choice 9. Hardware encoder output remains unverified. |
+| Open gate | Research only | [48 geometry records](CAMERA-MODES.md) examined. No full-height REC path established. |
 
 The session test uses an 8-bit SDR input and host grading and encoding. The camera emulator handles controls, movie timing and live preview. Clean clips are saved through a detached virtual card. No physical camera tests were performed.
 
@@ -24,4 +25,4 @@ The five-minute runs use a synthetic moving bar and a fresh virtual card per cod
 | HEVC Main 10 | 300 s | 4,500 | 97 | Passed |
 | H.264 High | 300 s | 4,500 | 101 | Passed |
 
-Both completed at 640×360 and 15 fps with a full independent decode. The last intermediate checkpoint in each run contained 4,410 frames. Finalization retained all 4,500. Intermediate counts depend on scheduling. Automated checks passed for 10 Node tests and 23 Python tests.
+Both completed at 640×360 and 15 fps with a full independent decode. The last intermediate checkpoint in each run contained 4,410 frames. Finalization retained all 4,500. Intermediate counts depend on scheduling. Automated checks passed for 10 Node tests and 26 Python tests.

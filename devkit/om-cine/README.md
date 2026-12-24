@@ -203,7 +203,7 @@ node live.mjs "$EMU" input.mp4 movie-test menu.json
 python3 verify_live.py movie-test
 ```
 
-The object in menu.json selects a one-based film (1–20), host codec (h264 or hevc) and maximum display frames (2–180 at 15 fps). Use a clip at least six seconds long for the supplied 76-frame menu example. An array instead of an object still selects scripted mode. The firmware and test card stay local. Use trusted inputs. The snapshot contains the original virtual card's files, so do not publish it.
+The object in menu.json selects a one-based film (1–20), host codec (h264 or hevc) and maximum display frames (2–900 at 15 fps, up to 180 per take for multi-clip plans). Use a clip at least six seconds long for the supplied 76-frame menu example. An array instead of an object still selects scripted mode. The firmware and test card stay local. Use trusted inputs. The snapshot contains the original virtual card's files, so do not publish it.
 
 The adapter loads the checked Caduceus image and film bank. In Movie standby it half-presses the shutter, opens the Super Control Panel and enters the existing Picture Mode picker. Starting at COLOR 1 it steps right past COLOR 2–4 and onto the requested film. It captures picker.png and presses OK, then half-presses again. No setting is written directly by the adapter.
 
@@ -321,9 +321,9 @@ node live.mjs "$EMU" input.mp4 mapped-test repeat-mapped.json
 python3 verify_live.py --repeat mapped-test
 ```
 
-The standard plan repeats REC without input, then turns MONO and back to COLOR before recording again. The mapped plan supplies simulated setting reads at the pinned dm_mode and dm_turn return sites after the encoded take. MONO routes to COLOR with FILM6 (Ektar 100), then COLOR recalls FILM1 (Portra 400). This exercises the firmware mapping logic without editing the virtual card settings or going through the assignment menu. The fixture is confined to repeatProbe set to mapped.
+The standard plan repeats REC without input, then turns MONO and back to COLOR before recording again. The mapped plan supplies simulated setting reads at the pinned dm_mode and dm_turn return sites after the encoded take. ART routes to COLOR with FILM6 (Ektar 100), then COLOR recalls FILM1 (Portra 400). This exercises the firmware mapping logic without editing the virtual card settings or going through the assignment menu. The fixture is confined to repeatProbe set to mapped.
 
-A remapped position can request 988 (MONO) while the active and intended family is 901 (COLOR). Comparing the raw values alone allowed a redundant write and another start. The adapter now observes dm_turn at its return, snapshots the resolved family when stopping, and only uses it for that same physical position. The normal dial path remains active outside the stop transaction. A repeated COLOR write during REC startup is permitted before the new take starts.
+A remapped position can request 899 (ART) while the active and intended family is 901 (COLOR). Comparing the raw values alone allowed a redundant write and another start. The adapter now observes dm_turn at its return, snapshots the resolved family when stopping, and only uses it for that same physical position. The normal dial path remains active outside the stop transaction. A repeated COLOR write during REC startup is permitted before the new take starts.
 
 The repeat verifier checks the primary trace and both entries in cycles.json for distinct recording intervals, start/stop command pairs, two seconds of observation, expected dial writes and guard decisions. The mapped case checks the resolved family and choice against the last film selection event. It does not establish persistence across power cycles.
 
@@ -356,3 +356,36 @@ done
 ```
 
 The test checks 4,500 frames per codec at five minutes. The verifier reopens the completed MP4, checks duration, start time, dimensions, codec, count and digest, fully decodes it and checks each intermediate prefix. The upper argument limit is not a tested endurance claim. Card snapshots and repeated prefix checks can cost considerably more time and space than the final file.
+
+### Minute test and persistent assignments
+
+Use the same E147 environment as the native picker test. The minute plan requires a full 900 input samples. For a shorter motion fixture, explicitly repeat it into a 61-second source first. The host uses temporary raw files for input and display plus a detached virtual card. Allow several GiB of local free space. This is a bounded one-minute experiment, not an unlimited streaming recorder.
+
+```sh
+node live.mjs "$EMU" minute-source.mp4 minute-run minute.json
+python3 verify_live.py --minute minute-run
+export OM_CINE_STATE="$PWD/private-state"
+node assignments.mjs "$EMU" "$OM_CINE_STATE" save 6 1
+node assignments.mjs "$EMU" "$OM_CINE_STATE" recall
+node assignments.mjs "$EMU" "$OM_CINE_STATE" recall
+node live.mjs "$EMU" input.mp4 saved-take recall.json
+python3 verify_live.py --strict-stop saved-take
+```
+
+Save requires a new directory and two film numbers from the pinned 20-film bank, first for COLOR and second for ART. The example assigns Ektar 100 to COLOR and Portra 400 to ART. MONO retains native monochrome. These are firmware settings API calls followed by power-off. Each recall uses a new process and a fresh copy of the original virtual card. It checks the resolved MONO family and both film events. The recording uses a temporary copy of the persisted virtual NVRAM. To record another assignment, match film and recall (color or art) in the JSON plan. Keep the state directory private and outside source control.
+
+The separate repeat-mapped and clips examples use simulated assignments for a different test sequence. They leave MONO alone and alternate between ART and COLOR. Legacy repeat traces remain readable.
+
+### Camera configuration probes
+
+See [Camera modes and open gate](CAMERA-MODES.md). Read-only inventory uses hash-checked local images. The paired runtime probes hold the host codec constant. settings.json lists camera codec, range and bitrate choice in that order. modes.json groups executed observations by phase and return address. A missing site means no observed executions during this interval.
+
+```sh
+python3 modes.py factory "$DECODED"
+python3 modes.py baseline "$BUILD/main.bin"
+python3 modes.py pr51 "$HISTORICAL_BUILD/main.bin"
+for plan in trace-modes codec0 codec1; do
+  node live.mjs "$EMU" input.mp4 "run-$plan" "$plan.json"
+  python3 verify_live.py --strict-stop "run-$plan"
+done
+```

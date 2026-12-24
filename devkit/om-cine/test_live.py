@@ -117,3 +117,16 @@ class LiveTests(unittest.TestCase):
         cycles[0]['events'][1]['choice'] = 0
         with self.assertRaisesRegex(ValueError, 'assignment'):
             verify_cycles(self.trace, cycles)
+
+    def test_minute_needs_continuous_rec_and_native_picker(self):
+        from verify_live import require_minute
+        sec = 10**9
+        self.trace.update(count=900,commands=[30,31],restarted=None,
+                          recording=dict(t0=sec,stopped=61*sec),
+                          menu=dict(state='SS_MENU_LV/ID_ST_DIRECT_PICTUREMODE_ART'))
+        self.trace['log'][-1]['ns'] = 64*sec
+        require_minute(self.trace)
+        for change in [dict(count=899),dict(menu={}),dict(commands=[30,31,30]),
+                       dict(recording=dict(t0=sec,stopped=61*sec-1))]:
+            with self.assertRaises(ValueError):
+                require_minute({**self.trace,**change})

@@ -11,7 +11,7 @@ def validate(report):
     first, *frames, last = report['log']
     rec = report['recording']
     count = report['count']
-    if not 2 <= count <= 180 or len(frames) != count:
+    if not 2 <= count <= 900 or len(frames) != count:
         raise ValueError('Unexpected sample count')
     if first['label'] != 'before' or last['label'] != 'after':
         raise ValueError('Missing before/after captures')
@@ -89,7 +89,7 @@ def verify(directory, strict=False):
     report = json.loads((directory/'trace.json').read_text())
     count = validate(report)
     files = ['before.png', 'display.mp4', 'after.png']
-    if report.get('menu'):
+    if report.get('menu') and report['menu'].get('state') not in ('saved-art','saved-color'):
         files.append('picker.png')
     if 'card' in report:
         clean = (directory/'clean.mp4').read_bytes()
@@ -134,18 +134,20 @@ def verify_cycles(report, cycles):
     if len(cycles) != 2:
         raise ValueError('Expected two follow-up recordings')
     previous = report['log'][-1]['ns']
-    mapped = cycles[0].get('fixture') == 'mapped'
-    for cycle, turns in zip(cycles, [[0], [1]] if mapped else [[], [0, 1]]):
+    fixture = cycles[0].get('fixture')
+    mapped = fixture in ('mapped', 'art-color')
+    alternate = 3 if fixture == 'art-color' else 0
+    for cycle, turns in zip(cycles, [[alternate], [1]] if mapped else [[], [0, 1]]):
         if cycle['turns'] != turns or cycle['commands'] != [30, 31] or cycle['restarted']:
             raise ValueError('Unexpected repeat commands or dial sequence')
         if not (previous < cycle['t0'] < cycle['stopped'] <= cycle['observed'] - 2_000_000_000):
             raise ValueError('Repeat interval overlaps or lacks stop observation')
         position = turns[-1] if turns else 1
-        requested = 901 if position else 988
+        requested = {0:988, 1:901, 3:899}[position]
         if mapped:
-            film = 1 if position else 6
+            film = 1 if position == 1 else 6
             resolved = [e for e in cycle['events'] if e['stage'] == 'mapped' and e['ns'] < cycle['t0']]
-            if (cycle.get('fixture') != 'mapped' or cycle.get('filmValue') != 99 + film
+            if (cycle.get('fixture') != fixture or cycle.get('filmValue') != 99 + film
                     or not resolved or resolved[-1]['choice'] != 10 + film
                     or resolved[-1]['family'] != 901 or resolved[-1]['position'] != position):
                 raise ValueError('Custom dial assignment did not resolve to the expected film')
@@ -154,7 +156,7 @@ def verify_cycles(report, cycles):
         writes = [e for e in cycle['events'] if e['stage'] == 'set897']
         # REC startup can reapply COLOR after the physical turn back to COLOR.
         families = [e['d2'] for e in writes]
-        expected = [988 if value == 0 else 901 for value in turns]
+        expected = [{0:988, 1:901, 3:899}[value] for value in turns]
         allowed = [expected, expected + [requested]] if turns else [[]]
         if any(not previous < e['ns'] < cycle['t0'] for e in writes) or families not in allowed:
             raise ValueError('Unexpected dial writes')
@@ -216,6 +218,15 @@ def verify_clips(directory, report, cycles):
     print(f'Three independently decoded movies, {count} frames each')
 
 
+def require_minute(report):
+    require_clean_stop(report)
+    rec = report['recording']
+    if report['count'] != 900 or rec['stopped']-rec['t0'] < 60_000_000_000:
+        raise ValueError('Expected one uninterrupted minute of REC and 900 frames')
+    if report.get('menu', {}).get('state') != 'SS_MENU_LV/ID_ST_DIRECT_PICTUREMODE_ART':
+        raise ValueError('Missing native Movie picker evidence')
+
+
 def verify_soak(directory):
     report = json.loads((directory/'soak.json').read_text())
     seconds = report.get('seconds', 60)
@@ -235,6 +246,7 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--soak', action='store_true')
     mode.add_argument('--repeat', action='store_true')
+    mode.add_argument('--minute', action='store_true')
     mode.add_argument('--clips', action='store_true')
     parser.add_argument('--strict-stop', action='store_true')
     args = parser.parse_args()
@@ -242,10 +254,14 @@ if __name__ == '__main__':
         verify_soak(args.directory)
     else:
         verify(args.directory, args.strict_stop or args.repeat or args.clips)
+        if args.minute:
+            report = json.loads((args.directory/'trace.json').read_text())
+            require_minute(report)
+            verify_movie(args.directory,report['card'],900)
         if args.repeat or args.clips:
             report = json.loads((args.directory/'trace.json').read_text())
             cycles = json.loads((args.directory/'cycles.json').read_text())
             verify_cycles(report, cycles)
             if args.clips:
                 verify_clips(args.directory, report, cycles)
-            print('Two further REC cycles verified, including MONO and COLOR turns')
+            print('Two further REC cycles verified, including dial turns')

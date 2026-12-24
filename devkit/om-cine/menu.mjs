@@ -32,7 +32,7 @@ export function selectedFilm(value,slots,names) {
   return names[index];
 }
 
-export function pickFilm(s,idle,number,names,savePicker) {
+export function pickFilm(s,idle,number,names,savePicker,recall) {
   if (!Number.isInteger(number) || number<1 || number>20) throw Error('Expected film 1–20');
   const lab=s.lab, events=[];
   lab.observe(0x50f2c0e3,(_,r)=>{if (r.d0===901) events.push(r.d1);},'Caduceus fl_set');
@@ -42,14 +42,25 @@ export function pickFilm(s,idle,number,names,savePicker) {
     if (!offset || offset>=0xae81 || (offset-1)%4) throw Error('Invalid Caduceus session');
     return [...lab.sim.read(0xa2852000+offset-1+712,4)];
   };
-  click('s1'); click('ok'); click('ok');
-  const state=lab.state_names.get(lab.state());
-  if (!state?.endsWith('/ID_ST_DIRECT_PICTUREMODE_ART')) throw Error('Movie picture-mode picker unavailable');
-  for(let i=0;i<number+3;i++) click('right');
+  click('s1');
+  let state;
+  if (recall) {
+    const position=recall==='art' ? 3 : 1;
+    for (const value of (position===1 ? [0,1] : [3])) {
+      s.switch_input('creative_dial',value);
+      s.camapp.pump(); idle(1500);
+    }
+    state='saved-'+recall;
+  } else {
+    click('ok'); click('ok');
+    state=lab.state_names.get(lab.state());
+    if (!state?.endsWith('/ID_ST_DIRECT_PICTUREMODE_ART')) throw Error('Movie picture-mode picker unavailable');
+    for(let i=0;i<number+3;i++) click('right');
+    savePicker();
+    click('ok'); click('s1');
+  }
   const value=events.at(-1);
-  if (value!==99+number) throw Error('Unexpected menu selection '+value);
-  savePicker();
-  click('ok'); click('s1');
+  if (value!==99+number) throw Error('Unexpected film selection '+value);
   const confirmed=slots();
   const name=selectedFilm(value,confirmed,names);
   const evidence={state,number,value,name,confirmed,events};
