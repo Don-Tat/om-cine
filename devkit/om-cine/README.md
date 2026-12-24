@@ -286,3 +286,24 @@ cmp menu-long-test/clean.mp4 guarded-test/clean.mp4
 The guarded 150-frame Portra 400 run compared 901 with 901 twice after stop, never reached set897, and passed strict verification with [30, 31] and 18 intermediate checkpoints. The after capture showed FILM1 with REC off. The unguarded and guarded clean clips were byte-identical in this pair. Encoder builds and scheduling can affect reproducibility.
 
 The optional dialControl field accepts stock on Caduceus or caduceus on stock-card. Omitting it keeps the original behavior. The diagnostic acts throughout the emulator session and may disable same-family dial remapping. A narrower fix would preserve actual position changes while skipping redundant reapplication during movie teardown. Validate mapped positions and repeated takes before adopting any change. No hardware behavior is established here.
+
+### Targeted shutdown guard for E147
+
+Use menu-stop.json for native film selection with the targeted guard. The earlier menu-guard.json is a session-wide diagnostic. Omitting dialControl still gives the original firmware behavior for comparisons.
+
+```sh
+node live.mjs "$EMU" input.mp4 stop-test menu-stop.json
+python3 verify_live.py --strict-stop stop-test
+```
+
+With dialControl set to stop-only the lab leaves the ROM intact. The E147 adapter checks the comparison and branch bytes before installing a runtime hook on the equal branch. It arms the hook for the synchronous stop press and clears it in a finally block. It follows the stock equal target only when all of these conditions hold.
+
+- The emulator has acknowledged stop for that same recording.
+- The Creative Dial still reports the position sampled at the stop press.
+- The current and requested family match each other and the known family for that position.
+
+Other cases execute the original Caduceus instruction. These include a new recording, the unconfirmed position 2, a changed family, and same-family mapping outside shutdown. The adapter never filters TAKE_FUNC commands. The trace records skip897 for a bypass, set897 for entry to the setter path, and afterStop for the four film slots after the two-second observation. The verifier checks those slots against the end of the take.
+
+This guard is specific to the pinned emulator and the scripted REC input. Asynchronous stops after the key transaction are outside its scope. It does not change any on-camera code.
+
+Verified with Portra 400 (film 1, 150 frames, 18 intermediate checkpoints) and Ektar 100 (film 6, 30 frames, 4 checkpoints). Both traces had two equal comparisons, two skip897 events, unchanged film slots and exactly [30, 31]. Portra's clean clip matched the unguarded clip byte for byte. A follow-up Ektar probe switched the dial to MONO and back to COLOR after the observation interval. Both transitions reached set897 (988 then 901). This checks the normal setter path. Custom assignments for every position have not been exercised.

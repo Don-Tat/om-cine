@@ -72,3 +72,12 @@ export function dialControl(rom, policy) {
   copy[offset+2]=stock ? 0x16 : 0x02;
   return copy;
 }
+
+// Only the synchronous REC stop transaction may use the stock equal branch.
+// E147 position 2 has no confirmed family. Leave unknown positions alone.
+export function skipDialWrite(stop, current, position, before, requested) {
+  return !!stop && stop.take===current && Number.isFinite(current?.stopped) &&
+    position===stop.position && Number.isInteger(position) &&
+    Number.isInteger(requested) && [988,901,null,899,900][position]===requested &&
+    before===requested;
+}

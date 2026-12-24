@@ -35,6 +35,8 @@ def validate(report):
         for stage in ('confirmed', 'atStart', 'atEnd'):
             if menu[stage][index // 5] != index % 5 + 1:
                 raise ValueError('Film slot changed during capture')
+        if report.get('dialControl') == 'stop-only' and menu.get('afterStop') != menu['atEnd']:
+            raise ValueError('Film slots changed at stop')
         if not menu['name'] or any(row['film'] != menu['name'] for row in frames):
             raise ValueError('Frame grade differs from selection')
     counter = report['counter']

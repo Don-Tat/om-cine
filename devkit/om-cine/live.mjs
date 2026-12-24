@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
-import {menuBoot,pickFilm,dialControl} from './menu.mjs';
+import {menuBoot,pickFilm,dialControl,skipDialWrite} from './menu.mjs';
 import {prepare, displayFrame, startRecorder} from './record.mjs';
 const [dir, input, output, plan, web] = process.argv.slice(2);
 if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY [SCHEDULE.json [WEB_SRC]]');
@@ -30,7 +30,9 @@ if (control!==undefined && (menuMode || !['stock-card','caduceus-card'].includes
 const boot = menuMode || control ? await menuBoot(load) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const dial = options ? cfg.dialControl : undefined;
-if (dial!==undefined) {
+const targeted=dial==='stop-only';
+if (targeted && (!boot || control==='stock-card')) throw Error('Stop guard requires Caduceus');
+if (!targeted && dial!==undefined) {
   if (!boot || dial!==(control==='stock-card' ? 'caduceus' : 'stock'))
     throw Error('Dial control must invert the loaded ROM policy');
   boot.env.rom=dialControl(boot.env.rom,dial);
@@ -127,6 +129,19 @@ try {
       },'obs-creative-dial-'+stage);
     }
   }
+  let stopping=null;
+  if (targeted) {
+    const branch=0x61093560;
+    const bytes=Buffer.from(lab.sim.read(branch-1,3));
+    if (bytes.toString('hex')!=='a8c802' || lab.hooks.has(branch))
+      throw Error('Unexpected Creative Dial hook');
+    lab.hook_rt(branch,(_,r)=>{
+      if (!skipDialWrite(stopping,ca.movframes,s.cdial_index,r.d0,r.d2))
+        return lab.passthrough(r);
+      dialEvents.push({stage:'skip897',ns:now(),position:s.cdial_index,d0:r.d0,d2:r.d2});
+      lab.sim.set_registers({...r,pc:branch+0x16,fault:0});
+    },'OM-Cine stop-only dial equality');
+  }
   const cursor=ca.take.requests.length;
   rec(); idle(400);
   if (!ca.movframes || ca.movframes.stopped!==null) throw Error('REC did not start');
@@ -149,12 +164,14 @@ try {
   // E147 can ignore a second REC during startup. Hold the last preview
   // for short inputs without duplicating any frames in the host movie.
   until(recording.t0+3500e6);
-  rec();
+  stopping={take:recording,position:s.cdial_index};
+  try { rec(); } finally { stopping=null; }
   for (let i=0;recording.stopped===null && i<20;i++) idle(100);
   if (recording.stopped===null || !ca.movframes_writes) throw Error('REC stop not confirmed');
   console.log('stop',recording,ca.movframes,ca.movframes_writes);
   const card = await recorder?.finish(now());
   idle(2000); capture('after');
+  if (targeted && menu) menu.afterStop=selection.check();
   const {width,height} = log[0];
   const {t0, stopped} = recording;
   const commands=ca.take.requests.slice(cursor)

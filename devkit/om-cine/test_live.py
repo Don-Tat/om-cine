@@ -41,6 +41,11 @@ class LiveTests(unittest.TestCase):
         for row in self.rows:
             row['film'] = 'Ektar 100'
         self.assertEqual(validate(self.trace), 30)
+        self.trace['dialControl'] = 'stop-only'
+        with self.assertRaisesRegex(ValueError, 'slots changed'):
+            validate(self.trace)
+        self.trace['menu']['afterStop'] = [0,1,0,0]
+        self.assertEqual(validate(self.trace), 30)
         self.rows[-1]['film'] = 'Gold 200'
         with self.assertRaisesRegex(ValueError, 'grade'):
             validate(self.trace)

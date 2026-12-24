@@ -19,7 +19,7 @@ test('reject invalid indices, duplicate changes and unknown films', async () => 
   }
 });
 
-import {selectedFilm,dialControl} from './menu.mjs';
+import {selectedFilm,dialControl,skipDialWrite} from './menu.mjs';
 
 test('native selection requires the correct slot across all four COLOR groups',()=>{
   const names=Array.from({length:20},(_,i)=>'film '+(i+1));
@@ -44,4 +44,20 @@ test('Creative Dial control checks the branch and never writes the source ROM',(
   assert.throws(()=>dialControl(rom,'other'),/policy/);
   rom[offset]=0;
   assert.throws(()=>dialControl(rom,'stock'),/branch/);
+});
+
+test('stop guard only skips unchanged families on the same stopped take and position',()=>{
+  const take={stopped:123};
+  const stop={take,position:1};
+  for (const [position,family] of [[0,988],[1,901],[3,899],[4,900]]) {
+    assert.equal(skipDialWrite({take,position},take,position,family,family),true);
+    assert.equal(skipDialWrite(null,take,position,family,family),false);
+  }
+  assert.equal(skipDialWrite(stop,{...take},1,901,901),false);
+  assert.equal(skipDialWrite(stop,take,0,988,988),false);
+  assert.equal(skipDialWrite(stop,take,1,988,901),false);
+  assert.equal(skipDialWrite(stop,take,1,899,899),false);
+  assert.equal(skipDialWrite({take,position:2},take,2,901,901),false);
+  take.stopped=null;
+  assert.equal(skipDialWrite(stop,take,1,901,901),false);
 });
