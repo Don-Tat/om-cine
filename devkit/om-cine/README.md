@@ -389,3 +389,46 @@ for plan in trace-modes codec0 codec1; do
   python3 verify_live.py --strict-stop "run-$plan"
 done
 ```
+
+### Separate film selection from pixel processing
+
+Use the same moving, colorful SDR clip in all runs and fresh output directories.
+The AVC control changes the camera setting only. Host encoding stays HEVC.
+
+```sh
+for plan in pipe-avc pipe1 pipe6 model1 model6; do
+  node live.mjs "$EMU" input.mp4 "run-$plan" "$plan.json" || exit 1
+done
+python3 verify_live.py --strict-stop run-pipe-avc
+python3 compare_pipeline.py .
+```
+
+For the HEVC runs, pipeline.mjs reproduces only the historical PR 51 range
+mapping in a private copy of the E147 image after checking the six entries.
+This leaves the rate and GUI code alone. The codec is set through the firmware
+settings API. The film is picked through the camera UI. Standard picture
+modes and the physical encoder are untested.
+
+On the taxi clip, setting 1361 stayed at 0 with HEVC selected, versus 254
+in the original HEVC control. Choice 9 and COLOR 901 persisted. Portra 400
+selected slot 54 and Ektar 100 selected 55. The [firmware profile loader](../../firmware/src/editor.s#L1826-L1898)
+and curve loader ran once for the first selection and six times navigating
+to the sixth. Profile values matched at selection, REC, last sample and standby.
+
+| Pair | Different input frames | Different center crops | Different full displays |
+| --- | --- | --- | --- |
+| pipe1 and pipe6 | 0/30 | 0/30 | 30/30 |
+| model1 and model6 | 30/30 | 30/30 | 30/30 |
+
+The center digest covers 160 by 100 pixels across all three uncompressed YUV
+planes. Whole displays include UI. The [live-view feed](https://github.com/flatpanda/om-emu/blob/80b77ccf67789dde791e4bc71c7c85ed1e370375/emu/src/lab/play.mjs#L4383)
+takes host frames. Clean files also originate on the host. Neither measures
+native recorded pixels. The model reads hue, lightness, saturation, tone and
+contrast at selection and applies them via LookLab before frame injection.
+Sharpness and shading are logged only. The model omits white balance and glow.
+It cannot establish 10-bit sensor precision from an 8-bit source.
+
+Next compare a standard mode against COLOR under both codec settings. For
+hardware validation, obtain matched original camera recordings with fixed
+exposure, white balance and lighting, and compare decoded color patches and
+stream metadata independently of the host renderer.

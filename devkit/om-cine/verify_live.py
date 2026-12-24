@@ -37,7 +37,10 @@ def validate(report):
                 raise ValueError('Film slot changed during capture')
         if report.get('dialControl') == 'stop-only' and menu.get('afterStop') != menu['atEnd']:
             raise ValueError('Film slots changed at stop')
-        if not menu['name'] or any(row['film'] != menu['name'] for row in frames):
+        grade = frames[0]['film'] if report.get('probe') else menu['name']
+        if report.get('probe') and grade not in (None, 'firmware-model'):
+            raise ValueError('Unexpected probe grade')
+        if not menu['name'] or any(row['film'] != grade for row in frames):
             raise ValueError('Frame grade differs from selection')
     counter = report['counter']
     if len(counter) != count+2 or (count >= 30 and len(set(counter[1:-1])) < 2):
@@ -85,9 +88,31 @@ def require_clean_stop(report):
         raise ValueError('Less than two seconds observed after stop')
 
 
+def verify_pipeline(report, pipeline):
+    rows = pipeline['observations']
+    if [r['stage'] for r in rows] != ['configured','selected','started','lastFrame','standby']:
+        raise ValueError('Missing pipeline stages')
+    a,b,c,d,e = [r['ns'] for r in rows]
+    frames = report['log'][1:-1]
+    rec = report['recording']
+    if not a < b < rec['t0'] <= c <= frames[0]['ns'] < frames[-1]['ns'] <= d < rec['stopped'] <= e:
+        raise ValueError('Invalid pipeline times')
+    slot = 54 + (report['menu']['number'] - 1)//5
+    expected = [int(pipeline['retainRange']),0,9,901]
+    profile = rows[1]['profile']
+    if rows[0]['values'][:4] != expected or not profile or any(
+            row['values'] != expected+[slot] or row['profile'] != profile for row in rows[1:]):
+        raise ValueError('Codec, range or profile changed')
+    grade = 'firmware-model' if pipeline['hostGrade'] else None
+    if any(f['film'] != grade or not f['input'] or not f['center'] for f in frames):
+        raise ValueError('Missing frame evidence or incorrect host grade')
+
+
 def verify(directory, strict=False):
     report = json.loads((directory/'trace.json').read_text())
     count = validate(report)
+    if report.get('probe'):
+        verify_pipeline(report, json.loads((directory/'pipeline.json').read_text()))
     files = ['before.png', 'display.mp4', 'after.png']
     if report.get('menu') and report['menu'].get('state') not in ('saved-art','saved-color'):
         files.append('picker.png')

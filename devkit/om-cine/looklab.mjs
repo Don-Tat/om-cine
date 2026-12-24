@@ -22,5 +22,6 @@ export async function lookLab(dir) {
   });
   const { filmLook, filmByName, FILMS } = await import(new URL('om3films.ts', root));
   const { renderLook } = await import(new URL('preview.ts', root));
-  return { filmLook, filmByName, FILMS, renderLook };
+  const {blankLook}=await import(new URL('pack.ts',root));
+  return { blankLook, filmLook, filmByName, FILMS, renderLook };
 }

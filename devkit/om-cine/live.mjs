@@ -2,10 +2,12 @@
 import {openSync, readSync, closeSync, writeFileSync, mkdirSync, statSync, mkdtempSync, rmSync, readFileSync} from 'node:fs';
 import {resolve, join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
+import {lookLab} from './looklab.mjs';
+import {retainRange,centerDigest,readProfile,profileRenderer} from './pipeline.mjs';
 import {menuBoot,pickFilm,dialControl,skipDialWrite} from './menu.mjs';
 import {prepare, displayFrame, startRecorder} from './record.mjs';
 const [dir, input, output, plan, web] = process.argv.slice(2);
@@ -29,6 +31,16 @@ if (control!==undefined && (menuMode || !['stock-card','caduceus-card'].includes
   throw Error('Controls require a schedule and stock-card or caduceus-card');
 const boot = menuMode || control ? await menuBoot(load) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
+const probe=cfg.pipeline===true;
+if (cfg.model && !probe) throw Error('Firmware model requires pipeline mode');
+if (probe) {
+  if (!menuMode || !cfg.traceModes || cfg.repeatProbe || ![0,1].includes(cfg.cameraCodec))
+    throw Error('Pipeline probes require a native film, camera codec and traceModes');
+  if (cfg.retainRange) {
+    if (cfg.cameraCodec!==1) throw Error('Range trial requires HEVC');
+    boot.env.rom=retainRange(boot.env.rom);
+  }
+} else if (cfg.retainRange) throw Error('Range trial requires pipeline mode');
 const dial = options ? cfg.dialControl : undefined;
 if (cfg.repeatProbe && (!menuMode || dial!=='stop-only')) throw Error('Repeat probe requires native stop-only mode');
 const multi=cfg.encodeRepeats===true;
@@ -84,7 +96,9 @@ try {
   if (modeTrace) {
     if (!menuMode && control!=='caduceus-card') throw Error('Use the pinned Caduceus build for mode tracing');
     for (const [pc,site] of [[0x604ad64b,'geometry'],[0x6053c32d,'rateSum'],
-        [0x6053e6d8,'encoderPair'],[0x603126d2,'sensorSelector']]) {
+        [0x6053e6d8,'encoderPair'],[0x603126d2,'sensorSelector'],
+        ...(probe ? [[0x60f4d952,'filmSwitch'],[0x619a968f,'profileLoad'],[0x60f6df64,'curveLoad'],
+          [0x607187ca,'liveView'],[0x60f4e961,'liveEffects'],[0x60f70174,'photoGate']] : [])]) {
       if (lab.hooks.has(pc)) throw Error('Existing emulator hook at '+site);
       lab.observe(pc-0x60021020+0x50000000,(_,r)=>{
         const sample={phase,site,caller:r.mdr.toString(16)};
@@ -104,7 +118,7 @@ try {
   pl.run_input({type:'switch',id:'still_movie',value:1});
   ca.pump(); idle(1500);
   if (cfg.cameraCodec!==undefined) {
-    if (!modeTrace || control!=='caduceus-card' || ![0,1].includes(cfg.cameraCodec))
+    if (!modeTrace || (!probe && control!=='caduceus-card') || ![0,1].includes(cfg.cameraCodec))
       throw Error('Camera codec probe requires a traced Caduceus control');
     phase='configure';
     s.set(2131,cfg.cameraCodec);
@@ -114,10 +128,26 @@ try {
     writeFileSync(join(output,'settings.json'),JSON.stringify(settings));
     phase='configured';
   }
+  const observations=[];
+  function observeSettings(stage) {
+    if (!probe) return;
+    const values=[2131,1361,1288,897,901].map(id=>s.get(id));
+    const profile=stage==='configured'?undefined:readProfile(s,cfg.film);
+    observations.push({stage,values,profile,ns:now()});
+    writeFileSync(join(output,'pipeline.json'),JSON.stringify({retainRange:!!cfg.retainRange,
+      hostGrade:cfg.model===true,observations},null,2));
+    console.log(stage,values);
+  }
+  observeSettings('configured');
   const selection = menuMode && pickFilm(s,idle,cfg.film,boot.names,()=>ffStill('picker',screen().yuv),cfg.recall);
   const menu = selection?.evidence;
   if (menu) console.log('Native selection',menu);
-  let grade = plan && await prepare(menu ? [[0,menu.name]] : (options ? cfg.schedule : cfg),count,web);
+  observeSettings('selected');
+  let grade = plan && await prepare(probe ? [[0,null]] : menu ? [[0,menu.name]] : (options ? cfg.schedule : cfg),count,web);
+  if (probe && cfg.model) {
+    grade=profileRenderer(await lookLab(web || fileURLToPath(new URL('../../webapp/src/',import.meta.url))),
+      observations.at(-1).profile);
+  }
   let requested = 0, index = -1, rows;
   // Hold a sample across to_boundary() and any intervening histogram reads.
   const step = () => requested;
@@ -163,7 +193,8 @@ try {
     counter.push(box.digest('hex'));
     if (label.startsWith('frame')) writeFileSync(movie,yuv,{flag:'a'});
     else ffStill(label,yuv);
-    log.push({label,width,height,ns:now(),index,film:graded?.name,hash:hash(yuv)});
+    log.push({label,width,height,ns:now(),index,film:graded?.name,center:probe?centerDigest(yuv,hash):undefined,
+      input:probe?hash(graded.data):undefined,hash:hash(yuv)});
     if (log.length<=2) console.log(log.at(-1));
   }
   capture('before');
@@ -200,6 +231,7 @@ try {
   rec(); idle(400);
   if (!ca.movframes || ca.movframes.stopped!==null) throw Error('REC did not start');
   const recording=ca.movframes;
+  observeSettings('started');
   if (menu) menu.atStart=selection.check();
   if (grade) {
     const {cardImage} = await load('src/lab/sdcard.mjs');
@@ -214,6 +246,7 @@ try {
     if (index !== i) throw Error('Frame was not consumed: '+i);
     if (recorder) await recorder.write(graded.data,i,now());
   }
+  observeSettings('lastFrame');
   if (menu) menu.atEnd=selection.check();
   // E147 can ignore a second REC during startup. Hold the last preview
   // for short inputs without duplicating any frames in the host movie.
@@ -226,6 +259,7 @@ try {
   console.log('stop',recording,ca.movframes,ca.movframes_writes);
   const card = await recorder?.finish(now());
   idle(2000); capture('after');
+  observeSettings('standby');
   if (targeted && menu) menu.afterStop=selection.check();
   const {width,height} = log[0];
   const {t0, stopped} = recording;
@@ -240,7 +274,7 @@ try {
   if (new Set(counter.slice(1,-1)).size < 2 && count >= 30) throw Error('Counter unchanged');
   ff('-f','rawvideo','-pix_fmt','yuv444p','-s',width+'x'+height,'-framerate',String(fps),'-i',movie,
      '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-crf','15',join(output,'display.mp4'));
-  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,recording,restarted,commands,control,dialControl:dial,dialEvents,log},null,2));
+  writeFileSync(join(output,'trace.json'),JSON.stringify({count,counter,card,menu,probe,recording,restarted,commands,control,dialControl:dial,dialEvents,log},null,2));
   if (cfg.repeatProbe) {
     const cycles=[];
     const mapped=cfg.repeatProbe==='mapped';
