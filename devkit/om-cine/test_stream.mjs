@@ -39,3 +39,29 @@ for (const codec of ['h264','hevc']) test(codec+' interrupted REC leaves a decod
     t.diagnostic('Recovered '+frames+' frames after interrupting 17 submitted samples');
     await assert.rejects(startRecorder(load,image,output,15,codec),/already exists/);
   });
+
+test('second encoder preserves first movie and refuses reused card paths',
+  {skip:!process.env.OM_CINE_CARD}, async t=>{
+    const root=pathToFileURL(resolve(process.env.OM_CINE_EMU)+'/');
+    const load=p=>import(new URL(p,root));
+    const {openVolume}=await load('refs/volume.mjs');
+    const {cardFromImage}=await load('src/lab/sdcard.mjs');
+    let snapshot=new Uint8Array(readFileSync(process.env.OM_CINE_CARD));
+    const files=[];
+    for (const number of [1,2]) {
+      const out=mkdtempSync(join(tmpdir(),'cine-take-'));
+      t.after(()=>rmSync(out,{recursive:true,force:true}));
+      const rec=await startRecorder(load,snapshot,out,15,'hevc',number);
+      try {
+        for (let i=0;i<20;i++) await rec.write(Buffer.alloc(640*360*4,number*60+i),i,i*100);
+        const result=await rec.finish(2000);
+        files.push([result.path,readFileSync(join(out,'clean.mp4'))]);
+      } finally { rec.abort(); }
+      snapshot=new Uint8Array(readFileSync(join(out,'movie.omsd')));
+      const card=cardFromImage(snapshot);
+      const vol=openVolume((lba,n)=>card.read(lba,n));
+      for (const [path,bytes] of files) assert.ok(bytes.equals(vol.data(vol.find(path))));
+      await assert.rejects(startRecorder(load,snapshot,out,15,'hevc',number),/already exists/);
+    }
+    assert.notDeepEqual(files[0][1],files[1][1]);
+  });

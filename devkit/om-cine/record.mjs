@@ -48,7 +48,7 @@ export function mediaEnd(bytes) {
   return end;
 }
 
-export async function startRecorder(load, snapshot, output, fps, codec='h264') {
+export async function startRecorder(load, snapshot, output, fps, codec='h264', number=1) {
   if (!['h264','hevc'].includes(codec)) throw Error('Expected h264 or hevc');
   const encoder = codec==='hevc'
     ? ['-pix_fmt','yuv420p10le','-c:v','libx265','-preset','ultrafast','-tag:v','hvc1',
@@ -59,7 +59,8 @@ export async function startRecorder(load, snapshot, output, fps, codec='h264') {
   const {openVolume} = await load('refs/volume.mjs');
   const card = cardFromImage(snapshot);
   const volume = device => openVolume((lba,n)=>device.read(lba,n));
-  const path = 'DCIM/100OMCIN/OC000001.MP4';
+  if (!Number.isInteger(number) || number<1 || number>999999) throw Error('Invalid movie number');
+  const path = 'DCIM/100OMCIN/OC'+String(number).padStart(6,'0')+'.MP4';
   if (volume(card).find(path)) throw Error('Movie already exists');
   const image = join(output,'movie.omsd'), file = join(output,'clean.mp4');
   const checkpoints = [];

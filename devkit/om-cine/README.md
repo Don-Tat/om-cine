@@ -1,5 +1,7 @@
 # OM-Cine research lab
 
+[Development tracker](TRACKER.md)
+
 Read-only checks for OM-3 E147 v1.1. No firmware, card images or clips are distributed. Run from this directory with Python 3.10+ and FFmpeg with ffprobe, trace_headers, libx264 and 10-bit libx265.
 
 ```sh
@@ -324,3 +326,33 @@ The standard plan repeats REC without input, then turns MONO and back to COLOR b
 A remapped position can request 988 (MONO) while the active and intended family is 901 (COLOR). Comparing the raw values alone allowed a redundant write and another start. The adapter now observes dm_turn at its return, snapshots the resolved family when stopping, and only uses it for that same physical position. The normal dial path remains active outside the stop transaction. A repeated COLOR write during REC startup is permitted before the new take starts.
 
 The repeat verifier checks the primary trace and both entries in cycles.json for distinct recording intervals, start/stop command pairs, two seconds of observation, expected dial writes and guard decisions. The mapped case checks the resolved family and choice against the last film selection event. It does not establish persistence across power cycles.
+
+### Three independently encoded takes
+
+Use the same pinned E147 environment as the native menu test. Supply at least ten seconds of input (150 samples after conversion to 15 fps). The clips plan selects film 1 from the native picker and applies the repeat-mapped fixture for takes two and three. Each REC gets its own FFmpeg process and zero-based movie timeline. The supplied plan uses three consecutive 50-frame segments from the same input, graded Portra 400, Ektar 100 and Portra 400. The firmware stop guard remains enabled.
+
+```sh
+node live.mjs "$EMU" input.mp4 clips-test clips.json
+python3 verify_live.py --clips clips-test
+```
+
+| Take | Source samples | Clean file under clips-test | Card entry under DCIM/100OMCIN |
+| --- | --- | --- | --- |
+| 1 | 0–49 | clean.mp4 | OC000001.MP4 |
+| 2 | 50–99 | take2/clean.mp4 | OC000002.MP4 |
+| 3 | 100–149 | take3/clean.mp4 | OC000003.MP4 |
+
+The recorder reopens the previous detached card snapshot for each new movie. It refuses occupied paths and checks the digest of every movie on the new snapshot before advancing. The final cumulative card is take3/movie.omsd. Keep all card snapshots private. The first take includes a display export. The later takes save clean video and sample metadata in cycles.json. The verifier requires complete independent decodes, clip timing and source continuity, the expected grade, card digests and valid intermediate prefixes. Use --clips for this plan because --repeat checks the control cycles alone.
+
+### Longer encoder and card endurance
+
+The optional final argument is a whole number of simulated seconds from 2 to 3600. The default is 60. Each run starts from a fresh copy of the formatted card and uses synthetic motion without a firmware session.
+
+```sh
+for codec in hevc h264; do
+  node soak.mjs "$EMU" "$OM_CINE_CARD" "five-$codec" "$codec" 300
+  python3 verify_live.py --soak "five-$codec"
+done
+```
+
+The test checks 4,500 frames per codec at five minutes. The verifier reopens the completed MP4, checks duration, start time, dimensions, codec, count and digest, fully decodes it and checks each intermediate prefix. The upper argument limit is not a tested endurance claim. Card snapshots and repeated prefix checks can cost considerably more time and space than the final file.

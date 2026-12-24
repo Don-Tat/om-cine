@@ -31,6 +31,9 @@ const boot = menuMode || control ? await menuBoot(load) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const dial = options ? cfg.dialControl : undefined;
 if (cfg.repeatProbe && (!menuMode || dial!=='stop-only')) throw Error('Repeat probe requires native stop-only mode');
+const multi=cfg.encodeRepeats===true;
+if (multi && (cfg.repeatProbe!=='mapped' || cfg.film!==1 || limit<30))
+  throw Error('Multi-clip plan requires mapped repeats from film 1 and at least 30 frames');
 const targeted=dial==='stop-only';
 if (targeted && (!boot || control==='stock-card')) throw Error('Stop guard requires Caduceus');
 if (!targeted && dial!==undefined) {
@@ -51,8 +54,10 @@ try {
   ff('-i',resolve(input),'-map','0:v:0','-vf',
      plan ? 'fps=15,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,format=rgba' :
      `fps=${fps},scale=${w}:${h}:force_original_aspect_ratio=decrease:out_range=full:out_color_matrix=bt601,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,format=yuyv422`,
-     '-frames:v',String(limit),'-f','rawvideo',path);
-  const count = statSync(path).size/size;
+     '-frames:v',String(multi ? limit*3 : limit),'-f','rawvideo',path);
+  const available = statSync(path).size/size;
+  if (multi && available!==limit*3) throw Error('Need three full source segments');
+  const count = multi ? limit : available;
   if (!Number.isInteger(count) || count < 2) throw Error('Need at least two frames');
 
   let graded;
@@ -71,7 +76,7 @@ try {
   const selection = menuMode && pickFilm(s,idle,cfg.film,boot.names,()=>ffStill('picker',screen().yuv));
   const menu = selection?.evidence;
   if (menu) console.log('Native picker',menu);
-  const grade = plan && await prepare(menu ? [[0,menu.name]] : (options ? cfg.schedule : cfg),count,web);
+  let grade = plan && await prepare(menu ? [[0,menu.name]] : (options ? cfg.schedule : cfg),count,web);
   let requested = 0, index = -1, rows;
   // Hold a sample across to_boundary() and any intervening histogram reads.
   const step = () => requested;
@@ -210,6 +215,8 @@ try {
         },'OM-Cine simulated dial assignment');
       }
     }
+    let previousDir=output;
+    const movies=[card];
     for (const turns of (mapped ? [[0],[1]] : [[],[0,1]])) {
       const from=dialEvents.length, mark=ca.take.requests.length;
       for (const value of turns) {
@@ -220,11 +227,48 @@ try {
       rec(); idle(400);
       const take=ca.movframes;
       if (!take || take===prior || take.stopped!==null) throw Error('Repeat REC failed');
+      const samples=[];
+      const number=cycles.length+2;
+      const dir=join(output,'take'+number);
+      if (multi) {
+        const film=menu.events.at(-1)-99;
+        if (film!==(number===2 ? 6 : 1)) throw Error('Unexpected selected film');
+        grade=await prepare([[0,boot.names[film-1]]],count,web);
+        mkdirSync(dir);
+        recorder=await startRecorder(load,new Uint8Array(readFileSync(join(previousDir,'movie.omsd'))),
+          dir,fps,codec,number);
+        const base=now();
+        for (let i=0;i<count;i++) {
+          until(base+Math.ceil(i*1e9/fps));
+          requested=(number-1)*count+i;
+          s.frame('boundary',true);
+          if (index!==requested || ca.movframes!==take || take.stopped!==null ||
+              menu.events.at(-1)!==film+99) throw Error('Invalid repeat frame');
+          samples.push({ns:now(),source:index,film:graded.name});
+          await recorder.write(graded.data,i,now());
+        }
+      }
       until(take.t0+3500e6);
       stopping={take,position:s.cdial_index,mapping};
       try { rec(); } finally { stopping=null; }
+      let clip;
+      if (multi) {
+        if (take.stopped===null) throw Error('Missing repeat stop');
+        const next=await recorder.finish(now());
+        movies.push(next);
+        const {cardFromImage}=await load('src/lab/sdcard.mjs');
+        const {openVolume}=await load('refs/volume.mjs');
+        const device=cardFromImage(new Uint8Array(readFileSync(join(dir,'movie.omsd'))));
+        const volume=openVolume((lba,n)=>device.read(lba,n));
+        for (const movie of movies) {
+          const entry=volume.find(movie.path);
+          if (!entry || hash(volume.data(entry))!==movie.sha256) throw Error('Lost movie '+movie.path);
+        }
+        clip={samples,card:next};
+        previousDir=dir;
+      }
       idle(2000);
-      const cycle={turns,commands:movieCommands(mark),t0:take.t0,stopped:take.stopped,
+      const cycle={clip,turns,commands:movieCommands(mark),t0:take.t0,stopped:take.stopped,
         observed:now(),restarted:ca.movframes!==take,events:dialEvents.slice(from)};
       console.log('Cycle',cycle);
       if (mapped) {

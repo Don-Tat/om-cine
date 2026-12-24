@@ -165,13 +165,68 @@ def verify_cycles(report, cycles):
         previous = cycle['observed']
 
 
+def verify_movie(directory, card, count):
+    path = directory/'clean.mp4'
+    clean = path.read_bytes()
+    if hashlib.sha256(clean).hexdigest() != card['sha256'] or len(clean) != card['bytes']:
+        raise ValueError('Movie differs from virtual card readback')
+    stream, = json.loads(subprocess.check_output([
+        'ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v',
+        '-show_entries', 'stream=codec_name,profile,pix_fmt,width,height,avg_frame_rate,nb_read_frames,start_time,duration',
+        '-of', 'json', str(path)]))['streams']
+    if (stream['codec_name'] != card['codec'] or int(stream['nb_read_frames']) != count
+            or (stream['width'], stream['height']) != (640, 360)
+            or Fraction(stream['avg_frame_rate']) != 15 or float(stream['start_time']) != 0
+            or abs(float(stream['duration']) - count/15) > 0.00001):
+        raise ValueError('Unexpected independent movie metadata')
+    if card['codec'] == 'hevc' and (stream['profile'], stream['pix_fmt']) != ('Main 10', 'yuv420p10le'):
+        raise ValueError('Expected HEVC Main 10')
+    subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(path),'-f','null','-'], check=True)
+    return clean
+
+
+def verify_clips(directory, report, cycles):
+    count = report['count']
+    verify_movie(directory, report['card'], count)
+    if report['menu']['name'] != 'Portra 400':
+        raise ValueError('Unexpected initial film')
+    cards = [report['card']]
+    for number, cycle in enumerate(cycles, 2):
+        clip = cycle.get('clip')
+        if not clip or len(clip['samples']) != count:
+            raise ValueError('Missing encoded take')
+        rows = clip['samples']
+        film = 'Ektar 100' if number == 2 else 'Portra 400'
+        prev = cycle['t0']
+        for i, row in enumerate(rows):
+            if (row['source'] != (number-1)*count+i or row['film'] != film
+                    or not prev < row['ns'] < cycle['stopped']):
+                raise ValueError('Invalid source, grade or timing')
+            prev = row['ns']
+        card = clip['card']
+        cards.append(card)
+        folder = directory/f'take{number}'
+        if not (folder/'movie.omsd').is_file() or len(card['checkpoints']) < 2:
+            raise ValueError('Missing repeat snapshot or checkpoints')
+        clean = verify_movie(folder, card, count)
+        verify_checkpoints(dict(card=card, count=count, log=[{}]+rows, recording=cycle), clean)
+    if any(c['path'] != f'DCIM/100OMCIN/OC{i:06}.MP4' or c['codec'] != cards[0]['codec']
+           for i,c in enumerate(cards,1)):
+        raise ValueError('Unexpected card path or codec')
+    print(f'Three independently decoded movies, {count} frames each')
+
+
 def verify_soak(directory):
     report = json.loads((directory/'soak.json').read_text())
-    report.update(count=900, log=[{}]+[dict(ns=round(i*1e9/15)) for i in range(900)],
-                  recording={'stopped': 60_000_000_000})
+    seconds = report.get('seconds', 60)
+    if type(seconds) is not int or not 2 <= seconds <= 3600:
+        raise ValueError('Unexpected soak duration')
+    count = seconds * 15
+    report.update(count=count, log=[{}]+[dict(ns=round(i*1e9/15)) for i in range(count)],
+                  recording={'stopped': seconds*1_000_000_000})
     if len(report['card']['checkpoints']) < 2:
         raise ValueError('No checkpoint during soak')
-    verify_checkpoints(report, (directory/'clean.mp4').read_bytes())
+    verify_checkpoints(report, verify_movie(directory, report['card'], count))
 
 
 if __name__ == '__main__':
@@ -180,13 +235,17 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--soak', action='store_true')
     mode.add_argument('--repeat', action='store_true')
+    mode.add_argument('--clips', action='store_true')
     parser.add_argument('--strict-stop', action='store_true')
     args = parser.parse_args()
     if args.soak:
         verify_soak(args.directory)
     else:
-        verify(args.directory, args.strict_stop or args.repeat)
-        if args.repeat:
-            verify_cycles(json.loads((args.directory/'trace.json').read_text()),
-                          json.loads((args.directory/'cycles.json').read_text()))
+        verify(args.directory, args.strict_stop or args.repeat or args.clips)
+        if args.repeat or args.clips:
+            report = json.loads((args.directory/'trace.json').read_text())
+            cycles = json.loads((args.directory/'cycles.json').read_text())
+            verify_cycles(report, cycles)
+            if args.clips:
+                verify_clips(args.directory, report, cycles)
             print('Two further REC cycles verified, including MONO and COLOR turns')
