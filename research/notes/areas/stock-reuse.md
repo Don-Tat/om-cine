@@ -188,3 +188,5 @@ E147 movie dispatch (analysis and emulator observations only). Property getter 0
 E147 CPU 2 MVR_MAIN 0x60483bfe, queue 0x60043622, receiver 0x6047ddc6, table 0x6065a784, wrapper 0x604841d9 and dispatch 0x60484211 (analysis only). Decoder 0x60483f46 (emulator) takes d0 queue, d1 command, a0 output word, returns low d0 status. Assume d0,d1,a0,a1,MDR clobbered. [Movie command experiment](../2026-12-25-movie-command-reply-and-decoder.md)
 
 E147 isolated emulator calls 0x604841de and 0x6048981e take a0 envelope and stop early, returns unknown, assume all registers clobbered. Cache 0x60486c8c at 0x62f57a78, stop 0x604843b7. Handler 0x60486fef packs via 0x60487516 (a0 input, a1 output), write 0x6004d171. Receiver 0x60489a89 copies to 0xa32e9178, stop 0x60489ac7 before 0x6046f94a. [Movie packet test](../2026-12-25-movie-filter-packet-second-task.md)
+
+E147 emulator selector 0x6046f94a takes a0 packet and returns low d0 status at 0x60489adc. Separate stop at 0x608be278 checks d0,d1,a0,a1. Assume all registers clobbered at early stop. [Movie selector replay](../2026-12-25-movie-selector-replay-after-packet-copy.md)

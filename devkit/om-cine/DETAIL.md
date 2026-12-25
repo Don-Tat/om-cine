@@ -84,6 +84,7 @@ for plan in noise-avc-off noise-avc-high noise-hevc-off noise-hevc-high; do
   node live.mjs "$EMU" input.mp4 "run-$plan" "$plan.json" || exit 1
 done
 python3 verify_noise.py .
+node native-stages.mjs "$EMU" run-noise-*/pipeline.json
 ```
 
 Each REC observed key 0x9719 once at s_nr, returning to 0x603c803f.
@@ -99,3 +100,5 @@ a frame border reference. Record both codecs with the same supported
 settings and change just one control per pair. Confirm matched field of
 view before comparing local edge widths. The post coordinates in
 edge_response.py apply only to the supplied ornament scene.
+
+The [selector replay](../../research/notes/2026-12-25-movie-selector-replay-after-packet-copy.md) uses four booted settings in the isolated receiver. Off and High produced the same four downstream arguments. This leaves other consumers of the packet untested.

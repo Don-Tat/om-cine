@@ -191,7 +191,15 @@ try {
     if (!probe) return;
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
-    observations.push({stage,values,profile,ns:now()});
+    let movieFields;
+    if (cfg.noiseTrial!==undefined) {
+      // Read the same indexed properties as the MVR_MAIN packet builder.
+      const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
+      const bank=read(0xf021,0)&255;
+      movieFields={bank,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
+        mode:read(0xf061,bank)&65535};
+    }
+    observations.push({stage,values,profile,movieFields,ns:now()});
     writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,retainRange:!!cfg.retainRange,
       hostGrade:cfg.model===true,observations},null,2));
     console.log(stage,values);

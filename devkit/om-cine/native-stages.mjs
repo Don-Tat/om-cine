@@ -56,7 +56,7 @@ function check(mix) {
   return {mix,product,normalized};
 }
 // Synthetic queue envelope. Stop before the kernel enqueues anything.
-function moviePacket(state,noise) {
+function moviePacket(state,noise,fields) {
   const b=Buffer.alloc(288);
   const message=DATA+32, request=DATA+64, context=DATA+128, payload=DATA+224;
   for (const [i,v] of [0x2001,16,message,request,context].entries()) b.writeUInt32LE(v,i*4);
@@ -97,21 +97,41 @@ function moviePacket(state,noise) {
   next.set(lab.sim.read(msg,16),32);
   lab.sim.write(DATA,next);
   lab.sim.write(0xa32e9178,Buffer.alloc(168,0x55));
+  // The isolated HLE starts with an empty property store. Replay only the
+  // four observed fields, leaving every other byte from the original test.
+  if (fields) {
+    packet[0]=fields.selector;
+    packet[4]=fields.format;
+    packet.writeUInt16LE(fields.mode,6);
+    packet[45]=fields.bank;
+    lab.sim.write(lab.sim.u32(msg+12),packet);
+  }
+  const stop=fields?0x60489adc:0x60489ac7;
   const receiver=lab.call(0x6048981e-base+0x50000000,{a0:DATA},null,[0x30,16],20000,
-    new Set([0x60489ac7]));
-  assert.equal(receiver.pc,0x60489ac7);
+    new Set([stop]));
+  assert.equal(receiver.pc,stop);
+  if (fields) assert.equal(receiver.d0&65535,0);
   assert.equal(lab.sim.read(context+20,1)[0],1);
   assert.deepEqual(Buffer.from(lab.sim.read(0xa32e9178,168)),packet);
-  return {state,noise,queue:r.d0,command:21,packet};
+  let selectorArgs;
+  if (fields) {
+    // Independently stop at the downstream entry to inspect all four arguments.
+    const args=lab.call(0x6046f94a-base+0x50000000,{a0:0xa32e9178},null,[0xe0,60],
+      20000,new Set([0x608be278]));
+    assert.equal(args.pc,0x608be278);
+    selectorArgs=[args.d0,args.d1,args.a0,args.a1];
+    assert.deepEqual(selectorArgs,[packet[40],fields.selector,4,3]);
+  }
+  return {state,noise,queue:r.d0,command:21,packet,selectorArgs};
 }
-function moviePacking() {
-  lab.install_base_stubs();
-  return [3,4,6].map(state=>{
-    const off=moviePacket(state,-2), high=moviePacket(state,1);
+function moviePacking(fields) {
+  return (fields?[4,6]:[3,4,6]).map(state=>{
+    const off=moviePacket(state,-2,fields), high=moviePacket(state,1,fields);
     if (off.cached) return {state,cached:off.cached && high.cached};
     const changed=Array.from(off.packet.keys()).filter(i=>off.packet[i]!==high.packet[i]);
     assert.deepEqual(changed,[160,161]);
-    return {state,queue:off.queue,command:off.command,receiverState:0,copiedBytes:168,changed};
+    assert.deepEqual(off.selectorArgs,high.selectorArgs);
+    return {state,selectorArgs:off.selectorArgs,queue:off.queue,command:off.command,receiverState:0,copiedBytes:168,changed};
   });
 }
 try {
@@ -134,11 +154,21 @@ try {
     assert.deepEqual(Buffer.from(lab.sim.read(ptr,24)),main.subarray(ptr-base,ptr-base+24));
   }
   const mixes=[Array(6).fill(0),[7,-7,-7,7,7,7]];
+  let fields;
   for (const path of paths) {
     const {observations}=JSON.parse(readFileSync(path));
     mixes.push(observations.find(r=>r.stage==='selected').profile.mix);
+    const observed=observations.find(r=>r.stage==='started')?.movieFields;
+    if (observed) {
+      assert.deepEqual(observed,{bank:1,selector:8,format:8,mode:30});
+      fields=observed;
+    }
   }
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,matrices:mixes.map(check),moviePacking:moviePacking()},null,2));
+  const matrices=mixes.map(check);
+  lab.install_base_stubs();
+  const packing=moviePacking();
+  const replay=fields && {fields,results:moviePacking(fields)};
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

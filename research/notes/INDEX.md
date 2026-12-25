@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (7)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (8)
 
+- 2026-12-25 emulator video [Replay booted settings after the movie packet copy](2026-12-25-movie-selector-replay-after-packet-copy.md)
 - 2026-12-25 emulator video [Movie Noise Filter reaches a cross-core command](2026-12-25-movie-noise-filter-command-trace.md)
 - 2026-12-25 emulator video [Movie filter settings survive the handoff to MVR_MOVIE](2026-12-25-movie-filter-packet-second-task.md)
 - 2026-12-25 emulator video [The lab acknowledges MOV_COMMAND before CPU 2 handles it](2026-12-25-movie-command-reply-and-decoder.md)

@@ -36,7 +36,12 @@ def compare(root):
             verify(directory,strict=True)
             state = json.loads((directory/'pipeline.json').read_text())
             report = json.loads((directory/'trace.json').read_text())
-            selection = state['observations'][1]
+            observations = state['observations']
+            if ([o['stage'] for o in observations]!=['configured','selected','started','lastFrame','standby']
+                    or any(o.get('movieFields')!=dict(bank=1,selector=8,format=8,mode=30)
+                           for o in observations)):
+                raise ValueError('Unexpected movie packet properties')
+            selection = observations[1]
             profile = selection['profile'].copy()
             if (not report['probe'] or report['menu']['number']!=1 or report['count']!=30
                     or state['hostGrade'] or state['noiseTrial']!=slot
