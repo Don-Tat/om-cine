@@ -55,6 +55,65 @@ function check(mix) {
   assert.deepEqual(normalized,mixMatrix(mix).flat().map(x=>Math.round(x*128) || 0));
   return {mix,product,normalized};
 }
+// Synthetic queue envelope. Stop before the kernel enqueues anything.
+function moviePacket(state,noise) {
+  const b=Buffer.alloc(288);
+  const message=DATA+32, request=DATA+64, context=DATA+128, payload=DATA+224;
+  for (const [i,v] of [0x2001,16,message,request,context].entries()) b.writeUInt32LE(v,i*4);
+  b.writeUInt32LE(16,40);
+  b.writeUInt32LE(payload,44);
+  b.writeUInt32LE(message,68);
+  b.writeUInt16LE(state,128);
+  const source=b.subarray(224);
+  source.writeInt16LE(noise,52);
+  source.writeInt16LE(-2,54);
+  source.writeInt16LE(1,56);
+  lab.sim.write(DATA,b);
+  const cache=0x62f57a78;
+  lab.sim.write(cache-2,Buffer.alloc(66));
+  const r=lab.call(0x604841de-base+0x50000000,{a0:DATA},null,[0x20,12],20000,
+    new Set([0x604843b7,0x6004d171]));
+  assert.equal(lab.sim.read(context+35,1)[0],2);
+  if (state===3) {
+    assert.equal(r.pc,0x604843b7);
+    assert.equal(r.a3,0x60486c8c);
+    assert.equal(lab.sim.read(cache-2,1)[0],1);
+    assert.deepEqual(Buffer.from(lab.sim.read(cache,64)),source);
+    return {state,noise,cached:true};
+  }
+  assert.equal(r.pc,0x6004d171);
+  assert.equal(r.d0,0x2003);
+  assert.equal(lab.sim.u32(r.a0+4),16);
+  const msg=lab.sim.u32(r.a0);
+  assert.equal(lab.sim.u32(msg),0x2002);
+  assert.equal(lab.sim.u32(msg+8),21);
+  const packet=Buffer.from(lab.sim.read(lab.sim.u32(msg+12),168));
+  assert.deepEqual(packet.subarray(160,166),source.subarray(52,58));
+  // Deliver the outgoing envelope directly to the second wrapper in state 0.
+  const next=Buffer.from(b.subarray(0,224));
+  next.fill(0,128);
+  next.writeUInt32LE(r.d0,0);
+  next.writeUInt32LE(lab.sim.u32(msg+8),4);
+  next.set(lab.sim.read(msg,16),32);
+  lab.sim.write(DATA,next);
+  lab.sim.write(0xa32e9178,Buffer.alloc(168,0x55));
+  const receiver=lab.call(0x6048981e-base+0x50000000,{a0:DATA},null,[0x30,16],20000,
+    new Set([0x60489ac7]));
+  assert.equal(receiver.pc,0x60489ac7);
+  assert.equal(lab.sim.read(context+20,1)[0],1);
+  assert.deepEqual(Buffer.from(lab.sim.read(0xa32e9178,168)),packet);
+  return {state,noise,queue:r.d0,command:21,packet};
+}
+function moviePacking() {
+  lab.install_base_stubs();
+  return [3,4,6].map(state=>{
+    const off=moviePacket(state,-2), high=moviePacket(state,1);
+    if (off.cached) return {state,cached:off.cached && high.cached};
+    const changed=Array.from(off.packet.keys()).filter(i=>off.packet[i]!==high.packet[i]);
+    assert.deepEqual(changed,[160,161]);
+    return {state,queue:off.queue,command:off.command,receiverState:0,copiedBytes:168,changed};
+  });
+}
 try {
   // MVR_MAIN translates a MOV_COMMAND number before looking up its handler.
   const queue=Buffer.from(lab.sim.read(0x60043622,2)).readUInt16LE();
@@ -79,7 +138,7 @@ try {
     const {observations}=JSON.parse(readFileSync(path));
     mixes.push(observations.find(r=>r.stage==='selected').profile.mix);
   }
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,matrices:mixes.map(check)},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,matrices:mixes.map(check),moviePacking:moviePacking()},null,2));
 } finally {
   lab.close();
 }

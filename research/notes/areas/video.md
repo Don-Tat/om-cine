@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+[Movie packet test](../2026-12-25-movie-filter-packet-second-task.md) follows the Noise Filter into MVR_MOVIE using synthetic recorder states. Pixel effects remain unknown.
+
 Movie Noise Filter reaches command 16 on queue 0x2001 under both codec settings in the emulator. The emulator supplies the reply. The stock decoder was tested separately. [Movie command experiment](../2026-12-25-movie-command-reply-and-decoder.md) [Trace](../2026-12-25-movie-noise-filter-command-trace.md)
 
 - In video and S&Q, nothing puts films back at the first half-press. Fixed in VF1 and VF2 (camera-tested, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).

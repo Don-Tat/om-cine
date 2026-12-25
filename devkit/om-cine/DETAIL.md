@@ -91,8 +91,7 @@ At 0x603c8044 the signed value was −2 for Off and +1 for High.
 The buffer at 0x603c8050 held three signed halfwords at offsets
 52/54/56, respectively [−2,−2,1] and [1,−2,1] under both codec settings.
 The latter two fields are consistent with bounds. None of the 30 center
-digests changed in either comparison. The [dispatch trace](../../research/notes/2026-12-25-movie-noise-filter-command-trace.md) follows the same fields into command 16 on queue 0x2001. All four zero replies came from the [emulator stand-in](../../research/notes/2026-12-25-movie-command-reply-and-decoder.md). The stock command decoder ran separately. Its downstream consumer and any recorded image
-effect are still unknown. Noise filtering remains unmodeled.
+digests changed in either comparison. The [dispatch trace](../../research/notes/2026-12-25-movie-noise-filter-command-trace.md) follows the same fields into command 16 on queue 0x2001. All four zero replies came from the [emulator stand-in](../../research/notes/2026-12-25-movie-command-reply-and-decoder.md). The stock command decoder ran separately. A [separate stock wrapper test](../../research/notes/2026-12-25-movie-filter-packet-second-task.md) confirmed that MVR_MOVIE receives the signed value at offset 160 in synthetic states. Its effect on recorded pixels remains unknown. Noise filtering remains unmodeled.
 
 For a camera comparison, lock focus, exposure, white balance and framing
 on a static scene with a slanted edge and low-contrast texture. Include
