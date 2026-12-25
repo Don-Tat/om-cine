@@ -1,12 +1,38 @@
 """Audit video packet timing and measured payload rates of a camera MOV."""
 import argparse
 import json
+import struct
 from fractions import Fraction
 from pathlib import Path
 
 import av
 
-from clip import inspect
+from clip import boxes, inspect
+
+
+def movie_parameters(f):
+    """Read only confirmed parameter fields. Skip camera identifiers and thumbnails."""
+    ranges = [(0,f.seek(0,2))]
+    for target in (b'moov',b'udta',b'TAGS'):
+        ranges = [(pos,end) for start,stop in ranges
+                  for kind,pos,end in boxes(f,start,stop) if kind==target]
+    found = None
+    for pos,end in ranges:
+        if end-pos < 28:
+            continue
+        f.seek(pos+16)
+        if f.read(12)!=b'OMDS'+struct.pack('>I',519)+b'prms':
+            continue
+        if end-pos < 16+523:
+            raise ValueError('Truncated OMDS parameters')
+        if found is not None:
+            raise ValueError('Ambiguous OMDS parameters')
+        def field(offset,fmt):
+            f.seek(pos+16+offset)
+            return struct.unpack(fmt,f.read(struct.calcsize(fmt)))
+        found = dict(mode_code=field(282,'B')[0],codec_code=field(520,'B')[0],
+                     filter_fields=list(field(431,'>hhh')))
+    return found
 
 
 def timing(packets, rate, time_base):
@@ -28,6 +54,11 @@ def timing(packets, rate, time_base):
 
 def audit(path):
     result = inspect(path)
+    with open(path,'rb') as f:
+        params = movie_parameters(f)
+    if params is not None:
+        params['codec_matches_stream'] = params['codec_code']=={'h264':1,'hevc':14}[result['stream']['codec_name']]
+        result['omds'] = params
     with av.open(str(path)) as movie:
         stream = movie.streams.video[0]
         packets = []

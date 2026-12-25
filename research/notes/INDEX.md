@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (10)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (11)
 
 - 2026-12-25 emulator video [Replay booted settings after the movie packet copy](2026-12-25-movie-selector-replay-after-packet-copy.md)
+- 2026-12-25 emulator video [The 472-byte recorder block feeds MOV metadata](2026-12-25-movie-recorder-fields-in-original-tags.md)
 - 2026-12-25 emulator video [Recorder fields and rate calculation under both codec selections](2026-12-25-movie-recorder-fields-and-rate-input.md)
 - 2026-12-25 emulator video [Movie Noise Filter reaches a cross-core command](2026-12-25-movie-noise-filter-command-trace.md)
 - 2026-12-25 emulator video [Picture mode and codec survive together in a recorder header](2026-12-25-movie-mode-and-codec-header.md)

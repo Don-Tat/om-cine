@@ -94,7 +94,19 @@ function recorderProbe(packet) {
     lab.sim.write(aux,Buffer.alloc(324));
     lab.sim.write(output,Buffer.alloc(472));
     invoke(0x6047009f,{a0:output,a1:source,d0:aux},[0xf0,148]);
-    return Buffer.from(lab.sim.read(output,472));
+    const block=Buffer.from(lab.sim.read(output,472));
+    // Stop after writing the fixed OMDS parameters, before thumbnail handling.
+    const result=lab.call(0x6053f05d-base+0x50000000,{a0:output,a1:DATA+12000,d0:0},
+      null,[0xf0,64],20000,new Set([0x6053f53e]));
+    assert.equal(result.pc,0x6053f53e);
+    const tag=Buffer.from(lab.sim.read(lab.sim.u32(result.sp+24),523));
+    assert.equal(tag.toString('ascii',0,4),'OMDS');
+    assert.equal(tag.readUInt32BE(4),519);
+    assert.equal(tag.toString('ascii',8,12),'prms');
+    assert.equal(tag[282],block[196]);
+    assert.equal(tag[520],block[444]);
+    for (let i=0;i<6;i+=2) assert.equal(tag.readInt16BE(431+i),block.readInt16LE(352+i));
+    return block;
   }
   const block=build(packet);
   function compare(offset,value,expected) {

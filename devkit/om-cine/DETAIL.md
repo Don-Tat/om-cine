@@ -1,11 +1,30 @@
 # OM-3 detail measurements and firmware settings
 
+## What the original movies recorded
+
+The [stock serializer test](../../research/notes/2026-12-25-movie-recorder-fields-in-original-tags.md)
+connects the recorder block to the OMDS parameters in each MOV. Run
+packet_audit.py on a clip to read these fields without exporting camera
+identifiers or thumbnails.
+
+| Original | Stream | Codec code | Mode code | Noise Filter fields |
+|---|---|---:|---:|---|
+| PC251490 | AVC | 1 | 21 | −2, −2, 1 |
+| PC251491 | AVC | 1 | 20 | −2, −2, 1 |
+| PC251502 | HEVC | 14 | 16 | −2, −2, 1 |
+| PC251503 | HEVC | 14 | 16 | −2, −2, 1 |
+
+All four filter triples match the Off trial. This weakens the explanation
+that different Noise Filter selections caused the observed detail gap.
+The mode codes differ across codecs. The sample cannot separate bit depth
+from picture mode, and matching metadata does not imply identical processing.
+
 ## Why a global sharpness boost is risky
 
 The 8-bit originals have lower high-frequency energy in the center but
 **narrower transitions and larger halos on the left post**. The latter
 is consistent with existing edge emphasis. It does not establish that
-the camera itself creates the halo. Focus, framing, noise reduction,
+the camera itself creates the halo. Focus, framing, internal processing,
 backlighting and transfer function all vary or remain uncontrolled.
 
 | Original | Format | Usable edge frames | Median 80–20% width (px) | Median overshoot | Median center texture |
