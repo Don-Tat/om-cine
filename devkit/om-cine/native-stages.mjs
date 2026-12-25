@@ -56,6 +56,18 @@ function check(mix) {
   return {mix,product,normalized};
 }
 try {
+  // MVR_MAIN translates a MOV_COMMAND number before looking up its handler.
+  const queue=Buffer.from(lab.sim.read(0x60043622,2)).readUInt16LE();
+  assert.equal(queue,0x2001);
+  const movieCommands=[];
+  for (const [command,index] of [[16,2],[17,4]]) {
+    lab.sim.write(DATA,Buffer.alloc(4,0xff));
+    const result=invoke(0x60483f46,{d0:queue,d1:command,a0:DATA},[0xf0,48]);
+    assert.equal(result.d0&65535,0);
+    const decoded=lab.sim.u32(DATA);
+    assert.equal(decoded,index);
+    movieCommands.push({queue,command,decoded});
+  }
   const indices=[...Array(48).keys(),48,49,255];
   for (const i of indices) {
     const ptr=invoke(0x604ad64b,{d0:i},[0,0]).a0;
@@ -67,7 +79,7 @@ try {
     const {observations}=JSON.parse(readFileSync(path));
     mixes.push(observations.find(r=>r.stage==='selected').profile.mix);
   }
-  console.log(JSON.stringify({sha,geometryChecks:indices.length,matrices:mixes.map(check)},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,matrices:mixes.map(check)},null,2));
 } finally {
   lab.close();
 }

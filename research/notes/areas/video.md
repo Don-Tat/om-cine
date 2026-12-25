@@ -9,7 +9,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
-Movie Noise Filter reaches command 16 on queue 0x2001 under both codec settings in the emulator. Pixel effects are unknown. [Trace](../2026-12-25-movie-noise-filter-command-trace.md)
+Movie Noise Filter reaches command 16 on queue 0x2001 under both codec settings in the emulator. The emulator supplies the reply. The stock decoder was tested separately. [Movie command experiment](../2026-12-25-movie-command-reply-and-decoder.md) [Trace](../2026-12-25-movie-noise-filter-command-trace.md)
 
 - In video and S&Q, nothing puts films back at the first half-press. Fixed in VF1 and VF2 (camera-tested, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - `rc_go` does no film work while `ss_photo` is 0. A dial turn or Recall made in video is done at the next photo look (emulator, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).

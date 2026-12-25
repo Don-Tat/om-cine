@@ -184,3 +184,5 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 
 
 E147 movie dispatch (analysis and emulator observations only). Property getter 0x607187cf, d0 key 0x9719, return at 0x603c803f, signed value in d0 at 0x603c8044, range at 0x603c8050. Call at 0x603c808f to 0x60700fb4 with d0 destination, d1 command, a0 block. At 0x603c8096 d0 low half is status, MDR 0x60700ff7. Inner 0x60318f36 takes the same arguments plus a1 reply queue and routes to 0x6004f58e for cross-core sends. Inner returns and clobbers unknown. [Trace](../2026-12-25-movie-noise-filter-command-trace.md)
+
+E147 CPU 2 MVR_MAIN 0x60483bfe, queue 0x60043622, receiver 0x6047ddc6, table 0x6065a784, wrapper 0x604841d9 and dispatch 0x60484211 (analysis only). Decoder 0x60483f46 (emulator) takes d0 queue, d1 command, a0 output word, returns low d0 status. Assume d0,d1,a0,a1,MDR clobbered. [Movie command experiment](../2026-12-25-movie-command-reply-and-decoder.md)

@@ -19,6 +19,10 @@ def check_events(events, expected):
             raise ValueError('Unexpected noise destination or command')
         if site=='noiseReturn' and hits[0]['caller']!='60700ff7':
             raise ValueError('Unexpected noise return path')
+        if site=='noiseReturn' and hits[0].get('requests')!=[
+                dict(task='TAKE_FUNC',name='MOV_COMMAND',queue=0x2001,command=16,
+                     sync=True,via='TAKE_FUNC_IMDFUNC',answer='status 0')]:
+            raise ValueError('Missing matching simulated MOV_COMMAND acknowledgement')
         if site=='profileProperty' and hits[0]['caller']!='603c803f':
             raise ValueError('Unexpected getter caller')
 

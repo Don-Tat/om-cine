@@ -114,7 +114,7 @@ try {
   const idle = ms => until(now()+ms*1e6);
   const rec = () => { s.key('rec','down'); ca.pump(); idle(100); s.key('rec','up'); ca.pump(); };
   const modeTrace=cfg.traceModes ? [] : undefined;
-  let phase='idle';
+  let phase='idle', pendingNoise;
   if (modeTrace) {
     if (!menuMode && control!=='caduceus-card') throw Error('Use the pinned Caduceus build for mode tracing');
     for (const [pc,site] of [[0x604ad64b,'geometry'],[0x6053c32d,'rateSum'],
@@ -138,12 +138,22 @@ try {
           sample.fields=[0,2,4].map(o=>fields.readInt16LE(o));
         }
         if (site==='noiseDispatch') {
+          pendingNoise={cursor:ca.take.requests.length,parameter:r.a0>>>0};
           sample.destination=r.d0&65535;
           sample.command=r.d1>>>0;
           const payload=Buffer.from(lab.sim.read(r.a0+52,6));
           sample.fields=[0,2,4].map(o=>payload.readInt16LE(o));
         }
-        if (site==='noiseReturn') sample.result=r.d0&65535;
+        if (site==='noiseReturn') {
+          sample.result=r.d0&65535;
+          if (pendingNoise) {
+            const {cursor,parameter}=pendingNoise;
+            sample.requests=ca.take.requests.slice(cursor)
+              .filter(q=>q.dir==='out' && q.parameter===parameter)
+              .map(({task,name,queue,command,sync,via,answer})=>({task,name,queue,command,sync,via,answer}));
+            pendingNoise=undefined;
+          }
+        }
         if (site==='geometry') sample.index=r.d0&255;
         if (site==='sensorSelector') sample.selector=r.d2&255;
         if (site==='encoderPair') sample.bps=lab.sim.u32(r.a3);

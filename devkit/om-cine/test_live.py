@@ -158,9 +158,11 @@ class CaptureChecks(unittest.TestCase):
                   dict(phase='record',hits=1,site='noiseStore',value=-2),
                   dict(phase='record',hits=1,site='noiseRange',fields=[-2,-2,1]),
                   dict(phase='record',hits=1,site='noiseDispatch',fields=[-2,-2,1],destination=0x2001,command=16),
-                  dict(phase='record',hits=1,site='noiseReturn',caller='60700ff7',result=0)]
+                  dict(phase='record',hits=1,site='noiseReturn',caller='60700ff7',result=0,
+                       requests=[dict(task='TAKE_FUNC',name='MOV_COMMAND',queue=0x2001,command=16,
+                                      sync=True,via='TAKE_FUNC_IMDFUNC',answer='status 0')])]
         check_events(events,-2)
-        for index, changes in [(-1,dict(result=1)),(-1,dict(caller='0')),
+        for index, changes in [(-1,dict(requests=[])),(-1,dict(result=1)),(-1,dict(caller='0')),
                                (-2,dict(command=15)),(-2,dict(destination=1)),(-2,dict(fields=[1,-2,1]))]:
             altered = events.copy()
             altered[index] = dict(events[index],**changes)
