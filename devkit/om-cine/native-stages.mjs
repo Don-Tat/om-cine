@@ -11,7 +11,7 @@ const [dir,...paths]=process.argv.slice(2);
 if (!dir) throw Error('Expected EMU_DIR [pipeline.json ...]');
 const root=pathToFileURL(resolve(dir)+'/');
 const {loadImage,ORIGINAL}=await import(new URL('checks/lib/env.mjs',root));
-const {HLE,DATA}=await import(new URL('src/lab/hle.mjs',root));
+const {HLE,DATA,CALLER}=await import(new URL('src/lab/hle.mjs',root));
 const main=readFileSync(ORIGINAL);
 const sha=createHash('sha256').update(main).digest('hex');
 const lock=JSON.parse(readFileSync(new URL('UPSTREAM.lock.json',import.meta.url)));
@@ -97,19 +97,25 @@ function moviePacket(state,noise,fields) {
   next.set(lab.sim.read(msg,16),32);
   lab.sim.write(DATA,next);
   lab.sim.write(0xa32e9178,Buffer.alloc(168,0x55));
-  // The isolated HLE starts with an empty property store. Replay only the
-  // four observed fields, leaving every other byte from the original test.
-  if (fields) {
+  // Replay a booted header or the four fields available in older traces.
+  if (fields?.header) {
+    packet.set(fields.header);
+    // Initialize the SCPU clock signature. The hermetic RTC defaults to 2025.
+    invoke(0x60070b4c,{d0:42},[0,0]);
+  } else if (fields) {
     packet[0]=fields.selector;
     packet[4]=fields.format;
     packet.writeUInt16LE(fields.mode,6);
     packet[45]=fields.bank;
-    lab.sim.write(lab.sim.u32(msg+12),packet);
   }
+  if (fields) lab.sim.write(lab.sim.u32(msg+12),packet);
   const stop=fields?0x60489adc:0x60489ac7;
   const receiver=lab.call(0x6048981e-base+0x50000000,{a0:DATA},null,[0x30,16],20000,
-    new Set([stop]));
-  assert.equal(receiver.pc,stop);
+    new Set([fields?.header?0x6004d171:stop]));
+  if (fields?.header) {
+    assert.equal(receiver.pc,CALLER+7);
+    assert.equal(lab.sim.u32(context)&65535,1);
+  } else assert.equal(receiver.pc,stop);
   if (fields) assert.equal(receiver.d0&65535,0);
   assert.equal(lab.sim.read(context+20,1)[0],1);
   assert.deepEqual(Buffer.from(lab.sim.read(0xa32e9178,168)),packet);
@@ -131,7 +137,7 @@ function moviePacking(fields) {
     const changed=Array.from(off.packet.keys()).filter(i=>off.packet[i]!==high.packet[i]);
     assert.deepEqual(changed,[160,161]);
     assert.deepEqual(off.selectorArgs,high.selectorArgs);
-    return {state,selectorArgs:off.selectorArgs,queue:off.queue,command:off.command,receiverState:0,copiedBytes:168,changed};
+    return {state,returned:!!fields?.header,selectorArgs:off.selectorArgs,queue:off.queue,command:off.command,receiverState:0,copiedBytes:168,changed};
   });
 }
 try {
@@ -154,20 +160,30 @@ try {
     assert.deepEqual(Buffer.from(lab.sim.read(ptr,24)),main.subarray(ptr-base,ptr-base+24));
   }
   const mixes=[Array(6).fill(0),[7,-7,-7,7,7,7]];
-  let fields;
+  const headers=new Map();
   for (const path of paths) {
     const {observations}=JSON.parse(readFileSync(path));
-    mixes.push(observations.find(r=>r.stage==='selected').profile.mix);
+    const selection=observations.find(r=>r.stage==='selected');
+    if (selection.profile) mixes.push(selection.profile.mix);
     const observed=observations.find(r=>r.stage==='started')?.movieFields;
     if (observed) {
-      assert.deepEqual(observed,{bank:1,selector:8,format:8,mode:30});
-      fields=observed;
+      const {header,...properties}=observed;
+      assert.deepEqual(properties,{bank:1,selector:8,format:8,mode:30});
+      const codec=observations.find(r=>r.stage==='started').values[0];
+      if (header) {
+        assert.equal(header.length,56);
+        assert.equal(header[44],codec);
+        assert.equal(Buffer.from(header).readUInt16LE(8),0);
+      }
+      const group=[codec,...selection.values.slice(3)].join('/');
+      if (headers.has(group)) assert.deepEqual(observed,headers.get(group));
+      headers.set(group,observed);
     }
   }
   const matrices=mixes.map(check);
   lab.install_base_stubs();
   const packing=moviePacking();
-  const replay=fields && {fields,results:moviePacking(fields)};
+  const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
   console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();

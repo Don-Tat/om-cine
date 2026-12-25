@@ -27,6 +27,16 @@ def check_events(events, expected):
             raise ValueError('Unexpected getter caller')
 
 
+def check_header(observation, codec):
+    props = observation['movieFields'].copy()
+    header = bytes(props.pop('header'))
+    if (props != dict(bank=1,selector=8,format=8,mode=30) or len(header)!=56
+            or header[0]!=8 or header[4]!=8 or header[6:10]!=bytes([30,0,0,0])
+            or header[44:46]!=bytes([codec,1])):
+        raise ValueError('Unexpected movie packet properties')
+    return header
+
+
 def compare(root):
     baseline = None
     for codec, name in enumerate(('avc','hevc')):
@@ -37,10 +47,9 @@ def compare(root):
             state = json.loads((directory/'pipeline.json').read_text())
             report = json.loads((directory/'trace.json').read_text())
             observations = state['observations']
-            if ([o['stage'] for o in observations]!=['configured','selected','started','lastFrame','standby']
-                    or any(o.get('movieFields')!=dict(bank=1,selector=8,format=8,mode=30)
-                           for o in observations)):
+            if [o['stage'] for o in observations]!=['configured','selected','started','lastFrame','standby']:
                 raise ValueError('Unexpected movie packet properties')
+            headers = [check_header(o,codec) for o in observations]
             selection = observations[1]
             profile = selection['profile'].copy()
             if (not report['probe'] or report['menu']['number']!=1 or report['count']!=30
@@ -48,7 +57,7 @@ def compare(root):
                     or selection['values']!=[codec,0,9,901,54] or profile.pop('noiseFilter')!=slot):
                 raise ValueError('Unexpected noise trial')
             frames = report['log'][1:-1]
-            controls = state['mainHash'],profile,[r['input'] for r in frames],report['card']['codec']
+            controls = [h[:44]+h[45:] for h in headers],state['mainHash'],profile,[r['input'] for r in frames],report['card']['codec']
             if baseline is not None and baseline!=controls:
                 raise ValueError('Unmatched builds, profiles or host inputs')
             baseline = controls

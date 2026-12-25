@@ -152,6 +152,23 @@ class StandardTests(unittest.TestCase):
 
 
 class CaptureChecks(unittest.TestCase):
+    def test_movie_header_keeps_mode_and_codec(self):
+        from verify_headers import check_pair
+        header = bytearray(56)
+        header[0] = header[4] = 8
+        header[6] = 30
+        header[10] = 3
+        header[44] = header[45] = 1
+        fields = dict(bank=1,selector=8,format=8,mode=30,header=header)
+        rows = [dict(stage=stage,values=[1,0,9,898,2],movieFields=fields)
+                for stage in ['configured','selected','started','lastFrame','standby']]
+        self.assertEqual(len(check_pair(rows,1,2)),4)
+        for offset in (10,44):
+            header[offset] ^= 1
+            with self.assertRaises(ValueError):
+                check_pair(rows,1,2)
+            header[offset] ^= 1
+
     def test_noise_store_is_required(self):
         from verify_noise import check_events
         events = [dict(phase='record',hits=1,site='profileProperty',property=0x9719,caller='603c803f'),

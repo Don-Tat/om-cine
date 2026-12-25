@@ -1,5 +1,29 @@
 # OM-3 movie tests with camera originals
 
+## Recorder header experiment
+
+The [stock packer and receiver test](../../research/notes/2026-12-25-movie-mode-and-codec-header.md)
+found separate picture mode and codec bytes in the same header.
+
+| Selection | AVC bytes at 10, 44 | HEVC bytes at 10, 44 |
+|---|---|---|
+| Recalled standard | 2, 0 | 2, 1 |
+| Muted | 3, 0 | 3, 1 |
+| COLOR film 1 | 11, 0 | 11, 1 |
+
+The stock receiver accepted the replayed headers in an isolated test with
+synthetic state and packet tails. It reached state 1. The HEVC mapping is
+experimental and movie pixels still come from the host.
+
+Run the four standard and picker plans plus the four [filter trials](DETAIL.md)
+in one output directory. From the kit directory, check the results with
+
+```sh
+python3 verify_headers.py "$OUT"
+python3 verify_noise.py "$OUT"
+node native-stages.mjs "$EMU" "$OUT"/run-{standard,picker,noise}-*/pipeline.json
+```
+
 ## Evidence from E147
 
 The [six short runs](README.md#standard-picture-mode-and-camera-references) used the same 30 source frames. Each pair used firmware codec 0 (AVC) and 1 (HEVC). Only HEVC used the experimental range mapping. Camera setting 1361 stayed at 0 and bitrate choice 1288 stayed at 9. Estimated rates were 100 and 75 Mbps respectively. All host encoders in this control used HEVC.

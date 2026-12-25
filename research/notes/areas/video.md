@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+[Movie header](../2026-12-25-movie-mode-and-codec-header.md) carries standard mode and codec independently in isolated calls. The movie receiver reached state 1. No encoded image validation yet.
+
 [Movie selector replay](../2026-12-25-movie-selector-replay-after-packet-copy.md) found identical selector arguments in paired filter trials.
 
 [Movie packet test](../2026-12-25-movie-filter-packet-second-task.md) follows the Noise Filter into MVR_MOVIE using synthetic recorder states. Pixel effects remain unknown.

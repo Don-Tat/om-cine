@@ -186,18 +186,33 @@ try {
     phase='configured';
   }
   const observations=[];
-  let picker;
+  let picker, packetScratch;
   function observeSettings(stage) {
     if (!probe) return;
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
     let movieFields;
-    if (cfg.noiseTrial!==undefined) {
+    if (cfg.noiseTrial!==undefined || standard) {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
       const bank=read(0xf021,0)&255;
       movieFields={bank,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
         mode:read(0xf061,bank)&65535};
+      // Isolated call beside REC with a zeroed 64-byte input and a guarded output.
+      packetScratch??=lab.alloc(new Uint8Array(240),4);
+      const input=Buffer.alloc(240);
+      input.fill(0x55,64,68);
+      input.fill(0x55,236);
+      lab.sim.write(packetScratch,input);
+      lab.call(0x504664f6,{a0:packetScratch,a1:packetScratch+68},null,[0xf0,36],200000);
+      const result=Buffer.from(lab.sim.read(packetScratch,240));
+      if (!input.subarray(0,68).equals(result.subarray(0,68)) ||
+          !input.subarray(236).equals(result.subarray(236))) throw Error('Movie packer guard');
+      const data=result.subarray(68,236);
+      if (data[0]!==movieFields.selector || data[4]!==movieFields.format ||
+          data[45]!==bank || data.readUInt16LE(6)!==movieFields.mode ||
+          data.readUInt16LE(8)!==(read(0x6c22,bank)&65535)) throw Error('Movie property disagreement');
+      movieFields.header=Array.from(data.subarray(0,56));
     }
     observations.push({stage,values,profile,movieFields,ns:now()});
     writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,retainRange:!!cfg.retainRange,
