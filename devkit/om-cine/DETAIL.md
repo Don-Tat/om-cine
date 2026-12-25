@@ -7,12 +7,12 @@ connects the recorder block to the OMDS parameters in each MOV. Run
 packet_audit.py on a clip to read these fields without exporting camera
 identifiers or thumbnails.
 
-| Original | Stream | Codec code | Mode code | Noise Filter fields |
+| Original | Stream | Codec code | [Mode](../../research/notes/2026-12-25-movie-group-selection-and-look-names.md) | Noise Filter fields |
 |---|---|---:|---:|---|
-| PC251490 | AVC | 1 | 21 | −2, −2, 1 |
-| PC251491 | AVC | 1 | 20 | −2, −2, 1 |
-| PC251502 | HEVC | 14 | 16 | −2, −2, 1 |
-| PC251503 | HEVC | 14 | 16 | −2, −2, 1 |
+| PC251490 | AVC | 1 | OM-Cinema2 (21) | −2, −2, 1 |
+| PC251491 | AVC | 1 | OM-Cinema1 (20) | −2, −2, 1 |
+| PC251502 | HEVC | 14 | OM-Log400 (16) | −2, −2, 1 |
+| PC251503 | HEVC | 14 | OM-Log400 (16) | −2, −2, 1 |
 
 All four filter triples match the Off trial. This weakens the explanation
 that different Noise Filter selections caused the observed detail gap.

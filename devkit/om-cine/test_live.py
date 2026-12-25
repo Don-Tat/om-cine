@@ -144,6 +144,18 @@ class StandardTests(unittest.TestCase):
             rows[0]['values'][3] = 901
             state = dict(standard=True, retainRange=bool(codec), hostGrade=False, observations=rows)
             verify_pipeline(report, state)
+            if codec:
+                group = dict(state, retainRange=False, groupBefore=[1,254,9])
+                for row in rows:
+                    row['movieFields'] = dict(header=[0]*44+[1]+[0]*11)
+                verify_pipeline(report, group)
+                for i in (14,44):
+                    rows[2]['movieFields']['header'][i] ^= 1
+                    with self.assertRaises(ValueError):
+                        verify_pipeline(report, group)
+                    rows[2]['movieFields']['header'][i] ^= 1
+                with self.assertRaises(ValueError):
+                    verify_pipeline(report,dict(group,retainRange=True))
             for index, bad in enumerate([1-codec,254,10,901,2]):
                 rows[-1]['values'][index] = bad
                 with self.assertRaises(ValueError):

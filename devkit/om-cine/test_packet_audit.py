@@ -19,6 +19,9 @@ class PacketTests(unittest.TestCase):
             tags = box(b'TAGS',bytes(16)+data)*count
             return movie_parameters(io.BytesIO(box(b'moov',box(b'udta',tags))))
         self.assertEqual(parse(tag),dict(mode_code=3,codec_code=14,filter_fields=[-2,-2,1]))
+        for code, name in [(21,'OM-Cinema2'),(20,'OM-Cinema1'),(16,'OM-Log400')]:
+            tag[282] = code
+            self.assertEqual(parse(tag)['movie_look'],name)
         self.assertIsNone(movie_parameters(io.BytesIO(box(b'mdat',tag))))
         with self.assertRaisesRegex(ValueError,'Truncated'):
             parse(tag[:-1])

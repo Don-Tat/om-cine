@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+[Grouped movie selection](../2026-12-25-movie-group-selection-and-look-names.md) retained HEVC with standard and COLOR selections without a range table edit in the emulator.
+
 [Original MOV tags](../2026-12-25-movie-recorder-fields-in-original-tags.md) confirm a metadata destination for the recorder block. Mode codes vary across the original footage.
 
 [Recorder fields](../2026-12-25-movie-recorder-fields-and-rate-input.md) tracks picture mode, codec and filter through a separate 472-byte block and compares isolated and booted rate requests.

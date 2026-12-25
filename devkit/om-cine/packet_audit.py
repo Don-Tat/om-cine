@@ -9,6 +9,9 @@ import av
 
 from clip import boxes, inspect
 
+# E147 movie picker labels paired with the stock OMDS serializer.
+MOVIE_LOOKS = {15:'Flat',16:'OM-Log400',19:'HLG',20:'OM-Cinema1',21:'OM-Cinema2'}
+
 
 def movie_parameters(f):
     """Read only confirmed parameter fields. Skip camera identifiers and thumbnails."""
@@ -32,6 +35,8 @@ def movie_parameters(f):
             return struct.unpack(fmt,f.read(struct.calcsize(fmt)))
         found = dict(mode_code=field(282,'B')[0],codec_code=field(520,'B')[0],
                      filter_fields=list(field(431,'>hhh')))
+    if found and found['mode_code'] in MOVIE_LOOKS:
+        found['movie_look'] = MOVIE_LOOKS[found['mode_code']]
     return found
 
 
@@ -57,7 +62,7 @@ def audit(path):
     with open(path,'rb') as f:
         params = movie_parameters(f)
     if params is not None:
-        params['codec_matches_stream'] = params['codec_code']=={'h264':1,'hevc':14}[result['stream']['codec_name']]
+        params['codec_matches_stream'] = params['codec_code'] in {'h264':(1,),'hevc':(14,18)}[result['stream']['codec_name']]
         result['omds'] = params
     with av.open(str(path)) as movie:
         stream = movie.streams.video[0]

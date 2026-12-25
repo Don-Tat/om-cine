@@ -35,6 +35,8 @@ const boot = menuMode || control ? await menuBoot(load,cfg.noiseTrial) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const probe=cfg.pipeline===true;
 const standard=cfg.standard===true;
+if (cfg.standardGroup && (!probe || cfg.cameraCodec!==1 || cfg.retainRange))
+  throw Error('Grouped standard mode needs HEVC and the unchanged range table');
 if (cfg.standardStep!==undefined && (!standard || !['left','right'].includes(cfg.standardStep)))
   throw Error('Standard step requires a standard mode and a direction');
 if (standard && (!probe || control!=='caduceus-card' || cfg.model ||
@@ -177,6 +179,7 @@ try {
   phase='movie';
   pl.run_input({type:'switch',id:'still_movie',value:1});
   ca.pump(); idle(1500);
+  let groupBefore;
   if (cfg.cameraCodec!==undefined) {
     if (!modeTrace || (!probe && control!=='caduceus-card') || ![0,1].includes(cfg.cameraCodec))
       throw Error('Camera codec probe requires a traced Caduceus control');
@@ -186,6 +189,12 @@ try {
     const settings=[2131,1361,1288].map(id=>s.get(id));
     if (settings[0]!==cfg.cameraCodec) throw Error('Camera codec rejected');
     writeFileSync(join(output,'settings.json'),JSON.stringify(settings));
+    if (cfg.standardGroup) {
+      groupBefore=settings;
+      s.set_group(1361,[0,254]);
+      ca.pump(); idle(1200);
+      if (s.get(2131)!==1 || s.get(1361)!==0) throw Error('HEVC standard group rejected');
+    }
     phase='configured';
   }
   const observations=[];
@@ -195,7 +204,7 @@ try {
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
     let movieFields;
-    if (cfg.noiseTrial!==undefined || standard) {
+    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup) {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
       const bank=read(0xf021,0)&255;
@@ -218,7 +227,7 @@ try {
       movieFields.header=Array.from(data.subarray(0,56));
     }
     observations.push({stage,values,profile,movieFields,ns:now()});
-    writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,retainRange:!!cfg.retainRange,
+    writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,retainRange:!!cfg.retainRange,
       hostGrade:cfg.model===true,observations},null,2));
     console.log(stage,values);
   }

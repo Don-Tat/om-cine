@@ -116,8 +116,17 @@ def verify_pipeline(report, pipeline):
         raise ValueError('Invalid pipeline times')
     if pipeline.get('wide'):
         verify_wide(pipeline, frames)
+    grouped = 'groupBefore' in pipeline
+    if grouped:
+        if pipeline['retainRange'] or pipeline['groupBefore'] != [1,254,9]:
+            raise ValueError('Expected unchanged HEVC range before group selection')
+        for row in rows:
+            header = row['movieFields']['header']
+            if len(header)!=56 or header[14]!=0 or header[44]!=1:
+                raise ValueError('Standard movie group or HEVC header lost')
+    codec = int(grouped or pipeline['retainRange'])
     if pipeline.get('standard'):
-        expected = [int(pipeline['retainRange']),0,9]
+        expected = [codec,0,9]
         mode = rows[1]['values'][-1]
         picker = pipeline.get('picker')
         if picker and (picker['initial'] != rows[0]['values'][-1] or picker['initial'] == mode
@@ -130,7 +139,7 @@ def verify_pipeline(report, pipeline):
             raise ValueError('Standard mode or codec not retained')
     else:
         slot = 54 + (report['menu']['number'] - 1)//5
-        expected = [int(pipeline['retainRange']),0,9,901]
+        expected = [codec,0,9,901]
         profile = rows[1]['profile']
         if rows[0]['values'][:4] != expected or not profile or any(
                 row['values'] != expected+[slot] or row['profile'] != profile for row in rows[1:]):

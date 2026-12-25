@@ -1,5 +1,16 @@
 # OM-3 movie tests with camera originals
 
+## HEVC with the original range table
+
+The [grouped API test](../../research/notes/2026-12-25-movie-group-selection-and-look-names.md)
+uses group-standard.json, group-picker.json and group-color.json. Run
+them like the other live plans and use verify_live.py --strict-stop.
+After setting codec 1, the lab selects the allowed pair [0,254] for group
+1361. The firmware kept standard mode, Muted and COLOR respectively
+through stop. All three REC-start headers matched their range-table
+counterparts in native-stages.mjs when replayed together. This is an
+emulator experiment with a stop-only dial hook and a host encoder.
+
 ## Recorder header experiment
 
 The [stock packer and receiver test](../../research/notes/2026-12-25-movie-mode-and-codec-header.md)

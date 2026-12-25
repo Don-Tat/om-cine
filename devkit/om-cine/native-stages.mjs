@@ -109,6 +109,20 @@ function recorderProbe(packet) {
     return block;
   }
   const block=build(packet);
+  const ranges=[];
+  if (packet[10]===2) {
+    for (const [value,index,mode] of [[254,1,15],[255,2,16],[253,3,19],[252,4,20],[251,5,21]]) {
+      const select=d0=>invoke(0x6046ee51,{d0,d1:value},[0x80,4]).d0;
+      assert.equal(select(0),0);
+      const alternate=Buffer.from(packet);
+      alternate[14]=select(1);
+      assert.equal(alternate[14],index);
+      const tagged=build(alternate);
+      assert.equal(tagged[196],mode);
+      assert.equal(tagged[444],packet[44]===0?1:index===3?18:14);
+      ranges.push({value,index,mode:tagged[196],codec:tagged[444]});
+    }
+  }
   function compare(offset,value,expected) {
     const alternate=Buffer.from(packet);
     if (offset===160) alternate.writeInt16LE(value,offset);
@@ -123,7 +137,7 @@ function recorderProbe(packet) {
   compare(160,packet.readInt16LE(160)===1?-2:1,[352,353]);
   compare(44,packet[44]^1,[444]);
   if ([2,3].includes(packet[10])) compare(10,packet[10]^1,[196]);
-  return {mode:block[196],codec:block[444],noise:block.readInt16LE(352)};
+  return {mode:block[196],codec:block[444],noise:block.readInt16LE(352),ranges};
 }
 
 // Synthetic queue envelope. Stop before the kernel enqueues anything.
