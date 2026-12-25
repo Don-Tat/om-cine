@@ -11,10 +11,14 @@
 | Virtual card retention | Passed | Three numbered movies verified against the cumulative snapshot, eight intermediate writes per take |
 | One-minute native UI recording | Passed | One REC interval of 60.56 emulated seconds, 900 display and host HEVC frames at 15 fps, 42 verified checkpoints and Portra 400 retained. A short source was looped. |
 | Persistent dial assignments | Passed via firmware settings API | Two fresh processes recalled both films from virtual NVRAM. Verified Ektar 100 recording on COLOR. Native assignment menu entry remains untested. |
-| HEVC and COLOR | Emulator experiment passed | Historical range rule retained range 0 and COLOR 54 or 55 through standby. Standard picture modes still need testing. |
+| HEVC and COLOR | Emulator experiment passed | Historical range rule retained range 0 and COLOR 54 or 55 through standby. [Standard values 1 and 2 retained under both codec settings](MOVIE-RESULTS.md), including Muted via the Movie picker. |
 | Movie pixel response | Host model only | 0 of 30 center samples differed without grading, 30 of 30 with the firmware-driven preview. Native recording remains unverified. |
 | Camera codec selection | Estimate verified | 100 Mbps AVC and 75 Mbps HEVC at choice 9. Hardware encoder output remains unverified. |
+| Noise Filter during REC | Emulator setting verified | [Off and High reached a signed field on AVC and HEVC](DETAIL.md). Pixel impact unproven. |
+| 8-bit softness | Camera originals compared | Narrower edge transitions with stronger halos in AVC. Desktop AVC conversion did not reproduce major softening. |
 | Open gate | Research only | [48 geometry records](CAMERA-MODES.md) examined. No full-height REC path established. |
+
+See also [OM-3 originals, native mode trials and 16-bit rendering](MOVIE-RESULTS.md).
 
 The session test uses an 8-bit SDR input and host grading and encoding. The camera emulator handles controls, movie timing and live preview. Clean clips are saved through a detached virtual card. No physical camera tests were performed.
 

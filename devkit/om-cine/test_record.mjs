@@ -49,7 +49,7 @@ test('Creative Dial control checks the branch and never writes the source ROM',(
 test('stop guard only skips unchanged families on the same stopped take and position',()=>{
   const take={stopped:123};
   const stop={take,position:1};
-  for (const [position,family] of [[0,988],[1,901],[3,899],[4,900]]) {
+  for (const [position,family] of [[0,988],[1,901],[2,898],[3,899],[4,900]]) {
     assert.equal(skipDialWrite({take,position},take,position,family,family),true);
     assert.equal(skipDialWrite(null,take,position,family,family),false);
   }

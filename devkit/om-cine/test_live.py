@@ -130,3 +130,58 @@ class LiveTests(unittest.TestCase):
                        dict(recording=dict(t0=sec,stopped=61*sec-1))]:
             with self.assertRaises(ValueError):
                 require_minute({**self.trace,**change})
+
+
+class StandardTests(unittest.TestCase):
+    def test_retention(self):
+        from verify_live import verify_pipeline
+        frames = [dict(ns=i, film=None, input='a', center='b') for i in (5, 6)]
+        report = dict(control='caduceus-card', recording=dict(t0=3, stopped=8),
+                      log=[{}, *frames, {}])
+        for codec in (0, 1):
+            rows = [dict(stage=stage, ns=t, values=[codec,0,9,898,1]) for stage,t in
+                    zip(['configured','selected','started','lastFrame','standby'], [1,2,4,7,9])]
+            rows[0]['values'][3] = 901
+            state = dict(standard=True, retainRange=bool(codec), hostGrade=False, observations=rows)
+            verify_pipeline(report, state)
+            for index, bad in enumerate([1-codec,254,10,901,2]):
+                rows[-1]['values'][index] = bad
+                with self.assertRaises(ValueError):
+                    verify_pipeline(report, state)
+                rows[-1]['values'] = rows[1]['values'].copy()
+
+
+class CaptureChecks(unittest.TestCase):
+    def test_noise_store_is_required(self):
+        from verify_noise import check_events
+        events = [dict(phase='record',hits=1,site='profileProperty',property=0x9719,caller='603c803f'),
+                  dict(phase='record',hits=1,site='noiseStore',value=-2),
+                  dict(phase='record',hits=1,site='noiseRange',fields=[-2,-2,1]),
+                  dict(phase='record',hits=1,site='noiseDispatch',fields=[-2,-2,1],destination=0x2001,command=16),
+                  dict(phase='record',hits=1,site='noiseReturn',caller='60700ff7',result=0)]
+        check_events(events,-2)
+        for index, changes in [(-1,dict(result=1)),(-1,dict(caller='0')),
+                               (-2,dict(command=15)),(-2,dict(destination=1)),(-2,dict(fields=[1,-2,1]))]:
+            altered = events.copy()
+            altered[index] = dict(events[index],**changes)
+            with self.assertRaises(ValueError):
+                check_events(altered,-2)
+        events[2]['fields'][0] = 1
+        with self.assertRaisesRegex(ValueError,'noiseRange'):
+            check_events(events,-2)
+
+    def test_wide_input_replay(self):
+        from verify_live import verify_wide
+        source = dict(codec_name='hevc',profile='Main 10',pix_fmt='yuv420p10le',
+                      width=3840,height=2160,color_space='bt2020nc',color_transfer='bt2020-10',
+                      color_primaries='bt2020',color_range='pc',avg_frame_rate='24000/1001')
+        state = dict(source=source,hostGrade=True,retainRange=True,available=2,loop=True)
+        frames = [dict(input=v) for v in ['a','b','a']]
+        verify_wide(state,frames)
+        with self.assertRaisesRegex(ValueError,'loop'):
+            verify_wide(dict(state,loop=False),frames)
+        with self.assertRaisesRegex(ValueError,'replay'):
+            verify_wide(state,frames+[dict(input='a')])
+        source['pix_fmt'] = 'yuv420p'
+        with self.assertRaisesRegex(ValueError,'Main 10'):
+            verify_wide(state,frames)

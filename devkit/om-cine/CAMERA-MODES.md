@@ -45,3 +45,44 @@ The 5184×3888 pair has 33.3% more pixels than 5184×2916. That is a geometric c
 The separate code at 0x603126d2 branches on d2. Values 0 and 1 lead to HSSC labels and 30 or 60 at stack offset 308. Value 9 selects an MSPD label. The neighboring shutter-speed strings suggest a diagnostic path. No trace tied it to production REC. The [emulated sensor path](https://github.com/flatpanda/om-emu/blob/80b77ccf67789dde791e4bc71c7c85ed1e370375/emu/src/lab/take.mjs#L45-L49) stands in for sensor operations.
 
 Next establish which geometry consumers feed the recording path versus stills and display, trace active sensor lines and frame timing, and check ISP stride, buffer allocation, stabilization margins and encoder input limits. Require a fixed-lens field-of-view comparison to confirm added vertical coverage. No open-gate mode or safe hardware parameters have been established.
+
+The supplied IMG_1638.ORF reports a 5220×3912 raw array with a 5184×3888
+crop at (12,12) in LibRaw. The supplied OM-3 JPEG is also 5184×3888.
+This corroborates the still output size of rows 0, 10 and 13 only. The raw
+width differs from both earlier widths in those rows. Do not interpret
+those fields as measured active sensor dimensions. The supplied UHD files
+cannot distinguish row 27 from 31 by output size alone.
+
+## Geometry consumers and candidate spans
+
+On stock E147, native-stages.mjs directly called 0x604ad64b in a separate
+emulator instance. All 48 returned pointers and 24-byte rows matched the
+file. Inputs 48, 49 and 255 returned row zero. This is an isolated accessor
+test. The movie session did not call this accessor during the observed REC
+intervals.
+
+The direct-call scan in modes.py found 14 candidate sites on stock 1.1.
+Disassembly shows that 0x604a64fb, 0x60501db4 and 0x6050203c pair the words
+at +0/+4 with bytes +22/+23. At 0x604ca612, 0x604cc577, 0x604ccc6d and
+0x60515c50, the returned +8 width is tripled and compared with another
+structure's halfword. That relationship alone does not identify a buffer
+format. Addresses refer to CALL instructions.
+
+Treating the two words as Q16 scale factors and the two bytes as axis
+multipliers gives the following candidate spans. The calculation is
+final dimension × word × multiplier / 65536 per axis.
+
+| Rows | Final dimensions | Candidate span |
+|---|---|---|
+| 0, 10, 13 | 5184×3888 | 5184×3888 |
+| 1 | 1728×1296 | 5184×3888 |
+| 19, 20 | 2592×1458 | 5184×2916 |
+| 27, 31 | 3840×2160 | 5183.44×2915.68 |
+| 28 | 5184×2916 | 5184×2916 |
+| 35 | 4096×2160 | 5184×2733.75 |
+
+The two UHD rows converge on the same 16:9 area under this hypothesis.
+Some low-resolution rows also map to a full 4:3 area, so a large inferred
+span alone cannot prove full-detail readout. The units, selected record,
+active line count, sensor timing and video routing still need independent
+confirmation. No geometry values were changed.

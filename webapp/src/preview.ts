@@ -57,10 +57,14 @@ const MONO_W: Record<string, [number, number, number]> = {
 const FULL_WIDTH = 5184;
 const BINS = 720;
 
-const DEC = new Float32Array(256).map((_, i) => {
-  const x = i / 255;
-  return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
-});
+function decodeTable(max: number) {
+  return new Float32Array(max + 1).map((_, i) => {
+    const x = i / max;
+    return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  });
+}
+const DEC = decodeTable(255);
+let dec16: Float32Array | undefined;
 const ENC_N = 4096;
 const ENC = new Float32Array(ENC_N + 1).map((_, i) => {
   const x = i / ENC_N;
@@ -182,10 +186,16 @@ export function cropRect(w: number, h: number, id: string): CropRect {
   return { x: Math.round((w - cw) / 2), y: Math.round((h - ch) / 2), w: cw, h: ch };
 }
 
-/** Render `look` from `src` (8-bit sRGB RGBA) into `dst` (same size). */
-export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: PreviewOptions) {
+type PreviewFrame = ImageData | { width: number; height: number; data: Uint16Array };
+/** Render sRGB RGBA at matching input and output precision. */
+export function renderLook(src: PreviewFrame, dst: PreviewFrame, look: Look, opt: PreviewOptions) {
   const { width: w, height: h } = src;
   const s = src.data, d = dst.data, n = w * h;
+  const wide = s instanceof Uint16Array;
+  if (wide !== (d instanceof Uint16Array) || s.length !== n * 4 || d.length !== n * 4 ||
+      dst.width !== w || dst.height !== h) throw Error('Mismatched preview frames');
+  const max = wide ? 65535 : 255;
+  const decode = wide ? (dec16 ??= decodeTable(max)) : DEC;
   const img = new Float32Array(n * 3);
   const LIGHT = (lightTable ??= new Float32Array(LIGHT_N + 1).map((_, i) => toLight(i / LIGHT_N)));
   const mono = look.kind === 'mono';
@@ -200,9 +210,9 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
     const p = i * 4, q = i * 3;
     if (fall || fwg || (!om3 && (ab || gm))) {
       const f = fall ? fall[i] : 1;
-      img[q] = enc(DEC[s[p]] * gr * f); img[q + 1] = enc(DEC[s[p + 1]] * gg * f); img[q + 2] = enc(DEC[s[p + 2]] * gb * f);
+      img[q] = enc(decode[s[p]] * gr * f); img[q + 1] = enc(decode[s[p + 1]] * gg * f); img[q + 2] = enc(decode[s[p + 2]] * gb * f);
     } else {
-      img[q] = s[p] / 255; img[q + 1] = s[p + 1] / 255; img[q + 2] = s[p + 2] / 255;
+      img[q] = s[p] / max; img[q + 1] = s[p + 1] / max; img[q + 2] = s[p + 2] / max;
     }
     if (mx) {
       const r = LIGHT[(img[q] * LIGHT_N + 0.5) | 0], g = LIGHT[(img[q + 1] * LIGHT_N + 0.5) | 0], b = LIGHT[(img[q + 2] * LIGHT_N + 0.5) | 0];
@@ -300,7 +310,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
       const noise = Math.max(-6682, ((gain * m) / 1024) * rnd / 1024) * scale / 65535;
       r += noise; g += noise; b += noise;
     }
-    d[p] = clamp01(r) * 255 + 0.5; d[p + 1] = clamp01(g) * 255 + 0.5; d[p + 2] = clamp01(b) * 255 + 0.5; d[p + 3] = 255;
+    d[p] = clamp01(r) * max + 0.5; d[p + 1] = clamp01(g) * max + 0.5; d[p + 2] = clamp01(b) * max + 0.5; d[p + 3] = max;
   }
 }
 

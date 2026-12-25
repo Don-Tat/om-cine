@@ -1,3 +1,5 @@
+> **Movie experiment · emulator only.** [Results and limits](devkit/om-cine/MOVIE-RESULTS.md) cover AVC and HEVC selections with host-rendered previews. In-camera looks and open-gate recording remain unverified. This branch is for lab use only.
+
 <h1 align="center">Caduceus for OM-3</h1>
 
 <p align="center"><strong>Film looks and a color editor, built into the OM SYSTEM OM-3.</strong></p>

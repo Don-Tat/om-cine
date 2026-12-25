@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import struct
+import re
 from probe import BASE, HASHES, inspect
 
 GEOMETRY = 0x60663674
@@ -16,9 +17,26 @@ def geometry(image):
     rows = []
     for i in range(48):
         addr = GEOMETRY + 24*i
-        fields = struct.unpack_from('<6H', image, addr-BASE+8)
-        rows.append(dict(index=i, address=hex(addr), pairs=list(zip(fields[::2], fields[1::2]))))
+        x, y, *fields, tag, flags, mx, my = struct.unpack_from('<II6H4B', image, addr-BASE)
+        # Hypothesis only. Multiple consumers pair the first two words with +22/+23.
+        width, height = fields[-2:]
+        span = [width*x*mx/65536, height*y*my/65536] if all((width,height,x,y,mx,my)) else None
+        rows.append(dict(index=i, address=hex(addr), pairs=list(zip(fields[::2], fields[1::2])),
+                         words=[x,y], tags=[tag,flags], factors=[mx,my], candidate_span=span))
     return rows
+
+
+def geometry_callers(image):
+    # Match MN10300 direct CALL encodings only. Data may also match.
+    sites = []
+    for match in re.finditer(rb'[\xcd\xdd]', image):
+        pos = match.start()
+        size = 5 if image[pos] == 0xcd else 7
+        if pos + size <= len(image):
+            displacement = int.from_bytes(image[pos+1:pos+size-2], 'little', signed=True)
+            if BASE + pos + displacement == 0x604ad64b:
+                sites.append(hex(BASE + pos))
+    return sites
 
 
 def rates(image, addr):
@@ -30,6 +48,7 @@ def report(kind, path):
     mapping = inspect(kind, path)
     image = path.read_bytes()
     return dict(build=kind, rule=mapping, geometry=geometry(image),
+                geometry_call_candidates=geometry_callers(image),
                 rates={k:rates(image,a) for k,a in RATE.items()},
                 readers={k:image[a-BASE:a-BASE+n].hex() for k,(a,n) in SITES.items()})
 

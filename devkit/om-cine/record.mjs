@@ -29,8 +29,8 @@ export async function prepare(schedule, count, web) {
   };
 }
 
-export function displayFrame(data) {
-  return execFileSync('ffmpeg',['-v','error','-f','rawvideo','-pix_fmt','rgba','-s','640x360',
+export function displayFrame(data,wide=false) {
+  return execFileSync('ffmpeg',['-v','error','-f','rawvideo','-pix_fmt',wide?'rgba64le':'rgba','-s','640x360',
     '-i','-','-vf','scale=1620:912:out_range=full:out_color_matrix=bt601,pad=1620:1080:0:84',
     '-pix_fmt','yuyv422','-f','rawvideo','-'],{input:data,maxBuffer:4000000});
 }
@@ -48,7 +48,7 @@ export function mediaEnd(bytes) {
   return end;
 }
 
-export async function startRecorder(load, snapshot, output, fps, codec='h264', number=1) {
+export async function startRecorder(load, snapshot, output, fps, codec='h264', number=1, wide=false) {
   if (!['h264','hevc'].includes(codec)) throw Error('Expected h264 or hevc');
   const encoder = codec==='hevc'
     ? ['-pix_fmt','yuv420p10le','-c:v','libx265','-preset','ultrafast','-tag:v','hvc1',
@@ -76,8 +76,10 @@ export async function startRecorder(load, snapshot, output, fps, codec='h264', n
     saved = bytes.length;
     checkpoints.push({frame,ns,bytes:saved,sha256:createHash('sha256').update(bytes).digest('hex')});
   }
-  const child = spawn('ffmpeg',['-nostdin','-v','error','-n','-f','rawvideo','-pix_fmt','rgba',
-    '-s','640x360','-framerate',String(fps),'-i','pipe:0',...encoder,
+  const color=wide ? ['-vf','format=gbrp16le,zscale=pin=bt709:tin=iec61966-2-1:min=gbr:rin=full:p=bt709:t=bt709:m=bt709:r=limited:dither=ordered,format=yuv420p10le',
+    '-color_range','tv','-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709'] : [];
+  const child = spawn('ffmpeg',['-nostdin','-v','error','-n','-f','rawvideo','-pix_fmt',wide?'rgba64le':'rgba',
+    '-s','640x360','-framerate',String(fps),'-i','pipe:0',...color,...encoder,
     '-tune','zerolatency','-g','5','-crf','15','-movflags','+empty_moov+frag_keyframe+default_base_moof',
     '-flush_packets','1',file],{stdio:['pipe','ignore','inherit']});
   let failure;
@@ -87,6 +89,7 @@ export async function startRecorder(load, snapshot, output, fps, codec='h264', n
   return {
     async write(data, frame, ns) {
       if (failure) throw failure;
+      if (data.length!==640*360*(wide?8:4)) throw Error('Incorrect recorder frame size');
       await new Promise((resolve,reject)=>child.stdin.write(data,err=>err?reject(err):resolve()));
       if (frame>0 && frame%Math.max(5,Math.ceil(frame/60)*5)===0) {
         // A pipe write can finish before the encoder publishes the first keyframe group.

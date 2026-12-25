@@ -304,7 +304,7 @@ With dialControl set to stop-only the lab leaves the ROM intact. The E147 adapte
 - The Creative Dial still reports the position sampled at the stop press.
 - The requested family matches the physical position and the current family matches its resolved assignment. The adapter uses the latest dm_turn return for that position or the native family when no assignment was observed.
 
-Other cases execute the original Caduceus instruction. These include a new recording, the unconfirmed position 2, a changed family, and same-family mapping outside shutdown. The adapter never filters TAKE_FUNC commands. The trace records skip897 for a bypass, set897 for entry to the setter path, and afterStop for the four film slots after the two-second observation. The verifier checks those slots against the end of the take.
+Other cases execute the original Caduceus instruction. These include a new recording, a changed family, and same-family mapping outside shutdown. The adapter never filters TAKE_FUNC commands. The trace records skip897 for a bypass, set897 for entry to the setter path, and afterStop for the four film slots after the two-second observation. The verifier checks those slots against the end of the take.
 
 This guard is specific to the pinned emulator and the scripted REC input. Asynchronous stops after the key transaction are outside its scope. It does not change any on-camera code.
 
@@ -406,8 +406,7 @@ python3 compare_pipeline.py .
 For the HEVC runs, pipeline.mjs reproduces only the historical PR 51 range
 mapping in a private copy of the E147 image after checking the six entries.
 This leaves the rate and GUI code alone. The codec is set through the firmware
-settings API. The film is picked through the camera UI. Standard picture
-modes and the physical encoder are untested.
+settings API. The film is picked through the camera UI. The later standard-mode runs below use a separate build. The physical encoder remains untested.
 
 On the taxi clip, setting 1361 stayed at 0 with HEVC selected, versus 254
 in the original HEVC control. Choice 9 and COLOR 901 persisted. Portra 400
@@ -425,10 +424,52 @@ planes. Whole displays include UI. The [live-view feed](https://github.com/flatp
 takes host frames. Clean files also originate on the host. Neither measures
 native recorded pixels. The model reads hue, lightness, saturation, tone and
 contrast at selection and applies them via LookLab before frame injection.
-Sharpness and shading are logged only. The model omits white balance and glow.
+The original runs logged sharpness and shading only. New runs apply both via LookLab. The current model includes the film WB shift and omits glow. See [detail measurements](DETAIL.md).
 It cannot establish 10-bit sensor precision from an 8-bit source.
 
-Next compare a standard mode against COLOR under both codec settings. For
-hardware validation, obtain matched original camera recordings with fixed
-exposure, white balance and lighting, and compare decoded color patches and
-stream metadata independently of the host renderer.
+### Standard picture mode and camera references
+
+Use the pinned native menu environment above. The standard plans turn the
+emulated Creative Dial to position 2 after codec selection. This follows
+[the earlier dial trace](../../research/notes/2026-11-20-99-the-camera-s-own-picture-modes-get-their.md).
+Position 2 is an emulator input. Its physical equivalent is uncertain.
+The fifth observation field reads setting 898 in standard runs and 901 in
+COLOR runs. The test checks the recalled standard value through standby.
+It does not select a particular named preset. The picker plans additionally move one step right through the Movie UI.
+The stop guard now recognizes position 2 only for family 898. A restart
+fails strict verification.
+
+```sh
+for plan in standard-avc standard-hevc picker-avc picker-hevc pipe-avc pipe1; do
+  node live.mjs "$EMU" PC251490.MOV "run-$plan" "$plan.json" || exit 1
+done
+python3 compare_standard.py .
+python3 compare_standard.py . --picker
+node live.mjs "$EMU" minute-source.mp4 run-model-minute model-minute.json
+python3 verify_live.py --minute run-model-minute
+```
+
+The six controls hold the host encoder at HEVC. The comparison requires
+identical ungraded inputs and reports center differences and observed REC
+callers, including geometry indices. The minute plan requires at least 60 s
+of source and uses the selected film's settings. See [the run report](MOVIE-RESULTS.md) for build selection and measured results.
+
+With PyAV and NumPy installed, run
+`python3 reference.py PC251490.MOV PC251491.MOV`. The metric takes the
+median of eight native 512×512 center crops' four-neighbor luma Laplacian
+RMS values, normalized to a 255-code span. Detail, motion, noise and
+contrast can all affect it. Use matched framing, exposure, focus, lighting
+and processing for codec comparisons.
+
+Both files were full-range 3840×2160 AVC 8-bit 4:2:0 at 24000/1001 fps.
+PC251490 had 264 frames and scored 5.43. PC251491 had 276 and scored 5.67.
+Over 24 frames from 5 s, the two mean center images had only 0.30 Pearson
+correlation, so these samples cannot establish an 8-bit softness penalty.
+All eight initially supplied movies had the same stream format. Playback rate alone
+cannot establish capture speed.
+
+A separate host smoke test used the first minute of the supplied clips in
+filename order, scaled to 640×360 at 15 fps. The profile renderer used the
+LookLab Portra 400 color and tone settings with experimental sharpness +2
+and shading −1. Both AVC High and HEVC Main 10 decoded to 900 frames in
+60 s. Input and RGBA rendering were 8-bit. This test used no firmware.

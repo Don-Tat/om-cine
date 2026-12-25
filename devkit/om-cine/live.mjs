@@ -1,7 +1,7 @@
 // E147 display experiment. The emulator owns the live-view bank and composition.
 import {openSync, readSync, closeSync, writeFileSync, mkdirSync, statSync, mkdtempSync, rmSync, readFileSync} from 'node:fs';
 import {resolve, join} from 'node:path';
-import {tmpdir} from 'node:os';
+import {endianness,tmpdir} from 'node:os';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -29,13 +29,20 @@ const env = await load("checks/lib/env.mjs");
 const control = options ? cfg.control : undefined;
 if (control!==undefined && (menuMode || !['stock-card','caduceus-card'].includes(control)))
   throw Error('Controls require a schedule and stock-card or caduceus-card');
-const boot = menuMode || control ? await menuBoot(load) : null;
+if (cfg.noiseTrial!==undefined && (!cfg.pipeline || cfg.film!==1 || cfg.model || cfg.recall))
+  throw Error('Noise trial needs an ungraded, native film 1 probe');
+const boot = menuMode || control ? await menuBoot(load,cfg.noiseTrial) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const probe=cfg.pipeline===true;
+const standard=cfg.standard===true;
+if (cfg.standardStep!==undefined && (!standard || !['left','right'].includes(cfg.standardStep)))
+  throw Error('Standard step requires a standard mode and a direction');
+if (standard && (!probe || control!=='caduceus-card' || cfg.model ||
+    JSON.stringify(cfg.schedule)!=='[[0,null]]')) throw Error('Standard requires an ungraded pipeline control');
 if (cfg.model && !probe) throw Error('Firmware model requires pipeline mode');
 if (probe) {
-  if (!menuMode || !cfg.traceModes || cfg.repeatProbe || ![0,1].includes(cfg.cameraCodec))
-    throw Error('Pipeline probes require a native film, camera codec and traceModes');
+  if ((!menuMode && !standard) || !cfg.traceModes || cfg.repeatProbe || ![0,1].includes(cfg.cameraCodec))
+    throw Error('Pipeline probes require a native film or standard mode, camera codec and traceModes');
   if (cfg.retainRange) {
     if (cfg.cameraCodec!==1) throw Error('Range trial requires HEVC');
     boot.env.rom=retainRange(boot.env.rom);
@@ -56,7 +63,19 @@ if (!targeted && dial!==undefined) {
 const {Player} = await load('src/lab/player.mjs');
 const {PLAYER_PARSER} = await load('scenarios/session_replay.mjs');
 const {LV_SCALED} = await load('src/lab/display.mjs');
-const [w,h] = LV_SCALED.tft[0], size = plan ? 640*360*4 : w*h*2, fps = 15;
+const wide=cfg.wide===true;
+let source;
+if (wide) {
+  if (!cfg.model || codec!=='hevc' || cfg.cameraCodec!==1 || endianness()!=='LE')
+    throw Error('Wide input requires HEVC model on a little-endian host');
+  [source]=JSON.parse(execFileSync('ffprobe',['-v','fatal','-select_streams','v:0','-of','json',
+    '-show_entries','stream=codec_name,profile,pix_fmt,width,height,color_space,color_transfer,color_primaries,color_range,avg_frame_rate,nb_frames',resolve(input)])).streams;
+  if (source?.codec_name!=='hevc' || source.profile!=='Main 10' || source.pix_fmt!=='yuv420p10le' ||
+      source.color_space!=='bt2020nc' || source.color_transfer!=='bt2020-10' || source.color_primaries!=='bt2020' ||
+      source.color_range!=='pc' || source.width!==3840 || source.height!==2160 || source.avg_frame_rate!=='24000/1001')
+    throw Error('Expected full-range UHD Main 10 BT.2020 camera original');
+}
+const [w,h] = LV_SCALED.tft[0], size = plan ? 640*360*(wide?8:4) : w*h*2, fps = 15;
 const ff = (...args) => execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args]);
 mkdirSync(output);
 const tmp = mkdtempSync(join(tmpdir(),'omcine-'));
@@ -72,12 +91,15 @@ try {
   }
   const path = join(tmp,'frames');
   ff('-i',resolve(input),'-map','0:v:0','-vf',
+     wide ? 'fps=15,zscale=w=640:h=360:range=full:primaries=bt709:transfer=iec61966-2-1:matrix=gbr,format=gbrp16le,format=rgba64le' :
      plan ? 'fps=15,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,format=rgba' :
      `fps=${fps},scale=${w}:${h}:force_original_aspect_ratio=decrease:out_range=full:out_color_matrix=bt601,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,format=yuyv422`,
      '-frames:v',String(multi ? limit*3 : limit),'-f','rawvideo',path);
   const available = statSync(path).size/size;
   if (multi && available!==limit*3) throw Error('Need three full source segments');
-  const count = multi ? limit : available;
+  if (cfg.loop && !wide) throw Error('Only wide plans support source looping');
+  const count = multi || cfg.loop ? limit : available;
+  if (available<2 || !Number.isInteger(available)) throw Error('Missing or partial source frame');
   if (cfg.requireFull && count!==limit) throw Error('Insufficient source for requested duration');
   if (!Number.isInteger(count) || count < 2) throw Error('Need at least two frames');
 
@@ -98,14 +120,39 @@ try {
     for (const [pc,site] of [[0x604ad64b,'geometry'],[0x6053c32d,'rateSum'],
         [0x6053e6d8,'encoderPair'],[0x603126d2,'sensorSelector'],
         ...(probe ? [[0x60f4d952,'filmSwitch'],[0x619a968f,'profileLoad'],[0x60f6df64,'curveLoad'],
+          // Native development sequence documented in livetone.s and editor.s (tone).
+          [0x603c8044,'noiseStore'],[0x603c8050,'noiseRange'],
+          [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
+          [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
+          [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
+          [0x60516ad9,'gammaStage'],[0x605169a4,'gammaCopy'],[0x60518db2,'lumaBuilder'],
+          [0x605197d7,'afterLuma'],[0x60518fa4,'toneNext'],
           [0x607187ca,'liveView'],[0x60f4e961,'liveEffects'],[0x60f70174,'photoGate']] : [])]) {
       if (lab.hooks.has(pc)) throw Error('Existing emulator hook at '+site);
       lab.observe(pc-0x60021020+0x50000000,(_,r)=>{
         const sample={phase,site,caller:r.mdr.toString(16)};
+        if (site==='captureSharpness' || site==='profileProperty') sample.property=r.d0&0xffff;
+        if (site==='noiseStore') sample.value=(r.d0<<16)>>16;
+        if (site==='noiseRange') {
+          const fields=Buffer.from(lab.sim.read(r.a1,6));
+          sample.fields=[0,2,4].map(o=>fields.readInt16LE(o));
+        }
+        if (site==='noiseDispatch') {
+          sample.destination=r.d0&65535;
+          sample.command=r.d1>>>0;
+          const payload=Buffer.from(lab.sim.read(r.a0+52,6));
+          sample.fields=[0,2,4].map(o=>payload.readInt16LE(o));
+        }
+        if (site==='noiseReturn') sample.result=r.d0&65535;
         if (site==='geometry') sample.index=r.d0&255;
         if (site==='sensorSelector') sample.selector=r.d2&255;
         if (site==='encoderPair') sample.bps=lab.sim.u32(r.a3);
         if (site==='rateSum') sample.d3=r.d3>>>0;
+        if (site==='afterLuma') {
+          const output=lab.sim.u32((r.d3+12)>>>0);
+          const lut=output && lab.sim.u32((output+3828)>>>0);
+          if (lut) sample.lumaDigest=hash(Buffer.from(lab.sim.read(lut,512)));
+        }
         const key=JSON.stringify(sample);
         const old=modeTrace.find(row=>row.key===key);
         if (old) old.hits++;
@@ -129,16 +176,37 @@ try {
     phase='configured';
   }
   const observations=[];
+  let picker;
   function observeSettings(stage) {
     if (!probe) return;
-    const values=[2131,1361,1288,897,901].map(id=>s.get(id));
-    const profile=stage==='configured'?undefined:readProfile(s,cfg.film);
+    const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
+    const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
     observations.push({stage,values,profile,ns:now()});
-    writeFileSync(join(output,'pipeline.json'),JSON.stringify({retainRange:!!cfg.retainRange,
+    writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,retainRange:!!cfg.retainRange,
       hostGrade:cfg.model===true,observations},null,2));
     console.log(stage,values);
   }
   observeSettings('configured');
+  if (standard) {
+    phase='standard';
+    s.switch_input('creative_dial',2);
+    ca.pump(); idle(1500);
+    if (cfg.standardStep) {
+      const click=key=>{
+        s.key(key,'down'); ca.pump(); idle(150);
+        s.key(key,'up'); ca.pump(); idle(800);
+      };
+      const initial=s.get(898);
+      click('s1'); click('ok'); click('ok');
+      const state=lab.state_names.get(lab.state());
+      console.log('standard picker',state);
+      if (!state?.includes('PICTUREMODE')) throw Error('No picture mode picker');
+      click(cfg.standardStep);
+      ffStill('standard-picker',screen().yuv);
+      click('ok'); click('s1');
+      picker={state,initial,step:cfg.standardStep};
+    }
+  }
   const selection = menuMode && pickFilm(s,idle,cfg.film,boot.names,()=>ffStill('picker',screen().yuv),cfg.recall);
   const menu = selection?.evidence;
   if (menu) console.log('Native selection',menu);
@@ -156,10 +224,10 @@ try {
     const i = step();
     if (index !== i) {
       let buf = Buffer.alloc(size);
-      if (readSync(fd,buf,0,size,i*size)!==size) throw Error('Short frame');
+      if (readSync(fd,buf,0,size,(i%available)*size)!==size) throw Error('Short frame');
       if (grade) {
-        graded = grade(i,buf);
-        buf = displayFrame(graded.data);
+        graded = grade(i,wide ? new Uint16Array(buf.buffer,buf.byteOffset,buf.length/2) : buf);
+        buf = displayFrame(graded.data,wide);
       }
       rows = Array.from({length:h},(_,y)=>buf.subarray(y*w*2,(y+1)*w*2));
       index = i;
@@ -235,7 +303,7 @@ try {
   if (menu) menu.atStart=selection.check();
   if (grade) {
     const {cardImage} = await load('src/lab/sdcard.mjs');
-    recorder = await startRecorder(load,cardImage(s.storage.card),output,fps,codec);
+    recorder = await startRecorder(load,cardImage(s.storage.card),output,fps,codec,1,wide);
   }
   const start = now();
   for (let i=0;i<count;i++) {

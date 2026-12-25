@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-20
+through: 2026-12-25
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -8,6 +8,9 @@ through: 2026-12-20
 Our looks and films apply to photos only. Video and S&Q stay stock: no films put back, no split toning, no curves, no Glow. This holds from v0.30.4 on (the two fixes below were camera-tested on branch builds, then released) and is unchanged in the newest release, v0.41-beta9 (b9.1). A movie started from the photo switch position is also stock, for a reason not known.
 
 ## Now
+
+Movie Noise Filter reaches command 16 on queue 0x2001 under both codec settings in the emulator. Pixel effects are unknown. [Trace](../2026-12-25-movie-noise-filter-command-trace.md)
+
 - In video and S&Q, nothing puts films back at the first half-press. Fixed in VF1 and VF2 (camera-tested, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - `rc_go` does no film work while `ss_photo` is 0. A dial turn or Recall made in video is done at the next photo look (emulator, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - Photo after video, and photo to video to photo while on, keep the film with its photos looking right (camera-tested, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).

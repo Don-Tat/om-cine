@@ -1,0 +1,102 @@
+# OM-3 detail measurements and firmware settings
+
+## Why a global sharpness boost is risky
+
+The 8-bit originals have lower high-frequency energy in the center but
+**narrower transitions and larger halos on the left post**. The latter
+is consistent with existing edge emphasis. It does not establish that
+the camera itself creates the halo. Focus, framing, noise reduction,
+backlighting and transfer function all vary or remain uncontrolled.
+
+| Original | Format | Usable edge frames | Median 80–20% width (px) | Median overshoot | Median center texture |
+|---|---|---:|---:|---:|---:|
+| PC251490 | AVC | 29/31 | 2.94 | 14.23% | 5.63 |
+| PC251491 | AVC | 25/31 | 2.57 | 12.20% | 5.69 |
+| PC251502 | HEVC | 25/31 | 4.14 | 5.68% | 8.59 |
+| PC251503 | HEVC | 31/31 | 3.03 | 3.40% | 7.61 |
+
+Measurements use native luma, without display conversion. Every eighth
+frame from 0 through 240 supplies 35 eight-row averages at y=320…599.
+The strongest four-pixel drop near the left post locates the edge in
+each strip. Median flanks estimate the step. The method rejects contrast
+below 32/255 and ambiguous crossings. Cycling lights sometimes obscure
+the edge, so at least 18 valid strips are required per edge frame.
+Overshoot is relative to the local step. Texture is the 512-square center
+Laplacian RMS in 255-code units on all 31 frames. These are scene
+measurements, not a calibrated lens resolution test.
+
+### Same-pixel control
+
+Both Main 10 originals were decoded and encoded as full-range AVC at
+the same resolution and cadence, retaining BT.2020 tags. Resulting video
+payload rates were 99.67 and 99.27 Mbps. In paired frames the median
+width increased 0.039 px for PC251502 and 0.002 px for PC251503.
+Overshoot changed +0.009 and +0.082 percentage points. Center texture
+increased 0.203 and 0.420. Compression can introduce detail-like noise.
+This desktop transcode tests one additional conversion after HEVC
+compression. It cannot reproduce the sensor, ISP or camera AVC encoder.
+
+Run from devkit/om-cine with PyAV, NumPy, FFmpeg and ffprobe. Set MEDIA
+to the folder containing the unmodified camera originals.
+
+```sh
+controls=$(mktemp -d)
+for n in 1502 1503; do
+  ffmpeg -n -i "$MEDIA/PC25$n.MOV" -map 0:v:0 -t 11.5115 \
+    -vf 'scale=in_range=full:out_range=full,format=yuv420p' \
+    -c:v libx264 -preset fast -threads 5 -b:v 100M -color_range pc \
+    -color_primaries bt2020 -color_trc bt2020-10 -colorspace bt2020nc \
+    -an "$controls/PC25$n-control.mp4"
+done
+python3 edge_response.py "$MEDIA" --controls "$controls"
+python3 packet_audit.py "$MEDIA"/PC25{1490,1491,1494,1495,1496,1497,1498,1499,1502,1503}.MOV
+```
+
+All ten MOVs had regular presentation intervals at 24000/1001 fps
+after reordering video packets. Payload averages were 96.80–100.69 Mbps
+for AVC and 72.94–73.07 Mbps for HEVC. The initial coded VUI indicated
+full range and primaries/transfer/matrix 1/1/1 or 9/14/9 respectively.
+No matching container color box was found by clip.py. FFmpeg reported
+a missing referenced chapter track. Video timing does not rule out
+duplicated pixels or identify sensor capture speed.
+
+## Firmware-driven controls
+
+The original preview read 904+k as sharpness. In the tested bank this
+is a zero-valued stock slider. The film's own signed sharpness comes from
+LOOKS record +52, copied by pf_bt to active slot +54. The new renderer
+uses the latter and logs both. Portra 400 reads −1 and Ektar 100 reads
++1. White balance shift uses +26/+27 when (+25 & 0x81) equals 1.
+Portra reads (+1,+1), Ektar (−1,0). This applies a host approximation
+to already-developed footage. It does not change the camera WB mode.
+The 0x603e767f sharpness site was not observed in the three short film
+runs. Slot contents alone do not demonstrate a camera-side effect.
+
+### Noise Filter Off and High
+
+Use the matching LOOKS and CURVES files with the [movie lab](MOVIE-RESULTS.md).
+Each plan changes only film 1's Noise Filter in the temporary card copy
+and recomputes the associated file and record checksums. The source card
+remains unchanged. Host grading is disabled. The host codec stays HEVC.
+
+```sh
+for plan in noise-avc-off noise-avc-high noise-hevc-off noise-hevc-high; do
+  node live.mjs "$EMU" input.mp4 "run-$plan" "$plan.json" || exit 1
+done
+python3 verify_noise.py .
+```
+
+Each REC observed key 0x9719 once at s_nr, returning to 0x603c803f.
+At 0x603c8044 the signed value was −2 for Off and +1 for High.
+The buffer at 0x603c8050 held three signed halfwords at offsets
+52/54/56, respectively [−2,−2,1] and [1,−2,1] under both codec settings.
+The latter two fields are consistent with bounds. None of the 30 center
+digests changed in either comparison. The [dispatch trace](../../research/notes/2026-12-25-movie-noise-filter-command-trace.md) follows the same fields into command 16 on queue 0x2001. All four calls returned zero. Its downstream consumer and any recorded image
+effect are still unknown. Noise filtering remains unmodeled.
+
+For a camera comparison, lock focus, exposure, white balance and framing
+on a static scene with a slanted edge and low-contrast texture. Include
+a frame border reference. Record both codecs with the same supported
+settings and change just one control per pair. Confirm matched field of
+view before comparing local edge widths. The post coordinates in
+edge_response.py apply only to the supplied ornament scene.

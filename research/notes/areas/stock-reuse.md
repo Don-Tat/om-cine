@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-23
+through: 2026-12-25
 ---
 
 # Stock routines and assets we can reuse
@@ -181,3 +181,6 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x612926ad | hook_caq | The AF target step 0x612926b2's key: mov d2,d0; extbu d0; ret [d2,d3,a2],32. | cr_akq gives the step the crop's key (also at the half-size area, setting 34). | crop.s |
 | 0x6129ba07 | hook_pmod | COLOR profile changed?: clr d3, mov 0x6037ec10,a2. | fl_pmod makes a COLOR holding a film follow its own settings flag, else ed_pmod. | editor.s |
 | 0x612a8db3 | hook_tch | A touch re-arms the idle timer: call 0x612970e8,[d2,d3],12 (d0 timer id, d1 ms). | s_tch extends Picture Mode's touch timer from 8000 to 30000 ms. | editor.s |
+
+
+E147 movie dispatch (analysis and emulator observations only). Property getter 0x607187cf, d0 key 0x9719, return at 0x603c803f, signed value in d0 at 0x603c8044, range at 0x603c8050. Call at 0x603c808f to 0x60700fb4 with d0 destination, d1 command, a0 block. At 0x603c8096 d0 low half is status, MDR 0x60700ff7. Inner 0x60318f36 takes the same arguments plus a1 reply queue and routes to 0x6004f58e for cross-core sends. Inner returns and clobbers unknown. [Trace](../2026-12-25-movie-noise-filter-command-trace.md)

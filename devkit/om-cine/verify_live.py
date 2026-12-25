@@ -88,6 +88,23 @@ def require_clean_stop(report):
         raise ValueError('Less than two seconds observed after stop')
 
 
+def verify_wide(pipeline, frames):
+    source = pipeline['source']
+    required = dict(codec_name='hevc', profile='Main 10', pix_fmt='yuv420p10le',
+                    width=3840, height=2160, color_space='bt2020nc', color_transfer='bt2020-10',
+                    color_primaries='bt2020', color_range='pc', avg_frame_rate='24000/1001')
+    if not pipeline['hostGrade'] or not pipeline['retainRange'] or any(
+            source.get(k) != v for k,v in required.items()):
+        raise ValueError('Expected graded Main 10 source')
+    period = pipeline['available']
+    if type(period) is not int or not 2 <= period <= len(frames):
+        raise ValueError('Invalid wide source length')
+    if period < len(frames) and not pipeline['loop']:
+        raise ValueError('Unannounced source loop')
+    if any(row['input'] != frames[i % period]['input'] for i,row in enumerate(frames)):
+        raise ValueError('Rendered input changed on replay')
+
+
 def verify_pipeline(report, pipeline):
     rows = pipeline['observations']
     if [r['stage'] for r in rows] != ['configured','selected','started','lastFrame','standby']:
@@ -97,12 +114,27 @@ def verify_pipeline(report, pipeline):
     rec = report['recording']
     if not a < b < rec['t0'] <= c <= frames[0]['ns'] < frames[-1]['ns'] <= d < rec['stopped'] <= e:
         raise ValueError('Invalid pipeline times')
-    slot = 54 + (report['menu']['number'] - 1)//5
-    expected = [int(pipeline['retainRange']),0,9,901]
-    profile = rows[1]['profile']
-    if rows[0]['values'][:4] != expected or not profile or any(
-            row['values'] != expected+[slot] or row['profile'] != profile for row in rows[1:]):
-        raise ValueError('Codec, range or profile changed')
+    if pipeline.get('wide'):
+        verify_wide(pipeline, frames)
+    if pipeline.get('standard'):
+        expected = [int(pipeline['retainRange']),0,9]
+        mode = rows[1]['values'][-1]
+        picker = pipeline.get('picker')
+        if picker and (picker['initial'] != rows[0]['values'][-1] or picker['initial'] == mode
+                       or 'PICTUREMODE' not in picker['state'] or picker['step'] not in ('left','right')):
+            raise ValueError('Standard picker did not change the selection')
+        if (report.get('menu') or report.get('control') != 'caduceus-card' or pipeline['hostGrade']
+                or rows[0]['values'][:4] != expected+[901] or type(mode) is not int
+                or not 0 <= mode < 8 or any(row['values'] != expected+[898,mode]
+                    or 'profile' in row for row in rows[1:])):
+            raise ValueError('Standard mode or codec not retained')
+    else:
+        slot = 54 + (report['menu']['number'] - 1)//5
+        expected = [int(pipeline['retainRange']),0,9,901]
+        profile = rows[1]['profile']
+        if rows[0]['values'][:4] != expected or not profile or any(
+                row['values'] != expected+[slot] or row['profile'] != profile for row in rows[1:]):
+            raise ValueError('Codec, range or profile changed')
     grade = 'firmware-model' if pipeline['hostGrade'] else None
     if any(f['film'] != grade or not f['input'] or not f['center'] for f in frames):
         raise ValueError('Missing frame evidence or incorrect host grade')
@@ -111,8 +143,10 @@ def verify_pipeline(report, pipeline):
 def verify(directory, strict=False):
     report = json.loads((directory/'trace.json').read_text())
     count = validate(report)
+    pipeline = {}
     if report.get('probe'):
-        verify_pipeline(report, json.loads((directory/'pipeline.json').read_text()))
+        pipeline = json.loads((directory/'pipeline.json').read_text())
+        verify_pipeline(report, pipeline)
     files = ['before.png', 'display.mp4', 'after.png']
     if report.get('menu') and report['menu'].get('state') not in ('saved-art','saved-color'):
         files.append('picker.png')
@@ -128,7 +162,7 @@ def verify(directory, strict=False):
     for name in files:
         stream, = json.loads(subprocess.check_output([
             'ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v',
-            '-show_entries', 'stream=width,height,nb_read_frames,avg_frame_rate,codec_name,profile,pix_fmt',
+            '-show_entries', 'stream=width,height,nb_read_frames,avg_frame_rate,codec_name,profile,pix_fmt,color_range,color_space,color_transfer,color_primaries',
             '-of', 'json', str(directory/name)]))['streams']
         video = name.endswith('mp4')
         expected = (640, 360) if name == 'clean.mp4' else (900, 600)
@@ -138,6 +172,9 @@ def verify(directory, strict=False):
             raise ValueError(f'Unexpected decoded count in {name}')
         if name == 'clean.mp4':
             codec = report['card'].get('codec', 'h264')
+            if pipeline.get('wide') and (codec != 'hevc' or stream.get('color_range') != 'tv'
+                    or any(stream.get(k) != 'bt709' for k in ('color_space','color_transfer','color_primaries'))):
+                raise ValueError('Expected limited-range BT.709 wide preview')
             if stream['codec_name'] != codec:
                 raise ValueError('Unexpected encoder')
             if codec == 'hevc' and (stream['profile'], stream['pix_fmt']) != ('Main 10', 'yuv420p10le'):

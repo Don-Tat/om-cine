@@ -1,5 +1,6 @@
 // Addresses are specific to the pinned CINE-002 baseline ELF.
 import {readFileSync} from 'node:fs';
+import {crc32} from 'node:zlib';
 import {createHash} from 'node:crypto';
 
 function checked(bytes, digest) {
@@ -7,22 +8,43 @@ function checked(bytes, digest) {
   return bytes;
 }
 
-export async function menuBoot(load) {
+const builds={
+  baseline:'8a71292f8ca96150d1f775c2659caded5b52e801371b1b94d5459d9cfba65d71',
+  'mac-arm64':'1c27255ce434192b3251a7310240fbc7ee71345dfe232befca201be4e9a73884'
+};
+
+export async function menuBoot(load,noiseTrial) {
+  const build=process.env.OM_CINE_BUILD ?? 'baseline';
+  if (!Object.hasOwn(builds,build)) throw Error('Unknown emulator build');
   const {expandImage}=await load('src/fw/expand.mjs');
   const {cardFromImage}=await load('src/lab/sdcard.mjs');
   const {openVolume}=await load('refs/volume.mjs');
   const {CA_TASK_ENTRIES}=await load('src/lab/camapp.mjs');
-  const image=checked(readFileSync(process.env.OM_CINE_MAIN),
-    '8a71292f8ca96150d1f775c2659caded5b52e801371b1b94d5459d9cfba65d71');
+  const image=checked(readFileSync(process.env.OM_CINE_MAIN),builds[build]);
   const card=cardFromImage(new Uint8Array(readFileSync(process.env.OM_CINE_CARD)));
   const volume=openVolume((lba,n)=>card.read(lba,n));
   const {openCardFs,cardDevice}=await load('src/lab/cardfs.mjs');
   if (volume.find('OM3MOD/DEBUG.TXT')) openCardFs(cardDevice(card)).rm('OM3MOD/DEBUG.TXT');
   const bank=checked(Buffer.from(volume.data(volume.find('OM3MOD/LOOKS.BIN'))),
     'ee3f1bdef6083ffcfbf88e1c9617adbea10af0594d03424214baf5ed1cd70365');
+  if (noiseTrial!==undefined) {
+    // Only film 1 in the detached virtual card. Preserve its curve/film binding.
+    if (![3,4].includes(noiseTrial)) throw Error('Expected Off or High');
+    const curves=checked(Buffer.from(volume.data(volume.find('OM3MOD/CURVES.BIN'))),
+      '4c009f9c0e2f62f00bf5eb994b13c031ce34d3f2f2f7526d5d563ba8ac352291');
+    bank[32+49]=noiseTrial;
+    bank.writeUInt32LE(crc32(bank.subarray(12)),8);
+    curves.writeUInt32LE(crc32(bank.subarray(32,96)),32);
+    curves.writeUInt32LE(crc32(curves.subarray(12)),8);
+    const fs=openCardFs(cardDevice(card));
+    for (const [path,bytes] of [['OM3MOD/LOOKS.BIN',bank],['OM3MOD/CURVES.BIN',curves]]) {
+      fs.rm(path);
+      fs.put(path,bytes);
+    }
+  }
   const names=Array.from({length:20},(_,i)=>bank.toString('ascii',1312+16*i,1328+16*i).split('\0')[0]);
   CA_TASK_ENTRIES.push(0x50f680b0); // lg_wk, same debug writer as the baseline test harness
-  return {names,env:{rom:expandImage(new Uint8Array(image)),card:{open:()=>card,save:()=>{}}}};
+  return {names,mainHash:builds[build],env:{rom:expandImage(new Uint8Array(image)),card:{open:()=>card,save:()=>{}}}};
 }
 
 export function selectedFilm(value,slots,names) {
@@ -85,10 +107,10 @@ export function dialControl(rom, policy) {
 }
 
 // Only the synchronous REC stop transaction may use the stock equal branch.
-// E147 position 2 has no confirmed family. Leave unknown positions alone.
+// Position 2 resolved to standard family 898 in both E147 codec probes.
 export function skipDialWrite(stop, current, position, before, requested) {
   return !!stop && stop.take===current && Number.isFinite(current?.stopped) &&
     position===stop.position && Number.isInteger(position) &&
-    Number.isInteger(requested) && [988,901,null,899,900][position]===requested &&
+    Number.isInteger(requested) && [988,901,898,899,900][position]===requested &&
     before===(stop.mapping?.position===position ? stop.mapping.family : requested);
 }
