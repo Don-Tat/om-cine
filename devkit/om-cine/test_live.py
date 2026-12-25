@@ -152,6 +152,23 @@ class StandardTests(unittest.TestCase):
 
 
 class CaptureChecks(unittest.TestCase):
+    def test_rate_matches_native_request(self):
+        from verify_headers import check_rate
+        fields = [0]*16
+        fields[11] = 1
+        rate = dict(input=fields,bps=75_000_000,readOffsets=[44])
+        rows = [dict(phase='record',site='rateRequest',caller='604763f9',fields=fields.copy(),hits=1),
+                dict(phase='record',site='rateLookup',value=2,hits=1),
+                dict(phase='record',site='rateSum',d3=75_000_000,hits=1)]
+        check_rate(rows,1,rate)
+        rows[0]['fields'][11] = 0
+        with self.assertRaises(ValueError):
+            check_rate(rows,1,rate)
+        rows[0]['fields'][11] = 1
+        rows[1]['value'] = 65535
+        with self.assertRaises(ValueError):
+            check_rate(rows,1,rate)
+
     def test_movie_header_keeps_mode_and_codec(self):
         from verify_headers import check_pair
         header = bytearray(56)

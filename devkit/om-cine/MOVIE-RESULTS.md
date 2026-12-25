@@ -21,8 +21,15 @@ in one output directory. From the kit directory, check the results with
 ```sh
 python3 verify_headers.py "$OUT"
 python3 verify_noise.py "$OUT"
-node native-stages.mjs "$EMU" "$OUT"/run-{standard,picker,noise}-*/pipeline.json
+node native-stages.mjs "$EMU" "$OUT"/run-{standard,picker,noise}-*/pipeline.json > "$OUT/native.json"
+python3 verify_headers.py "$OUT" "$OUT/native.json"
 ```
+
+The [recorder field tests](../../research/notes/2026-12-25-movie-recorder-fields-and-rate-input.md)
+compare one change at a time. Stock code wrote picture mode at +196,
+Noise Filter at +352 and codec at +444. Only the first 14 bytes of the
+16-byte rate requests matched the booted controls. The independent
+rate calculation agreed for both codecs. Pixel processing remains unverified.
 
 ## Evidence from E147
 

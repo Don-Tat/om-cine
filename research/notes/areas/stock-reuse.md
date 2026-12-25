@@ -192,3 +192,5 @@ E147 isolated emulator calls 0x604841de and 0x6048981e take a0 envelope and stop
 E147 emulator selector 0x6046f94a takes a0 packet and returns low d0 status at 0x60489adc. Separate stop at 0x608be278 checks d0,d1,a0,a1. Assume all registers clobbered at early stop. [Movie selector replay](../2026-12-25-movie-selector-replay-after-packet-copy.md)
 
 E147 emulator 0x60487516 takes a0 input and a1 output. Clock signature helper 0x60070b4c takes d0 42. Returns unused, assume volatile registers clobbered. Wrapper 0x6048981e returned low d0 zero with the observed header. [Movie header](../2026-12-25-movie-mode-and-codec-header.md)
+
+E147 recorder 0x6047009f (a0 destination, a1 packet, d0 auxiliary), helper 0x6046fc06 (a0 packet, a1 scratch), returns unused. Setup 0x6046efba (a0 scratch, a1 packet) stopped at 0x6053c36d, lookup observed at 0x6053c378. Arithmetic 0x6053c1bd (a0 request) stopped at 0x6053c32d. Assume volatile registers clobbered and all at stops. [Recorder fields](../2026-12-25-movie-recorder-fields-and-rate-input.md)

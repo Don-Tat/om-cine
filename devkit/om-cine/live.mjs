@@ -118,6 +118,7 @@ try {
   if (modeTrace) {
     if (!menuMode && control!=='caduceus-card') throw Error('Use the pinned Caduceus build for mode tracing');
     for (const [pc,site] of [[0x604ad64b,'geometry'],[0x6053c32d,'rateSum'],
+        [0x6053c36d,'rateRequest'],[0x6053c378,'rateLookup'],
         [0x6053e6d8,'encoderPair'],[0x603126d2,'sensorSelector'],
         ...(probe ? [[0x60f4d952,'filmSwitch'],[0x619a968f,'profileLoad'],[0x60f6df64,'curveLoad'],
           // Native development sequence documented in livetone.s and editor.s (tone).
@@ -157,6 +158,8 @@ try {
         if (site==='geometry') sample.index=r.d0&255;
         if (site==='sensorSelector') sample.selector=r.d2&255;
         if (site==='encoderPair') sample.bps=lab.sim.u32(r.a3);
+        if (site==='rateRequest') sample.fields=Array.from(lab.sim.read(r.a0,16));
+        if (site==='rateLookup') sample.value=r.d0&65535;
         if (site==='rateSum') sample.d3=r.d3>>>0;
         if (site==='afterLuma') {
           const output=lab.sim.u32((r.d3+12)>>>0);

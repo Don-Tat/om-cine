@@ -19,7 +19,23 @@ def check_pair(rows, codec, mode):
     return headers
 
 
-def compare(root):
+def check_rate(events, codec, rate):
+    # The booted caller and isolated setup agree through byte 13.
+    # The last two bytes differ, so retain both traces for inspection.
+    recording = [e for e in events if e['phase']=='record']
+    requests = [e for e in recording if e['site']=='rateRequest']
+    lookups = [e for e in recording if e['site']=='rateLookup']
+    if (not requests or sum(e['hits'] for e in requests)!=sum(e['hits'] for e in lookups)
+            or any(e['value']!=2 for e in lookups)
+            or any(e['caller']!='604763f9' or len(e['fields'])!=16
+                   or e['fields'][:14]!=rate['input'][:14] for e in requests)
+            or rate['input'][11]!=codec or 44 not in rate['readOffsets']
+            or rate['bps']!=(75_000_000 if codec else 100_000_000)
+            or {e['d3'] for e in recording if e['site']=='rateSum'}!={rate['bps']}):
+        raise ValueError('Movie rate trace mismatch')
+
+
+def compare(root, native=None):
     baseline = None
     for codec, name in enumerate(('avc','hevc')):
         for mode, plan in enumerate(('standard','picker'),1):
@@ -36,8 +52,17 @@ def compare(root):
             if baseline is not None and controls != baseline:
                 raise ValueError('Build, input or other header bytes differ')
             baseline = controls
+            if native is not None:
+                key = f'{codec}/898/{mode}'
+                group, = (r for r in native['replay'] if r['group']==key)
+                if (group['fields']!=state['observations'][2]['movieFields']
+                        or [r['state'] for r in group['results']]!=[4,6]):
+                    raise ValueError('Mismatched replay')
+                events = json.loads((folder/'modes.json').read_text())
+                for result in group['results']:
+                    check_rate(events,codec,result['rate'])
             print(name, plan, 'mode byte', mode+1, 'codec byte', codec)
 
 
 if __name__=='__main__':
-    compare(Path(sys.argv[1]))
+    compare(Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text()) if len(sys.argv)>2 else None)

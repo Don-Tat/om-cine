@@ -55,6 +55,65 @@ function check(mix) {
   assert.deepEqual(normalized,mixMatrix(mix).flat().map(x=>Math.round(x*128) || 0));
   return {mix,product,normalized};
 }
+// Direct setup call on the copied context. The normal booted lab does
+// not deliver MOV_COMMAND to CPU 2. Monitor CPU reads, not host copies.
+function rateProbe(packet) {
+  const lo=0xa32e9178, reads=[];
+  lab.sim.m.setWatchpoints([{id:1,lo,hi:lo+168,kind:1}],{onLog:r=>{
+    for (let i=0;i<r.size;i++) reads.push(r.addr+i-lo);
+  }});
+  let setup;
+  try {
+    setup=lab.call(0x6046efba-base+0x50000000,{a0:DATA+2048,a1:lo},null,
+      [0xf0,128],20000,new Set([0x6053c36d]));
+  } finally {
+    lab.sim.m.setWatchpoints([]);
+  }
+  assert.equal(setup.pc,0x6053c36d);
+  assert.ok(reads.includes(44));
+  const input=Buffer.from(lab.sim.read(setup.a0,16));
+  assert.equal(input[11],packet[44]);
+  // The standalone lab lacks the booted lookup. Call the rate arithmetic
+  // independently with exactly the input assembled by the stock setup.
+  const scratch=DATA+4096;
+  lab.sim.write(scratch,Buffer.alloc(32));
+  lab.sim.write(scratch,input);
+  const sum=lab.call(0x6053c1bd-base+0x50000000,{a0:scratch},null,
+    [0xf0,24],20000,new Set([0x6053c32d]));
+  assert.equal(sum.pc,0x6053c32d);
+  assert.equal(sum.d3,packet[44]?75000000:100000000);
+  return {input:Array.from(input),bps:sum.d3,readOffsets:[...new Set(reads)].sort((a,b)=>a-b)};
+}
+
+// Separate direct call to the recorder block builder with a blank auxiliary
+// structure. Hold all other inputs fixed for each one-field comparison.
+function recorderProbe(packet) {
+  const output=DATA+8192, source=DATA+9216, aux=DATA+10240;
+  function build(input) {
+    lab.sim.write(source,input);
+    lab.sim.write(aux,Buffer.alloc(324));
+    lab.sim.write(output,Buffer.alloc(472));
+    invoke(0x6047009f,{a0:output,a1:source,d0:aux},[0xf0,148]);
+    return Buffer.from(lab.sim.read(output,472));
+  }
+  const block=build(packet);
+  function compare(offset,value,expected) {
+    const alternate=Buffer.from(packet);
+    if (offset===160) alternate.writeInt16LE(value,offset);
+    else alternate[offset]=value;
+    const other=build(alternate);
+    const changed=Array.from(block.keys()).filter(i=>block[i]!==other[i]);
+    assert.deepEqual(changed,expected);
+  }
+  assert.equal(block.readInt16LE(352),packet.readInt16LE(160));
+  assert.equal(block[444],packet[44]?14:1);
+  assert.equal(block[196],({2:2,3:3,11:9})[packet[10]]);
+  compare(160,packet.readInt16LE(160)===1?-2:1,[352,353]);
+  compare(44,packet[44]^1,[444]);
+  if ([2,3].includes(packet[10])) compare(10,packet[10]^1,[196]);
+  return {mode:block[196],codec:block[444],noise:block.readInt16LE(352)};
+}
+
 // Synthetic queue envelope. Stop before the kernel enqueues anything.
 function moviePacket(state,noise,fields) {
   const b=Buffer.alloc(288);
@@ -128,7 +187,9 @@ function moviePacket(state,noise,fields) {
     selectorArgs=[args.d0,args.d1,args.a0,args.a1];
     assert.deepEqual(selectorArgs,[packet[40],fields.selector,4,3]);
   }
-  return {state,noise,queue:r.d0,command:21,packet,selectorArgs};
+  const recorder=fields?.header?recorderProbe(packet):undefined;
+  const rate=fields?.header?rateProbe(packet):undefined;
+  return {state,noise,queue:r.d0,command:21,packet,selectorArgs,rate,recorder};
 }
 function moviePacking(fields) {
   return (fields?[4,6]:[3,4,6]).map(state=>{
@@ -137,7 +198,8 @@ function moviePacking(fields) {
     const changed=Array.from(off.packet.keys()).filter(i=>off.packet[i]!==high.packet[i]);
     assert.deepEqual(changed,[160,161]);
     assert.deepEqual(off.selectorArgs,high.selectorArgs);
-    return {state,returned:!!fields?.header,selectorArgs:off.selectorArgs,queue:off.queue,command:off.command,receiverState:0,copiedBytes:168,changed};
+    assert.deepEqual(off.rate,high.rate);
+    return {state,recorder:[off.recorder,high.recorder].filter(Boolean),rate:off.rate,returned:!!fields?.header,selectorArgs:off.selectorArgs,queue:off.queue,command:off.command,receiverState:0,copiedBytes:168,changed};
   });
 }
 try {
