@@ -1,0 +1,30 @@
+# OM-Cine development tracker
+
+[Draft PR #1](https://github.com/Don-Tat/om-cine/pull/1) · [Run the experiments](README.md)
+
+| Milestone | Status | Evidence or next check |
+| --- | --- | --- |
+| Native Movie film picker | Verified in E147 | Picture Mode events and active slots checked for the tested films |
+| Stop and return to standby | Verified in scripted REC | One start and one stop per take, followed by at least two seconds of observation |
+| Creative Dial | Passed | Native MONO, COLOR Ektar 100, ART Portra 400 in the saved settings test |
+| Multi-clip session | Passed | Three independently decoded HEVC Main 10 movies, 50 frames each, one boot |
+| Virtual card retention | Passed | Three numbered movies verified against the cumulative snapshot, eight intermediate writes per take |
+| One-minute native UI recording | Passed | One REC interval of 60.56 emulated seconds, 900 display and host HEVC frames at 15 fps, 42 verified checkpoints and Portra 400 retained. A short source was looped. |
+| Persistent dial assignments | Passed via firmware settings API | Two fresh processes recalled both films from virtual NVRAM. Verified Ektar 100 recording on COLOR. Native assignment menu entry remains untested. |
+| HEVC and COLOR | Emulator experiment passed | Historical range rule retained range 0 and COLOR 54 or 55 through standby. Standard picture modes still need testing. |
+| Movie pixel response | Host model only | 0 of 30 center samples differed without grading, 30 of 30 with the firmware-driven preview. Native recording remains unverified. |
+| Camera codec selection | Estimate verified | 100 Mbps AVC and 75 Mbps HEVC at choice 9. Hardware encoder output remains unverified. |
+| Open gate | Research only | [48 geometry records](CAMERA-MODES.md) examined. No full-height REC path established. |
+
+The session test uses an 8-bit SDR input and host grading and encoding. The camera emulator handles controls, movie timing and live preview. Clean clips are saved through a detached virtual card. No physical camera tests were performed.
+
+## Endurance runs
+
+The five-minute runs use a synthetic moving bar and a fresh virtual card per codec. They exercise continuous host encoding, recoverable MP4 fragments and card readback. They do not measure physical card bandwidth, thermal limits, or five minutes of camera firmware activity.
+
+| Host codec | Duration | Frames | Verified intermediate writes | Result |
+| --- | ---: | ---: | ---: | --- |
+| HEVC Main 10 | 300 s | 4,500 | 97 | Passed |
+| H.264 High | 300 s | 4,500 | 101 | Passed |
+
+Both completed at 640×360 and 15 fps with a full independent decode. The last intermediate checkpoint in each run contained 4,410 frames. Finalization retained all 4,500. Intermediate counts depend on scheduling. Automated checks passed for 10 Node tests and 26 Python tests.
