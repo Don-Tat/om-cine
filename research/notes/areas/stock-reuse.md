@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Movie pools](../2026-12-27-movie-pools.md), emulator. Startup table 0x60718770 initializes pools before 0x6054244a. 0x60471cc9 a0 mode output via 0x60471bc3 d0, 0x6045cd8d d0 state setter, 0x60541de6 d0 handle a0 null returns release status. See note for ABI, globals and stops.
+
 - [Movie admission](../2026-12-27-movie-admission.md), emulator. 0x607025ed event caller passes primary +804 to 0x60702f9c. 0x603cf88e d0 kind predicate, 0x6070b65e a0 controls and 0x60458a43 a0 job lead to 0x60465479 mapping +718 via 0x60657290 to +706. Separate copy at 0x604639da. See note for ABI and stops.
 
 - [Full-height request](../2026-12-27-movie-height.md), emulator. 0x604595d0 d0 kind d1 selector and 0x6047196e a0 record return gate in d0. 0x6070d283 a0 request a1 temporary d0 ID builds gated geometry. See note for ABI.

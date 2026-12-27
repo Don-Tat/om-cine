@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie pools](../2026-12-27-movie-pools.md), emulator. Native allocation and mode assignment run through the builder. Mode 3 HEVC passed 1440 isolated stock requests. Full-height ID 1 does not increase slot spacing.
+
 - [Movie admission](../2026-12-27-movie-admission.md), emulator. Booted admission enabled. Native preparation and descriptor copy distinguish full-height ID 1 from four widescreen IDs.
 
 - [Full-height request](../2026-12-27-movie-height.md), emulator. ID 1 held 3912 lines in isolated AVC and HEVC requests but was absent from the selector sweep. No sensor validation.

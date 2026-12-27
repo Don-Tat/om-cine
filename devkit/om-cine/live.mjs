@@ -229,7 +229,7 @@ try {
     phase='configured';
   }
   const observations=[];
-  let picker, packetScratch, rangeScratch;
+  let picker, packetScratch, rangeScratch, modeScratch;
   function observeSettings(stage,sweep=false) {
     if (!probe) return;
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
@@ -277,6 +277,9 @@ try {
     const row={stage,values,profile,movieFields,ns:now()};
     row.formatRoute=lab.sim.read(0x62a6a0f5,1)[0];
     row.eventAdmission=lab.sim.read(0x62a6a008,1)[0];
+    modeScratch??=lab.alloc(new Uint8Array(8),4);
+    lab.call(0x60471cc9-0x60021020+0x50000000,{a0:modeScratch},null,[0x20,8],20000);
+    row.jobMode={source:lab.sim.read(0xa32e7f9c,1)[0],mode:lab.sim.read(modeScratch,1)[0]};
     // Isolated gate query with candidate kinds and selector 1, outside REC dispatch.
     row.formatGate=[10,11].map(d0=>lab.call(0x604595d0-0x60021020+0x50000000,
       {d0,d1:1},null,[0xe0,36],20000).d0);

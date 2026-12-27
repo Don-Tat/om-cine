@@ -45,8 +45,47 @@ function withFormatInputs(inputs,run) {
   }
 }
 
+// Eight firmware startup entries construct the buffer pools used by the job.
+// Model only the settings pointers required here. The booted reader supplies
+// the picture mode. The independent format gate input stays zero.
+const modeCell=DATA+120000;
+const pools={};
+function initMovieResources() {
+  for (let i=0;i<8;i++) invoke(lab.sim.u32(0x60718770+4*i),{},[0,0]);
+  const ptr=Buffer.alloc(4);
+  lab.sim.write(modeCell,Buffer.alloc(8));
+  ptr.writeUInt32LE(modeCell+4);
+  lab.sim.write(0xa32e8030,ptr);
+  ptr.writeUInt32LE(modeCell);
+  lab.sim.write(0xa32e7fd8,ptr);
+  lab.sim.write(0xa32e7f9c,Buffer.from([1]));
+}
+
+// No asynchronous consumer in isolated replay. Release each handle after
+// the builder and check both the availability count and the allocation mask.
+function releaseMovieResources(job) {
+  const selector=lab.sim.u32(job+364);
+  const ids=Buffer.from(lab.sim.read(job+10,10));
+  const handles=[0,2,4,6,8].map(i=>ids.readUInt16LE(i));
+  assert.deepEqual(handles.map(id=>id>>>8),[selector ? 92 : 7,45,0,113,114]);
+  for (const id of handles) {
+    if (!id) continue;
+    const index=id>>>8;
+    const pool=lab.sim.u32(0x606e21a4+8*index);
+    const capacity=lab.sim.u32(pool+24)&65535;
+    const free=()=>lab.sim.u32(pool+20)&65535;
+    assert.equal(free(),capacity-1);
+    assert.equal(lab.sim.u32(pool+4),1<<((id&255)-1));
+    assert.equal(invoke(0x60541de6,{d0:id,a0:0},[0xf0,40]).d0,0);
+    assert.equal(free(),capacity);
+    assert.equal(lab.sim.u32(pool+4),0);
+    pools[index]??={capacity,slotBytes:lab.sim.u32(pool+12),released:0};
+    pools[index].released++;
+  }
+}
+
 function segment(pc,regs,stack,stop) {
-  const r=lab.call(pc-base+0x50000000,regs,null,[0,0],1000,new Set([stop]),[CALLER,stack]);
+  const r=lab.call(pc-base+0x50000000,regs,null,[0,0],10000,new Set([stop]),[CALLER,stack]);
   assert.equal(r.pc,stop);
   return r;
 }
@@ -282,7 +321,7 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId,rep
     // invalid kind sentinel so the callback detects a format change.
     if (repeat) block.set(lab.sim.read(primary,804),4096);
     else lab.sim.write(0x62a6a240,Buffer.alloc(4,255));
-    block[1024+56+386]=pictureMode;
+    lab.sim.write(modeCell,Buffer.from([pictureMode]));
   }
   block.writeUInt32LE(dest,route===1 ? 4096+812 : 8192+360);
   lab.sim.write(start,block);
@@ -297,16 +336,15 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId,rep
       assert.deepEqual(lab.sim.read(controls+56+384,2),lab.sim.read(dest+90,2));
       // Optional isolated RAM experiment, after observing the stock choice.
       if (trialId!==undefined) lab.sim.write(controls+56+718,Buffer.from([trialId]));
-      const mapped=segment(0x60702816,{a2:controls,a3:prepared.a3,d2:prepared.d2,d3:prepared.d3},prepared.sp,0x6047edf5);
-      assert.equal(mapped.a3,controls+56);
-      // Stop before resource-dependent processing. Verify the later copy
-      // separately, then call the format builder on the same job.
+      const built=segment(0x60702816,{a2:controls,a3:prepared.a3,d2:prepared.d2,d3:prepared.d3},prepared.sp,0x6070293b);
+      assert.equal(built.a2,controls);
+      assert.equal(lab.sim.read(controls+56+386,1)[0],pictureMode);
+      releaseMovieResources(controls+56);
       descriptorField=checkDescriptorCopy(controls+56);
       assert.equal(descriptorField,trialId===1 ? 0 : 255);
       // Reset slots between isolated events. This does not model consumer release.
       invoke(0x607073dd,{},[0,0]);
-    }
-    invoke(0x60702964,{a0:start,a1:controls},[0xf0,76]);
+    } else invoke(0x60702964,{a0:start,a1:controls},[0xf0,76]);
     const selected=route===1 ? primary : alternate;
     return {
       descriptorField,changed:lab.sim.u32(controls)&65535,
@@ -327,6 +365,8 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId,rep
 // structures for the final predicate are synthetic. Keep the codec byte
 // separate from the picture mode used by cachedRangeJob.
 function rangeRecord(fields,formats,pictureMode,formatInputs) {
+  // Independent selector cases begin idle. Preserve state across frames.
+  invoke(0x6045cd8d,{d0:0},[0,0]);
   const [selector,codec,enable,member]=fields;
   const source=DATA+1024,dest=DATA+20480,aux=DATA+8192;
   const record=Buffer.alloc(148);
@@ -812,6 +852,7 @@ try {
     assert.deepEqual(readMatrix(DATA+32),normalize(input));
   }
   lab.install_base_stubs();
+  initMovieResources();
   // Let stock code assemble both callback tables, stopping before device setup.
   const tables=DATA+94000;
   segment(0x607017e3,{},tables,0x60701876);
@@ -819,7 +860,8 @@ try {
   const dispatch={handler:lab.sim.u32(0x62a6a634),callback:lab.sim.u32(0x62a6a538)};
   assert.deepEqual(dispatch,{handler:0x6070606b,callback:0x60701c9e});
   for (const path of paths) {
-    for (const {formatDispatch:r,formatGate,eventAdmission} of JSON.parse(readFileSync(path)).observations) {
+    for (const {formatDispatch:r,formatGate,eventAdmission,jobMode,movieFields} of JSON.parse(readFileSync(path)).observations) {
+      if (jobMode && movieFields) assert.deepEqual(jobMode,{source:1,mode:movieFields.header[10]});
       if (eventAdmission!==undefined) assert.equal(eventAdmission,1);
       if (formatGate) assert.deepEqual(formatGate,[0,0]);
       if (r) assert.deepEqual({handler:r.handler,callback:r.callback},dispatch);
@@ -866,6 +908,20 @@ try {
     }
   }
   assert.equal(new Set(gamma.map(row=>row.curves.join(','))).size,12);
+  // Replay standard-range observations using the measured mode and codec.
+  // The range-record selector is synthetic here, distinct from header[0].
+  const standardJobs=[];
+  for (const path of traceGamma ? [] : paths) {
+    const {observations}=JSON.parse(readFileSync(path));
+    const row=observations.find(r=>r.stage==='started');
+    if (!row?.jobMode || !row.movieFields || row.movieFields.header[14]!==0) continue;
+    const mode=row.jobMode.mode, codec=row.movieFields.header[44];
+    if (standardJobs.some(j=>j.mode===mode && j.codec===codec)) continue;
+    const result=withFormatInputs(row.formatInputs,()=>rangeRecord([1,codec,0,254],formats,mode,row.formatInputs));
+    assert.equal(result.jobKey,mode);
+    const {stockMinute}=result.selections.find(s=>s.kind===10 && s.rate===24);
+    standardJobs.push({mode,codec,...stockMinute});
+  }
   const gammaTraces=traceGamma ? paths.map(path=>{
     const events=JSON.parse(readFileSync(resolve(path,'../modes.json')));
     const {observations}=JSON.parse(readFileSync(path));
@@ -880,7 +936,7 @@ try {
       const sweep=JSON.parse(readFileSync(resolve(path,'../sweep.json')));
       const members=header[44] ? [254,255,253,252,251,0] : [254,255,252,251,0];
       assert.deepEqual(sweep.map(row=>row.stage),members.map(n=>'range'+n));
-      report.sweep=sweep.map(({stage,movieFields,formatInputs},i)=>{
+      report.sweep=sweep.map(({stage,movieFields,formatInputs,jobMode},i)=>{
         const index=movieFields.header[14];
         assert.equal(index,[0,254,255,253,252,251].indexOf(members[i]));
         assert.equal(movieFields.header[44],header[44]);
@@ -888,7 +944,8 @@ try {
         assert.deepEqual(keys,[11,2]);
         const group=movieFields.rangeGroup;
         assert.deepEqual(group,index ? [1,Number(stage.slice(5))] : [0,254]);
-        const mode=movieFields.header[10];
+        const mode=jobMode?.mode??movieFields.header[10];
+        if (jobMode) assert.deepEqual(jobMode,{source:1,mode:movieFields.header[10]});
         const records=movieFields.rangeRecords;
         assert.deepEqual(records,[0,1].map(selector=>[selector,header[44],...group]));
         for (const selector of [0,1]) {
@@ -903,7 +960,7 @@ try {
           const reference=gamma.find(g=>g.mode===mode && g.range===index && g.variant===variant);
           assert.deepEqual(gammaProbe(mode,index,variant,jobKey),reference);
         }
-        return {stage,index,keys,group,formatInputs,decisions,jobKey:jobKey.readUInt16LE(2)};
+        return {stage,index,keys,group,formatInputs,jobMode,decisions,jobKey:jobKey.readUInt16LE(2)};
       });
       report.setupHits=events.filter(e=>e.site==='rangeSetup').reduce((n,e)=>n+e.hits,0);
       report.rangeHits=events.filter(e=>e.site==='rangeKey').reduce((n,e)=>n+e.hits,0);
@@ -943,7 +1000,7 @@ try {
     Array.from({length:8},(_,i)=>start+i))]);
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,selection,dispatch,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,selection,dispatch,pools,standardJobs,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }
