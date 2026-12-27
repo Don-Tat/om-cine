@@ -61,20 +61,39 @@ function check(mix) {
   assert.deepEqual(normalized,mixMatrix(mix).flat().map(x=>Math.round(x*128) || 0));
   return {mix,product,normalized};
 }
+function rangeJob(mode,range,gate,override,flag,mask) {
+  const input=Buffer.alloc(4096);
+  input[386]=mode;
+  input[914]=range;
+  input[218]=gate;
+  input[751]=override;
+  input[830]=flag;
+  input[908]=mask;
+  lab.sim.write(DATA+4096,input);
+  // Stop after the key store. Later steps require peripherals outside HLE.
+  const result=lab.call(0x6046b5e0-base+0x50000000,{a0:DATA+4096},null,[0xb0,92],100000,
+    new Set([0x6046bd2f]));
+  assert.equal(result.pc,0x6046bd2f);
+  const forced=gate===1 && !range && !override && !(flag===1 && (mask&4));
+  assert.equal(result.d2,Number(forced));
+  const key=forced ? 2 : range>=1 && range<=5 ? 1999+range : mode;
+  assert.equal(lab.sim.u32(result.a2+8),key<<16);
+  return Buffer.from(lab.sim.read(result.a2+8,4));
+}
+
 // Synthetic adapter. The REC header and the development descriptor have
 // different layouts. No delivery from the recorder to this stage is assumed.
 function gammaProbe(mode,range,variant) {
+  const jobKey=rangeJob(mode,range,1,1,0,0);
   const req=DATA+4096,out=DATA+16384;
   const b=Buffer.alloc(32768);
   b.writeUInt32LE(req,4);
   b.writeUInt32LE(out,12);
-  b.writeUInt16LE(mode,256);
-  b[262]=range;
+  jobKey.copy(b,4096+8);
   b.writeUInt16LE(4096,4096+14);
   b.writeUInt16LE(2048,4096+36);
   b[4096+56]=variant;
   lab.sim.write(DATA,b);
-  invoke(0x604a6787,{a0:req+8,a1:DATA+256},[0x30,8]);
   const key=range ? 1999+range : mode;
   assert.equal(lab.sim.u32(req+8),key<<16);
   const word=Buffer.alloc(4);
@@ -391,6 +410,14 @@ try {
     invoke(0x605144ef,{a0:DATA+32,a1:DATA},[0xf0,20]);
     assert.deepEqual(readMatrix(DATA+32),normalize(input));
   }
+  lab.install_base_stubs();
+  let rangeChecks=0;
+  for (const mode of [2,3,11]) for (const range of [0,1,2,3,4,5,6,255])
+    for (const gate of [0,1]) for (const override of [0,1])
+      for (const flag of [0,1]) for (const mask of [0,4]) {
+        rangeJob(mode,range,gate,override,flag,mask);
+        rangeChecks++;
+      }
   const gamma=[];
   for (const mode of [2,3,11]) {
     for (let range=0;range<=5;range++) {
@@ -404,7 +431,20 @@ try {
     const events=JSON.parse(readFileSync(resolve(path,'../modes.json')));
     const {observations}=JSON.parse(readFileSync(path));
     const {header}=observations.find(r=>r.stage==='started').movieFields;
-    return checkGammaTrace(events,header,gamma);
+    const report=checkGammaTrace(events,header,gamma);
+    if (events.some(e=>e.phase.startsWith('range'))) {
+      const sweep=JSON.parse(readFileSync(resolve(path,'../sweep.json')));
+      assert.deepEqual(sweep.map(row=>row.stage),[254,255,253,252,251,0].map(n=>'range'+n));
+      report.sweep=sweep.map(({stage,movieFields},i)=>{
+        const index=movieFields.header[14];
+        assert.equal(index,(i+1)%6);
+        const keys=events.filter(e=>e.phase===stage && e.site==='gammaKeyResult').map(e=>e.key>>>16);
+        assert.deepEqual(keys,[11,2]);
+        return {stage,index,keys};
+      });
+      report.rangeHits=events.filter(e=>e.site==='rangeKey').reduce((n,e)=>n+e.hits,0);
+    }
+    return report;
   }) : [];
   const selectors=[];
   let builderChecks=0, filmChecks=0, orderSensitive=0;
@@ -437,10 +477,9 @@ try {
   assert.ok(orderSensitive>0);
   assert.deepEqual(selectors,[1,2,3,4,...[145,161,177].flatMap(start=>
     Array.from({length:8},(_,i)=>start+i))]);
-  lab.install_base_stubs();
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

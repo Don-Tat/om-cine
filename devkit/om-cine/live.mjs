@@ -35,6 +35,8 @@ const boot = menuMode || control ? await menuBoot(load,cfg.noiseTrial) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const probe=cfg.pipeline===true;
 const standard=cfg.standard===true;
+if (cfg.gammaSweep && (!standard || !cfg.standardGroup || cfg.standardStep))
+  throw Error('Gamma sweep requires grouped standard HEVC without a picker step');
 if (cfg.standardGroup && (!probe || cfg.cameraCodec!==1 || cfg.retainRange))
   throw Error('Grouped standard mode needs HEVC and the unchanged range table');
 if (cfg.standardStep!==undefined && (!standard || !['left','right'].includes(cfg.standardStep)))
@@ -131,6 +133,7 @@ try {
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
           [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
+          [0x6046c084,'rangeKey'],[0x6046bd2f,'rangeKeyResult'],
           [0x605597f3,'gammaKeyResult'],[0x605176fb,'gammaSelectResult'],
           [0x604a6787,'gammaKey'],[0x605163f8,'gammaSelect'],[0x60516ad9,'gammaStage'],[0x605169a4,'gammaCopy'],[0x60518db2,'lumaBuilder'],
           [0x605197d7,'afterLuma'],[0x60518fa4,'toneNext'],
@@ -162,6 +165,12 @@ try {
           }
         }
         if (site.startsWith('geometry') && site!=='geometryScale') sample.index=r.d0&255;
+        if (site==='rangeKey') {
+          sample.force=r.d0&255;
+          sample.mode=lab.sim.read(r.a0+386,1)[0];
+          sample.range=lab.sim.read(r.a0+914,1)[0];
+        }
+        if (site==='rangeKeyResult') sample.key=lab.sim.u32(r.a2+8);
         if (site==='gammaKeyResult') sample.key=lab.sim.u32(r.sp+48);
         if (site==='gammaSelectResult') sample.objects=[12,16,20].map(x=>lab.sim.u32(r.sp+x));
         if (site==='gammaKey') sample.fields=Array.from(lab.sim.read(r.a1,8));
@@ -207,7 +216,7 @@ try {
   }
   const observations=[];
   let picker, packetScratch;
-  function observeSettings(stage) {
+  function observeSettings(stage,sweep=false) {
     if (!probe) return;
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
@@ -234,7 +243,9 @@ try {
           data.readUInt16LE(8)!==(read(0x6c22,bank)&65535)) throw Error('Movie property disagreement');
       movieFields.header=Array.from(data.subarray(0,56));
     }
-    observations.push({stage,values,profile,movieFields,ns:now()});
+    const row={stage,values,profile,movieFields,ns:now()};
+    if (sweep) return row;
+    observations.push(row);
     writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,retainRange:!!cfg.retainRange,
       hostGrade:cfg.model===true,observations},null,2));
     console.log(stage,values);
@@ -244,6 +255,29 @@ try {
     phase='standard';
     s.switch_input('creative_dial',2);
     ca.pump(); idle(1500);
+    if (cfg.gammaSweep) {
+      const sweep=[];
+      for (const [member,expected,index] of [[254,253,1],[255,254,2],[253,255,3],[252,252,4],[251,251,5],[0,0,0]]) {
+        phase='range'+member;
+        s.set_group(1361,member?[1,member]:[0,254]);
+        ca.pump(); idle(900);
+        for (let pass=0;pass<2;pass++) {
+          s.switch_input('creative_dial',1); ca.pump(); idle(850);
+          s.switch_input('creative_dial',2); ca.pump(); idle(850);
+          if (pass===0) {
+            s.key('s1','down'); ca.pump(); idle(250);
+            s.key('s1','up'); ca.pump(); idle(900);
+          }
+        }
+        const row=observeSettings(phase,true);
+        const header=row.movieFields.header;
+        if (row.values[1]!==expected || header[10]!==2 || header[14]!==index || header[44]!==1)
+          throw Error('Unexpected range sweep result at '+phase);
+        sweep.push(row);
+      }
+      writeFileSync(join(output,'sweep.json'),JSON.stringify(sweep,null,2));
+      phase='standard';
+    }
     if (cfg.standardStep) {
       const click=key=>{
         s.key(key,'down'); ca.pump(); idle(150);

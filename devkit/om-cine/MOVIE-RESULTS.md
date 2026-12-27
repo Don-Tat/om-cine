@@ -177,3 +177,8 @@ instrumented runs with isolated stock calls using
 The [gamma tests](../../research/notes/2026-12-27-movie-gamma-selector.md)
 check pre-record key conversion and curve addresses. The RGB stage is
 called separately with synthetic descriptors. No REC pixel path proven.
+
+Include gamma-sweep.json as a fourth run and pass its pipeline.json to
+the same --gamma-trace command. It exercises the five movie ranges before
+returning to standard HEVC for REC. The [range trace](../../research/notes/2026-12-27-movie-range-key.md)
+separates dial key conversion from range-dependent key construction.
