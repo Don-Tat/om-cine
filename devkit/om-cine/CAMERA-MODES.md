@@ -95,3 +95,12 @@ even with a UHD index in the descriptor. Width can also trigger extra
 multipliers. The Q16 interpretation and actual sensor coverage remain
 hypotheses. Neither AVC nor grouped HEVC reached this calculation in
 the 30-frame booted controls.
+
+## Format request comparison
+
+[Stock format builders](../../research/notes/2026-12-27-movie-format-flag.md)
+agree with the geometry accessor on three consecutive dimensions for
+17 of 19 IDs. Format 13 matches UHD row 27 and format 14 matches the
+5184×2916 row 28. Format 1 has a third field of 5220, so matching only
+5360×3912 would overstate the evidence for a 4:3 path. The range flag
+did not change any dimension in these isolated tests.

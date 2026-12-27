@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Format request replay](../2026-12-27-movie-format-flag.md) connects the codec-dependent predicate to request +58. IDs 11 and 12 here are format selectors.
+
 - [Range record replay](../2026-12-27-movie-range-records.md) found a stock decision that differs for Cinema between AVC and HEVC. Pixel effect unknown.
 
 - [Range setup](../2026-12-27-movie-range-writer.md) matched the recorder converter on 512 inputs and wrote the expected job byte in isolated replay.

@@ -133,6 +133,8 @@ try {
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
           [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
+          [0x6070c981,'formatLookup'],[0x6070c652,'formatBuild'],
+          [0x603eaaf2,'alternateBuild'],[0x6070c74e,'formatFlag'],
           [0x603cf8f8,'rangeTest'],[0x605a98ab,'rangeProperties'],[0x6059acc9,'rangeTransfer'],
           [0x60458784,'jobInput'],[0x604847ec,'jobCache'],
           [0x60488a23,'rangeSetup'],[0x60488a95,'rangeStored'],
@@ -168,6 +170,7 @@ try {
           }
         }
         if (site.startsWith('geometry') && site!=='geometryScale') sample.index=r.d0&255;
+        if (site==='formatLookup' || site==='formatBuild' || site==='alternateBuild') sample.format=r.d0&255;
         if (site==='rangeProperties') sample.group=Array.from(lab.sim.read(r.a0+137,2));
         if (site==='rangeTransfer') sample.group=Array.from(lab.sim.read(r.a2+33,2));
         if (site==='jobInput' || site==='jobCache') sample.group=Array.from(lab.sim.read(r.a0+384,3));

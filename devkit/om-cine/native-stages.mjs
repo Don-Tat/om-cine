@@ -61,6 +61,52 @@ function check(mix) {
   assert.deepEqual(normalized,mixMatrix(mix).flat().map(x=>Math.round(x*128) || 0));
   return {mix,product,normalized};
 }
+// The caller places the predicate at +22 of a temporary structure.
+// Test the two consumers independently with clear auxiliary fields.
+function formatRequest(id,bit,alternate=false) {
+  const out=DATA+32768;
+  const block=Buffer.alloc(4096);
+  block.writeUInt16LE(bit,2048+22);
+  block[3072+718]=id;
+  lab.sim.write(out,block);
+  if (alternate) {
+    lab.call(0x603eaaf2-base+0x50000000,{a0:out,a1:out+2048,d0:0x80000000+id,d1:0},
+      Buffer.from([1,0,0,0]),[0xf0,48],100000);
+  } else {
+    invoke(0x60702d2f,{a0:out,a1:out+3072,d0:out+2048},[0x30,16]);
+  }
+  return Buffer.from(lab.sim.read(out,1024));
+}
+
+function formatMap() {
+  const formats=[];
+  for (let id=0;id<256;id++) {
+    const ptr=invoke(0x6070c981,{d0:id},[0x80,4]).a0;
+    if (!ptr) continue;
+    assert.equal(lab.sim.read(ptr,1)[0],id);
+    const dimensions=Buffer.from(lab.sim.read(ptr+6,6));
+    const matches=[];
+    for (let i=0;i<48;i++) {
+      const row=invoke(0x604ad64b,{d0:i},[0,0]).a0;
+      if (dimensions.equals(Buffer.from(lab.sim.read(row+8,6)))) matches.push(i);
+    }
+    for (const alternate of [false,true]) {
+      const before=formatRequest(id,0,alternate);
+      const after=formatRequest(id,1,alternate);
+      assert.deepEqual(before.subarray(16,22),dimensions);
+      const changes=Array.from(before.keys()).filter(i=>before[i]!==after[i]);
+      assert.deepEqual(changes,alternate || id===1 ? [] : [58]);
+      if (changes.length) assert.equal(after.readUInt16LE(58),1);
+    }
+    formats.push({id,matches});
+  }
+  assert.equal(formats.length,19);
+  assert.equal(formats.filter(f=>f.matches.length).length,17);
+  for (const [id,row] of [[11,19],[12,22],[13,27],[14,28],[19,33]])
+    assert.deepEqual(formats.find(f=>f.id===id).matches,[row]);
+  return formats;
+}
+
 // Replay just the observed fields. Source bank zero and the two control
 // structures for the final predicate are synthetic. Keep the codec byte
 // separate from the picture mode used by cachedRangeJob.
@@ -90,6 +136,8 @@ function rangeRecord(fields) {
     const value=invoke(0x603cf8f8,{a0:aux,a1:aux+2048,d0:dest},[0x20,4]).d0;
     const match=(codec===1?[253,255]:[251,252,255]).includes(member);
     assert.equal(value,Number(mode!==2 && [24,30,60].includes(rate) && !!packed[1] && match));
+    const request=formatRequest(mode,value);
+    assert.equal(request.readUInt16LE(58),value);
     if (value) nonzero.push([mode,rate]);
   }
   return {packed,nonzero};
@@ -470,6 +518,7 @@ try {
     assert.deepEqual(readMatrix(DATA+32),normalize(input));
   }
   lab.install_base_stubs();
+  const formats=formatMap();
   let converterChecks=0;
   for (const d0 of [0,1]) for (let d1=0;d1<256;d1++) {
     const setup=invoke(0x60465601,{d0,d1},[0x80,4]).d0;
@@ -564,7 +613,7 @@ try {
     Array.from({length:8},(_,i)=>start+i))]);
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

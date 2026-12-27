@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Format probes](../2026-12-27-movie-format-flag.md), emulator. 0x6070c981 d0 ID → a0 row. 0x60702d2f a0 request, a1 controls, d0 temporary. 0x6070c652 and 0x603eaaf2 a0 request, a1 temporary, d0 flagged ID, d1 zero. Observe +58 store at 0x6070c74e. Treat d0/d1/a0/a1/MDR as volatile.
+
 - [Range records](../2026-12-27-movie-range-records.md), emulator. 0x605a9019 d0 selector, a0 output (observe 0x605a98ab). 0x6059ac07 a0 scratch, a1 output (observe 0x6059acc9). 0x6057f9ed a0 record, a1 auxiliary, destination on stack. 0x603cf8f8 a0/a1 controls, d0 record → d0 boolean. 0x60458784 a0 job observation only. Treat d0/d1/a0/a1/MDR as volatile.
 
 - [Range setup](../2026-12-27-movie-range-writer.md), emulator. 0x604847ec caches a0/a1 blocks, 0x60484821 restores to a0. 0x60488a23 writes job a0 +914 at 0x60488a92, observed at 0x60488a95. 0x60465601 and 0x6046ee51 take d0 enable and d1 member, return d0 index. Treat d0/d1/a0/a1/MDR as volatile.
