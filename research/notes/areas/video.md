@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie control globals](../2026-12-27-movie-control-globals.md), emulator. Zero is valid for the flag predicate. Both boots held zero and the pair 100/100.
+
 - [Movie rate controls](../2026-12-27-movie-rate-controls.md), emulator. Codes 10 and 11 preserve the rate before format selection. The recording code remains unknown.
 
 - [Codec-dependent format selection](../2026-12-27-movie-codec-geometry.md) produced larger geometry requests for HEVC at low synthetic inputs. AVC accepted the larger IDs in isolated replay only.

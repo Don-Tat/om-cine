@@ -7,7 +7,7 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (11), tone-colour (93), tooling (14), video (23)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (12), tone-colour (93), tooling (14), video (24)
 
 - 2026-12-27 emulator video,stock-reuse [Stock conversion before movie format selection](2026-12-27-movie-rate-controls.md)
 - 2026-12-27 emulator video,stock-reuse [Two range converters agree, and the setup routine writes the key input](2026-12-27-movie-range-writer.md)
@@ -19,6 +19,7 @@ Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), 
 - 2026-12-27 emulator video,stock-reuse [Picture keys and the stock RGB gamma stage](2026-12-27-movie-gamma-selector.md)
 - 2026-12-27 emulator video,stock-reuse [The range predicate feeds a format request flag](2026-12-27-movie-format-flag.md)
 - 2026-12-27 emulator video,stock-reuse [Stock caller passes the range decision into the format request](2026-12-27-movie-format-caller.md)
+- 2026-12-27 emulator video,stock-reuse [Zero is accepted by the movie format predicate](2026-12-27-movie-control-globals.md)
 - 2026-12-27 emulator video,stock-reuse [Codec selects different candidate formats below a threshold](2026-12-27-movie-codec-geometry.md)
 - 2026-12-25 emulator video [Replay booted settings after the movie packet copy](2026-12-25-movie-selector-replay-after-packet-copy.md)
 - 2026-12-25 emulator video [The 472-byte recorder block feeds MOV metadata](2026-12-25-movie-recorder-fields-in-original-tags.md)

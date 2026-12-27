@@ -276,6 +276,8 @@ try {
     }
     const row={stage,values,profile,movieFields,ns:now()};
     row.formatRoute=lab.sim.read(0x62a6a0f5,1)[0];
+    row.formatInputs={flagRate:lab.sim.u32(0x62a6a0f4)>>>16,
+      alternatives:[0,2].map(i=>Buffer.from(lab.sim.read(0x62a6a230+i,2)).readUInt16LE())};
     if (sweep) return row;
     observations.push(row);
     writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,retainRange:!!cfg.retainRange,

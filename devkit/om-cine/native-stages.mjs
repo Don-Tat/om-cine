@@ -25,17 +25,37 @@ assert.equal(sha,lock.firmware.MAIN_SHA);
 const {mixMatrix}=await lookLab(fileURLToPath(new URL('../../webapp/src/',import.meta.url)));
 const lab=new HLE({rom:loadImage(),createHash});
 const base=0x60021020;
+// Keep the observed flag input independent of the synthetic record rate.
+function withFormatInputs(inputs,run) {
+  if (!inputs) return run(); // older captures lack global observations
+  const {flagRate,alternatives}=inputs;
+  assert.equal(alternatives.length,2);
+  const previous=Buffer.from(lab.sim.read(0x62a6a230,4));
+  const oldRate=Buffer.from(lab.sim.read(0x62a6a0f6,2)).readUInt16LE();
+  const pair=Buffer.alloc(4);
+  alternatives.forEach((v,i)=>pair.writeUInt16LE(v,2*i));
+  try {
+    lab.sim.write(0x62a6a230,pair);
+    invoke(0x603cf8ef,{d0:flagRate},[0,0]);
+    assert.equal(lab.sim.u32(0x62a6a0f4)>>>16,flagRate);
+    return run();
+  } finally {
+    invoke(0x603cf8ef,{d0:oldRate},[0,0]);
+    lab.sim.write(0x62a6a230,previous);
+  }
+}
+
 // Replay the contiguous control writes with a synthetic source record.
 // Zero frame places our stack arguments directly at the block's live offsets.
-function prepareControls(controls,rawKind,rawRate) {
+function prepareControls(controls,rawKind,rawRate,dest=0) {
   const src=controls+10000;
-  const input=Buffer.alloc(24), stack=Buffer.alloc(28);
+  const input=Buffer.alloc(64), stack=Buffer.alloc(60);
   input.writeUInt32LE(rawKind);
   input.writeUInt16LE(rawRate,16);
   lab.sim.write(src,input);
   stack.writeUInt32LE(controls,24-4);
   stack.writeUInt32LE(src,28-4);
-  const stop=lab.call(0x60701dcc-base+0x50000000,{d3:src+16},stack,
+  const stop=lab.call(0x60701cbc-base+0x50000000,{d0:controls,a0:controls,a2:dest},stack,
     [0,0],1000,new Set([0x60701df3]));
   assert.equal(stop.pc,0x60701df3);
   const out=Buffer.from(lab.sim.read(controls,28));
@@ -43,7 +63,12 @@ function prepareControls(controls,rawKind,rawRate) {
   const kind=out.readUInt32LE(24), rate=out.readUInt16LE(14);
   assert.equal(kind,({1:0,5:4,7:6})[rawKind]??rawKind);
   assert.equal(rate,Math.floor(rawRate/(({1:6,5:4,7:3,40:2})[rawKind]??1)));
-  return {kind,rate};
+  const copy=Buffer.from(lab.sim.read(controls+1384,50));
+  assert.deepEqual(copy.subarray(0,4),Buffer.from(lab.sim.read(0x62a6a230,4)));
+  assert.deepEqual(copy.subarray(10,12),Buffer.from(lab.sim.read(0x62a6a0f6,2)));
+  const second=dest && lab.sim.read(dest+89,1)[0]===1;
+  assert.equal(copy.readUInt16LE(48),copy.readUInt16LE(second?2:0));
+  if (dest) assert.equal(copy[47],lab.sim.read(dest+92,1)[0]);
 }
 
 function invoke(pc,regs,frame) {
@@ -141,7 +166,7 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
   else {
     block[1024+56+386]=pictureMode;
   }
-  block.writeUInt16LE(rate,1024+1394);
+  if (kind===undefined) block.writeUInt16LE(rate,1024+1394);
   block.writeUInt32LE(dest,route===1 ? 4096+812 : 8192+360);
   lab.sim.write(start,block);
   const address=0x62a6a0f5;
@@ -149,7 +174,7 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
   try {
     lab.sim.write(address,Buffer.from([route]));
     if (kind!==undefined) {
-      prepareControls(controls,kind,rate);
+      prepareControls(controls,kind,rate,dest);
       invoke(0x60702f9c,{a0:controls,a1:primary,d0:0,d1:dest},[0xf0,68]);
       assert.equal(lab.sim.read(controls+56+718,1)[0],mode);
       assert.deepEqual(lab.sim.read(controls+56+384,2),lab.sim.read(dest+90,2));
@@ -174,7 +199,7 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
 // Replay just the observed fields. Source bank zero and the two control
 // structures for the final predicate are synthetic. Keep the codec byte
 // separate from the picture mode used by cachedRangeJob.
-function rangeRecord(fields,formats,pictureMode) {
+function rangeRecord(fields,formats,pictureMode,formatInputs) {
   const [selector,codec,enable,member]=fields;
   const source=DATA+1024,dest=DATA+20480,aux=DATA+8192;
   const record=Buffer.alloc(148);
@@ -196,12 +221,12 @@ function rangeRecord(fields,formats,pictureMode) {
   const nonzero=[];
   const expectedRange=packed[1] ? [0,254,255,253,252,251].indexOf(member) : 0;
   let calls=0;
-  for (const {id:mode} of formats) for (const rate of [23,24,30,60,61]) {
+  for (const {id:mode} of formats) for (let rate=0;rate<=61;rate++) {
     lab.sim.write(aux+718,Buffer.from([mode]));
     lab.sim.write(aux+2048+1394,Buffer.from([rate,0]));
     const value=invoke(0x603cf8f8,{a0:aux,a1:aux+2048,d0:dest},[0x20,4]).d0;
     const match=(codec===1?[253,255]:[251,252,255]).includes(member);
-    assert.equal(value,Number([11,12].includes(mode) && [24,30,60].includes(rate) && !!packed[1] && match));
+    assert.equal(value,Number([11,12].includes(mode) && [0,1,2,3,6,8,12,15,24,25,30,50,60].includes(rate) && !!packed[1] && match));
     const request=formatRequest(mode,value);
     assert.equal(request.readUInt16LE(58),value);
     for (const route of [1,2]) {
@@ -212,6 +237,17 @@ function rangeRecord(fields,formats,pictureMode) {
       calls++;
     }
     if (value) nonzero.push([mode,rate]);
+  }
+  const observedFlagModes=[];
+  if (formatInputs) {
+    const controls=aux+2048;
+    prepareControls(controls,10,24,dest);
+    for (const {id} of formats) {
+      lab.sim.write(aux+718,Buffer.from([id]));
+      const flag=invoke(0x603cf8f8,{a0:aux,a1:controls,d0:dest},[0x20,4]).d0;
+      assert.equal(flag,Number(nonzero.some(([mode,rate])=>mode===id && rate===formatInputs.flagRate)));
+      if (flag) observedFlagModes.push(id);
+    }
   }
   const selections=[];
   let key;
@@ -236,7 +272,7 @@ function rangeRecord(fields,formats,pictureMode) {
     key??=jobKey.readUInt16LE(2);
     assert.equal(jobKey.readUInt16LE(2),key);
   }
-  return {packed,nonzero,calls,selections,jobKey:key};
+  return {packed,nonzero,observedFlagModes:formatInputs ? observedFlagModes : undefined,calls,selections,jobKey:key};
 }
 
 function rangeJob(mode,range,gate,override,flag,mask) {
@@ -610,6 +646,14 @@ try {
     prepareControls(DATA,code,rate);
     controlChecks++;
   }
+  withFormatInputs({flagRate:24,alternatives:[80,125]},()=>{
+    const dest=DATA+12000;
+    for (const selector of [0,1]) {
+      lab.sim.write(dest,Buffer.alloc(96));
+      lab.sim.write(dest+89,Buffer.from([selector]));
+      prepareControls(DATA,10,60,dest);
+    }
+  });
   const formats=formatMap();
   let converterChecks=0;
   for (const d0 of [0,1]) for (let d1=0;d1<256;d1++) {
@@ -648,7 +692,7 @@ try {
       const sweep=JSON.parse(readFileSync(resolve(path,'../sweep.json')));
       const members=header[44] ? [254,255,253,252,251,0] : [254,255,252,251,0];
       assert.deepEqual(sweep.map(row=>row.stage),members.map(n=>'range'+n));
-      report.sweep=sweep.map(({stage,movieFields},i)=>{
+      report.sweep=sweep.map(({stage,movieFields,formatInputs},i)=>{
         const index=movieFields.header[14];
         assert.equal(index,[0,254,255,253,252,251].indexOf(members[i]));
         assert.equal(movieFields.header[44],header[44]);
@@ -664,14 +708,14 @@ try {
           assert.deepEqual(calls.map(e=>e.group),[group]);
           assert.equal(calls[0].hits,1);
         }
-        const decisions=records.map(fields=>rangeRecord(fields,formats,mode));
+        const decisions=withFormatInputs(formatInputs,()=>records.map(fields=>rangeRecord(fields,formats,mode,formatInputs)));
         const jobKey=Buffer.alloc(4);
         jobKey.writeUInt16LE(decisions[1].jobKey,2);
         for (const variant of [0,1]) {
           const reference=gamma.find(g=>g.mode===mode && g.range===index && g.variant===variant);
           assert.deepEqual(gammaProbe(mode,index,variant,jobKey),reference);
         }
-        return {stage,index,keys,group,decisions,jobKey:jobKey.readUInt16LE(2)};
+        return {stage,index,keys,group,formatInputs,decisions,jobKey:jobKey.readUInt16LE(2)};
       });
       report.setupHits=events.filter(e=>e.site==='rangeSetup').reduce((n,e)=>n+e.hits,0);
       report.rangeHits=events.filter(e=>e.site==='rangeKey').reduce((n,e)=>n+e.hits,0);
