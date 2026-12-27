@@ -107,10 +107,41 @@ function formatMap() {
   return formats;
 }
 
+// Preserve the formatter's actual destination. The stock caller reads it
+// via a synthetic request graph and passes the predicate result internally.
+function buildFormatFromRecord(dest,mode,rate,route) {
+  const start=DATA+49152, controls=start+1024;
+  const primary=start+4096,alternate=start+8192;
+  const block=Buffer.alloc(12288);
+  block.writeUInt32LE(primary,48);
+  block.writeUInt32LE(alternate,52);
+  block.writeUInt16LE(1,1024);
+  block[1024+56+718]=mode;
+  block.writeUInt16LE(rate,1024+1394);
+  block.writeUInt32LE(dest,route===1 ? 4096+812 : 8192+360);
+  lab.sim.write(start,block);
+  const address=0x62a6a0f5;
+  const saved=Buffer.from(lab.sim.read(address,1));
+  try {
+    lab.sim.write(address,Buffer.from([route]));
+    invoke(0x60702964,{a0:start,a1:controls},[0xf0,76]);
+    const selected=route===1 ? primary : alternate;
+    return {
+      geometry:Buffer.from(lab.sim.read(selected+16,6)),
+      flag:lab.sim.u32(selected+56)>>>16,
+      selector:lab.sim.read(primary+894,1)[0],
+      codec:lab.sim.read(primary+895,1)[0],
+      range:lab.sim.read(primary+897,1)[0]
+    };
+  } finally {
+    lab.sim.write(address,saved);
+  }
+}
+
 // Replay just the observed fields. Source bank zero and the two control
 // structures for the final predicate are synthetic. Keep the codec byte
 // separate from the picture mode used by cachedRangeJob.
-function rangeRecord(fields) {
+function rangeRecord(fields,formats) {
   const [selector,codec,enable,member]=fields;
   const source=DATA+1024,dest=DATA+4096,aux=DATA+8192;
   const record=Buffer.alloc(148);
@@ -130,17 +161,26 @@ function rangeRecord(fields) {
   const packed=Array.from(lab.sim.read(dest+89,4));
   assert.deepEqual(packed,[selector,selector===1?enable:0,member,codec]);
   const nonzero=[];
-  for (const mode of [2,11,12]) for (const rate of [23,24,30,60,61]) {
+  const expectedRange=packed[1] ? [0,254,255,253,252,251].indexOf(member) : 0;
+  let calls=0;
+  for (const {id:mode} of formats) for (const rate of [23,24,30,60,61]) {
     lab.sim.write(aux+718,Buffer.from([mode]));
     lab.sim.write(aux+2048+1394,Buffer.from([rate,0]));
     const value=invoke(0x603cf8f8,{a0:aux,a1:aux+2048,d0:dest},[0x20,4]).d0;
     const match=(codec===1?[253,255]:[251,252,255]).includes(member);
-    assert.equal(value,Number(mode!==2 && [24,30,60].includes(rate) && !!packed[1] && match));
+    assert.equal(value,Number([11,12].includes(mode) && [24,30,60].includes(rate) && !!packed[1] && match));
     const request=formatRequest(mode,value);
     assert.equal(request.readUInt16LE(58),value);
+    for (const route of [1,2]) {
+      const result=buildFormatFromRecord(dest,mode,rate,route);
+      assert.deepEqual(result.geometry,request.subarray(16,22));
+      assert.equal(result.flag,route===1 ? value : 0);
+      assert.deepEqual([result.selector,result.codec,result.range],[selector,codec,expectedRange]);
+      calls++;
+    }
     if (value) nonzero.push([mode,rate]);
   }
-  return {packed,nonzero};
+  return {packed,nonzero,calls};
 }
 
 function rangeJob(mode,range,gate,override,flag,mask) {
@@ -547,6 +587,11 @@ try {
     const {observations}=JSON.parse(readFileSync(path));
     const {header}=observations.find(r=>r.stage==='started').movieFields;
     const report=checkGammaTrace(events,header,gamma);
+    if (observations.some(r=>'formatRoute' in r)) {
+      report.routes=observations.map(r=>r.formatRoute);
+      assert.ok(report.routes.every(route=>[1,2].includes(route)));
+      report.formatCallerHits=events.filter(e=>e.site==='formatCaller').reduce((n,e)=>n+e.hits,0);
+    }
     if (events.some(e=>e.phase.startsWith('range'))) {
       const sweep=JSON.parse(readFileSync(resolve(path,'../sweep.json')));
       const members=header[44] ? [254,255,253,252,251,0] : [254,255,252,251,0];
@@ -567,7 +612,7 @@ try {
           assert.deepEqual(calls.map(e=>e.group),[group]);
           assert.equal(calls[0].hits,1);
         }
-        const decisions=records.map(rangeRecord);
+        const decisions=records.map(fields=>rangeRecord(fields,formats));
         const jobKey=cachedRangeJob(mode,index,decisions[1].packed.slice(1,3));
         for (const variant of [0,1]) {
           const reference=gamma.find(g=>g.mode===mode && g.range===index && g.variant===variant);

@@ -133,7 +133,7 @@ try {
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
           [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
-          [0x6070c981,'formatLookup'],[0x6070c652,'formatBuild'],
+          [0x60702964,'formatCaller'],[0x6070c981,'formatLookup'],[0x6070c652,'formatBuild'],
           [0x603eaaf2,'alternateBuild'],[0x6070c74e,'formatFlag'],
           [0x603cf8f8,'rangeTest'],[0x605a98ab,'rangeProperties'],[0x6059acc9,'rangeTransfer'],
           [0x60458784,'jobInput'],[0x604847ec,'jobCache'],
@@ -272,6 +272,7 @@ try {
       movieFields.header=Array.from(data.subarray(0,56));
     }
     const row={stage,values,profile,movieFields,ns:now()};
+    row.formatRoute=lab.sim.read(0x62a6a0f5,1)[0];
     if (sweep) return row;
     observations.push(row);
     writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,retainRange:!!cfg.retainRange,
