@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie admission](../2026-12-27-movie-admission.md), emulator. Booted admission enabled. Native preparation and descriptor copy distinguish full-height ID 1 from four widescreen IDs.
+
 - [Full-height request](../2026-12-27-movie-height.md), emulator. ID 1 held 3912 lines in isolated AVC and HEVC requests but was absent from the selector sweep. No sensor validation.
 
 - [Movie cadence](../2026-12-27-movie-cadence.md), emulator. AVC geometry stayed unchanged after late overrides. Three 1,440-request tests passed with ID selection from the first request.

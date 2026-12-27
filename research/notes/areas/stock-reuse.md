@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Movie admission](../2026-12-27-movie-admission.md), emulator. 0x607025ed event caller passes primary +804 to 0x60702f9c. 0x603cf88e d0 kind predicate, 0x6070b65e a0 controls and 0x60458a43 a0 job lead to 0x60465479 mapping +718 via 0x60657290 to +706. Separate copy at 0x604639da. See note for ABI and stops.
+
 - [Full-height request](../2026-12-27-movie-height.md), emulator. 0x604595d0 d0 kind d1 selector and 0x6047196e a0 record return gate in d0. 0x6070d283 a0 request a1 temporary d0 ID builds gated geometry. See note for ABI.
 
 - [Movie cadence](../2026-12-27-movie-cadence.md), emulator. 0x603cf7ef compares kind and settings to 0x62a6a240, returns d0 changed. 0x60701f0a a0 controls d0 source field writes phase, 0x60704128 rounds d0 rate, 0x607073dd resets slots. Stop after callback at 0x6070657d. See note for ABI.

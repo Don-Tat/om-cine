@@ -65,10 +65,15 @@ function dispatchControls(start,controls,src,dest) {
   assert.equal(lab.sim.u32(0x62a6a5ac)&15,1);
   assert.equal(alloc.a1,src);
   assert.equal(alloc.a2,dest);
-  segment(0x60701cb1,{a0:controls,a2:alloc.a2},alloc.sp,0x6070657d);
+  // Continue through slot registration, admission and the preparer. Its
+  // a1 is the request tail, not the beginning of the primary buffer.
+  const prepared=segment(0x60701cb1,{a0:controls,a2:alloc.a2},alloc.sp,0x60702816);
+  assert.equal(prepared.a2,controls);
+  assert.equal(prepared.a3,src);
+  assert.equal(lab.sim.u32(prepared.sp+4),dest);
+  assert.equal(lab.sim.u32(prepared.sp+20),start);
   assert.equal(lab.sim.u32(0x62a6a680+392),controls+836);
-  // Reset slots between isolated events. This does not model consumer release.
-  invoke(0x607073dd,{},[0,0]);
+  return prepared;
 }
 
 // Replay the contiguous control writes with a synthetic source record.
@@ -82,7 +87,8 @@ function prepareControls(controls,rawKind,rawRate,dest=0,start) {
   input.writeUInt16LE(rawRate===24 ? 1001 : 1,20);
   input.writeUInt32LE(dest,8);
   lab.sim.write(src,input);
-  if (start) dispatchControls(start,controls,src,dest);
+  let prepared;
+  if (start) prepared=dispatchControls(start,controls,src,dest);
   else {
     const stack=Buffer.alloc(60);
     stack.writeUInt32LE(controls,24-4);
@@ -102,6 +108,7 @@ function prepareControls(controls,rawKind,rawRate,dest=0,start) {
   const second=dest && lab.sim.read(dest+89,1)[0]===1;
   assert.equal(copy.readUInt16LE(48),copy.readUInt16LE(second?2:0));
   if (dest) assert.equal(copy[47],lab.sim.read(dest+92,1)[0]);
+  return prepared;
 }
 
 function invoke(pc,regs,frame) {
@@ -242,6 +249,22 @@ function formatMap() {
   return formats;
 }
 
+// Isolate the later descriptor copy. The surrounding scheduler and its
+// destination allocation are not present in this harness.
+function checkDescriptorCopy(job) {
+  const dst=DATA+96000, sp=DATA+98000;
+  const args=Buffer.alloc(16);
+  args.writeUInt32LE(job);
+  args.writeUInt32LE(dst,4);
+  args.writeUInt32LE(job+4,12);
+  lab.sim.write(sp+32,args);
+  lab.sim.write(dst,Buffer.alloc(928,0x55));
+  segment(0x604639da,{},sp,0x60463a2d);
+  assert.deepEqual(lab.sim.read(dst+640,4),lab.sim.read(job+706,4));
+  assert.deepEqual(lab.sim.read(dst+248,16),lab.sim.read(job+384,16));
+  return lab.sim.u32(dst+640)&65535;
+}
+
 // Preserve the formatter's actual destination. The stock caller reads it
 // via a synthetic request graph and passes the predicate result internally.
 function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId,repeat=false) {
@@ -267,18 +290,26 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId,rep
   const saved=Buffer.from(lab.sim.read(address,1));
   try {
     lab.sim.write(address,Buffer.from([route]));
+    let descriptorField;
     if (kind!==undefined) {
-      prepareControls(controls,kind,rate,dest,start);
-      invoke(0x60702f9c,{a0:controls,a1:primary,d0:0,d1:dest},[0xf0,68]);
+      const prepared=prepareControls(controls,kind,rate,dest,start);
       assert.equal(lab.sim.read(controls+56+718,1)[0],mode);
       assert.deepEqual(lab.sim.read(controls+56+384,2),lab.sim.read(dest+90,2));
       // Optional isolated RAM experiment, after observing the stock choice.
       if (trialId!==undefined) lab.sim.write(controls+56+718,Buffer.from([trialId]));
+      const mapped=segment(0x60702816,{a2:controls,a3:prepared.a3,d2:prepared.d2,d3:prepared.d3},prepared.sp,0x6047edf5);
+      assert.equal(mapped.a3,controls+56);
+      // Stop before resource-dependent processing. Verify the later copy
+      // separately, then call the format builder on the same job.
+      descriptorField=checkDescriptorCopy(controls+56);
+      assert.equal(descriptorField,trialId===1 ? 0 : 255);
+      // Reset slots between isolated events. This does not model consumer release.
+      invoke(0x607073dd,{},[0,0]);
     }
     invoke(0x60702964,{a0:start,a1:controls},[0xf0,76]);
     const selected=route===1 ? primary : alternate;
     return {
-      changed:lab.sim.u32(controls)&65535,
+      descriptorField,changed:lab.sim.u32(controls)&65535,
       phase:lab.sim.u32(controls+1360)&65535,
       job:controls+56,
       geometry:Buffer.from(lab.sim.read(selected+16,6)),
@@ -355,7 +386,7 @@ function rangeRecord(fields,formats,pictureMode,formatInputs) {
     assert.deepEqual([result.selector,result.codec,result.range],[selector,codec,expectedRange]);
     const group=packed.slice(1,3);
     const jobKey=cachedRangeJob(result.job,pictureMode,expectedRange,group);
-    const selection={kind,rate,mode,dimensions:[0,2,4].map(i=>result.geometry.readUInt16LE(i))};
+    const selection={kind,rate,mode,descriptorField:result.descriptorField,dimensions:[0,2,4].map(i=>result.geometry.readUInt16LE(i))};
     assert.deepEqual([result.changed,result.phase],[1,0]);
     const minute=rate===24 && kind===10 && selector===1 && !enable;
     function repeatMinute(first,trialId) {
@@ -404,7 +435,7 @@ function rangeRecord(fields,formats,pictureMode,formatInputs) {
       assert.deepEqual(dimensions,[5360,3912,5220]);
       assert.deepEqual([full.selector,full.codec,full.range,full.changed],[selector,codec,expectedRange,1]);
       assert.deepEqual(cachedRangeJob(full.job,pictureMode,expectedRange,group),jobKey);
-      selection.fullHeight={dimensions,...repeatMinute(full,1)};
+      selection.fullHeight={dimensions,descriptorField:full.descriptorField,...repeatMinute(full,1)};
       assert.deepEqual(selection.fullHeight.curves,selection.stockMinute.curves);
     }
     selections.push(selection);
@@ -788,11 +819,15 @@ try {
   const dispatch={handler:lab.sim.u32(0x62a6a634),callback:lab.sim.u32(0x62a6a538)};
   assert.deepEqual(dispatch,{handler:0x6070606b,callback:0x60701c9e});
   for (const path of paths) {
-    for (const {formatDispatch:r,formatGate} of JSON.parse(readFileSync(path)).observations) {
+    for (const {formatDispatch:r,formatGate,eventAdmission} of JSON.parse(readFileSync(path)).observations) {
+      if (eventAdmission!==undefined) assert.equal(eventAdmission,1);
       if (formatGate) assert.deepEqual(formatGate,[0,0]);
       if (r) assert.deepEqual({handler:r.handler,callback:r.callback},dispatch);
     }
   }
+  // Observed on both standard boots. A cleared byte rejects both 4K kinds.
+  for (const d0 of [10,11]) assert.equal(invoke(0x603cf88e,{d0},[0,0]).d0,1);
+  lab.sim.write(0x62a6a008,Buffer.from([1]));
   let controlChecks=0;
   for (let code=1;code<=41;code++) for (const rate of [24,30,60,120,121,240]) {
     prepareControls(DATA,code,rate);

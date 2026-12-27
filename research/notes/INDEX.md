@@ -7,7 +7,7 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (15), tone-colour (93), tooling (14), video (27)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (16), tone-colour (93), tooling (14), video (28)
 
 - 2026-12-27 emulator video,stock-reuse [Stock conversion before movie format selection](2026-12-27-movie-rate-controls.md)
 - 2026-12-27 emulator video,stock-reuse [Two range converters agree, and the setup routine writes the key input](2026-12-27-movie-range-writer.md)
@@ -24,6 +24,7 @@ Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), 
 - 2026-12-27 emulator video,stock-reuse [Zero is accepted by the movie format predicate](2026-12-27-movie-control-globals.md)
 - 2026-12-27 emulator video,stock-reuse [Codec selects different candidate formats below a threshold](2026-12-27-movie-codec-geometry.md)
 - 2026-12-27 emulator video,stock-reuse [Format ID alone did not refresh an unchanged request](2026-12-27-movie-cadence.md)
+- 2026-12-27 emulator video,stock-reuse [Event admission and format-dependent descriptor field](2026-12-27-movie-admission.md)
 - 2026-12-25 emulator video [Replay booted settings after the movie packet copy](2026-12-25-movie-selector-replay-after-packet-copy.md)
 - 2026-12-25 emulator video [The 472-byte recorder block feeds MOV metadata](2026-12-25-movie-recorder-fields-in-original-tags.md)
 - 2026-12-25 emulator video [Recorder fields and rate calculation under both codec selections](2026-12-25-movie-recorder-fields-and-rate-input.md)
