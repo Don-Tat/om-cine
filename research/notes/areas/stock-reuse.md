@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Gamma probes](../2026-12-27-movie-gamma-selector.md), emulator. 0x604a6787 a1 descriptor → a0 key buffer, return site 0x605597f3. 0x605163f8 a0 request → pointers at a1/d0/d1, return site 0x605176fb. 0x60516ad9 a0 context → RGB tables via context +12. Treat d0/d1/a0/a1/MDR as volatile.
+
 - [Matrix calls](../2026-12-27-movie-matrix-order.md), emulator only. Lookup 0x60514687 d0 → a0. Builder 0x605147a2 a1 input, d0 key, d1 selector → a0 destination. Multiply 0x60514290 a1 × d0 → a0 destination. Scale 0x605144ef a1 → a0 destination. Treat d0/d1/a0/a1/MDR as volatile.
 
 - [Scale test](../2026-12-27-movie-geometry-scale.md), emulator only. 0x604ad64b takes d0 low byte, returns a0 pointing to a 24-byte row in 0x60663674, overwrites d0/d1. 0x60501d7c takes a0 context and writes two words at +164 and +168. Treat d0/d1/a0/a1/MDR as volatile.

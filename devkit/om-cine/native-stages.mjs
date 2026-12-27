@@ -9,6 +9,11 @@ import assert from 'node:assert/strict';
 
 process.env.OM_EMU_MODEL='E147';
 const [dir,...paths]=process.argv.slice(2);
+const traceGamma=paths[0]==='--gamma-trace';
+if (traceGamma) {
+  paths.shift();
+  assert.ok(paths.length,'Expected instrumented pipeline.json files');
+}
 if (!dir) throw Error('Expected EMU_DIR [pipeline.json ...]');
 const root=pathToFileURL(resolve(dir)+'/');
 const {loadImage,ORIGINAL}=await import(new URL('checks/lib/env.mjs',root));
@@ -56,6 +61,77 @@ function check(mix) {
   assert.deepEqual(normalized,mixMatrix(mix).flat().map(x=>Math.round(x*128) || 0));
   return {mix,product,normalized};
 }
+// Synthetic adapter. The REC header and the development descriptor have
+// different layouts. No delivery from the recorder to this stage is assumed.
+function gammaProbe(mode,range,variant) {
+  const req=DATA+4096,out=DATA+16384;
+  const b=Buffer.alloc(32768);
+  b.writeUInt32LE(req,4);
+  b.writeUInt32LE(out,12);
+  b.writeUInt16LE(mode,256);
+  b[262]=range;
+  b.writeUInt16LE(4096,4096+14);
+  b.writeUInt16LE(2048,4096+36);
+  b[4096+56]=variant;
+  lab.sim.write(DATA,b);
+  invoke(0x604a6787,{a0:req+8,a1:DATA+256},[0x30,8]);
+  const key=range ? 1999+range : mode;
+  assert.equal(lab.sim.u32(req+8),key<<16);
+  const word=Buffer.alloc(4);
+  word.writeUInt32LE(key);
+  lab.sim.write(DATA+48,word);
+  const status=invoke(0x605163f8,{a0:req,a1:DATA+128,d0:DATA+132,d1:DATA+136},[0xf0,28]);
+  assert.equal(status.d0,1);
+  const objects=[128,132,136].map(offset=>lab.sim.u32(DATA+offset));
+  lab.call(0x60516ad9-base+0x50000000,{a0:DATA},null,[0xf0,16],500000);
+  const curves=objects.map((ptr,i)=>{
+    assert.ok(ptr>=base && ptr+656<=base+main.length);
+    const dest=out+1252+640*i;
+    const bytes=Buffer.from(lab.sim.read(dest,640));
+    assert.deepEqual(bytes.subarray(0,512),Buffer.from(lab.sim.read(ptr+144,512)));
+    assert.deepEqual(bytes.subarray(512),Buffer.from(lab.sim.read(ptr+16,128)));
+    return createHash('sha256').update(bytes).digest('hex');
+  });
+  assert.equal(new Set(curves).size,range>=4 ? 3 : 1);
+  return {mode,range,variant,key,objects,curves};
+}
+
+// Compare boot-time selection with isolated calls. Aggregated counts do
+// not establish whether the consumer is the live display or the encoder.
+function checkGammaTrace(events,header,gamma) {
+  const rows=site=>events.filter(e=>e.site===site);
+  const totals=(site,field)=>{
+    const counts={};
+    for (const e of rows(site)) {
+      const key=e.phase+'/'+field(e);
+      counts[key]=(counts[key]??0)+e.hits;
+    }
+    return counts;
+  };
+  const keys=totals('gammaKey',e=>{
+    assert.equal(e.caller,'605597f3');
+    lab.sim.write(DATA,Buffer.from(e.fields));
+    invoke(0x604a6787,{a0:DATA+32,a1:DATA},[0x30,8]);
+    return lab.sim.u32(DATA+32);
+  });
+  assert.deepEqual(keys,totals('gammaKeyResult',e=>e.key));
+  assert.ok(rows('gammaKeyResult').some(e=>['standard','configured'].includes(e.phase)
+    && e.key===header[10]<<16));
+  const objects=rows('gammaSelectResult').filter(e=>e.phase==='movie');
+  const requests=rows('gammaSelect').filter(e=>e.phase==='movie');
+  assert.ok(requests.length && objects.length);
+  for (const e of requests) {
+    assert.equal(e.caller,'605176fb');
+    assert.deepEqual(e.fields,[0,0,2,0,0,0,0,16]);
+  }
+  const hits=list=>list.reduce((n,e)=>n+e.hits,0);
+  assert.equal(hits(objects),hits(requests));
+  const observed=new Set(objects.map(e=>e.objects.join(',')));
+  const expected=new Set(gamma.filter(g=>g.mode===2 && g.range===0).map(g=>g.objects.join(',')));
+  assert.deepEqual(observed,expected);
+  return {mode:header[10],codec:header[44],movieLookups:hits(objects),keys};
+}
+
 // Direct setup call on the copied context. The normal booted lab does
 // not deliver MOV_COMMAND to CPU 2. Monitor CPU reads, not host copies.
 function rateProbe(packet) {
@@ -315,6 +391,21 @@ try {
     invoke(0x605144ef,{a0:DATA+32,a1:DATA},[0xf0,20]);
     assert.deepEqual(readMatrix(DATA+32),normalize(input));
   }
+  const gamma=[];
+  for (const mode of [2,3,11]) {
+    for (let range=0;range<=5;range++) {
+      const pair=[0,1].map(v=>gammaProbe(mode,range,v));
+      assert.notDeepEqual(pair[0].curves,pair[1].curves);
+      gamma.push(...pair);
+    }
+  }
+  assert.equal(new Set(gamma.map(row=>row.curves.join(','))).size,12);
+  const gammaTraces=traceGamma ? paths.map(path=>{
+    const events=JSON.parse(readFileSync(resolve(path,'../modes.json')));
+    const {observations}=JSON.parse(readFileSync(path));
+    const {header}=observations.find(r=>r.stage==='started').movieFields;
+    return checkGammaTrace(events,header,gamma);
+  }) : [];
   const selectors=[];
   let builderChecks=0, filmChecks=0, orderSensitive=0;
   for (let id=0;id<256;id++) {
@@ -349,7 +440,7 @@ try {
   lab.install_base_stubs();
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

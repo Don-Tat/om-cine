@@ -131,7 +131,8 @@ try {
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
           [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
-          [0x60516ad9,'gammaStage'],[0x605169a4,'gammaCopy'],[0x60518db2,'lumaBuilder'],
+          [0x605597f3,'gammaKeyResult'],[0x605176fb,'gammaSelectResult'],
+          [0x604a6787,'gammaKey'],[0x605163f8,'gammaSelect'],[0x60516ad9,'gammaStage'],[0x605169a4,'gammaCopy'],[0x60518db2,'lumaBuilder'],
           [0x605197d7,'afterLuma'],[0x60518fa4,'toneNext'],
           [0x607187ca,'liveView'],[0x60f4e961,'liveEffects'],[0x60f70174,'photoGate']] : [])]) {
       if (lab.hooks.has(pc)) throw Error('Existing emulator hook at '+site);
@@ -161,6 +162,10 @@ try {
           }
         }
         if (site.startsWith('geometry') && site!=='geometryScale') sample.index=r.d0&255;
+        if (site==='gammaKeyResult') sample.key=lab.sim.u32(r.sp+48);
+        if (site==='gammaSelectResult') sample.objects=[12,16,20].map(x=>lab.sim.u32(r.sp+x));
+        if (site==='gammaKey') sample.fields=Array.from(lab.sim.read(r.a1,8));
+        if (site==='gammaSelect') sample.fields=Array.from(lab.sim.read(r.a0+8,8));
         if (site==='sensorSelector') sample.selector=r.d2&255;
         if (site==='encoderPair') sample.bps=lab.sim.u32(r.a3);
         if (site==='rateRequest') sample.fields=Array.from(lab.sim.read(r.a0,16));

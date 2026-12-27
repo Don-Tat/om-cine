@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Gamma selection](../2026-12-27-movie-gamma-selector.md) matched AVC key 2 and grouped HEVC keys 3 and 11 before REC. The stock RGB stage ran separately in the emulator.
+
 - [Stock matrix order](../2026-12-27-movie-matrix-order.md) changed both tested mixes. Isolated emulator calls only.
 
 - [Stock geometry scales](../2026-12-27-movie-geometry-scale.md) depend on descriptor kind and width. The fallback can select a 4:3 row without proving a sensor mode.

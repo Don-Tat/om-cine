@@ -167,3 +167,13 @@ All 42 intermediate checkpoints passed the readback and decode checks.
 The last intermediate prefix decoded to 835 frames. The final movie
 decoded to 900 frames, matched the virtual card digest and carried the
 expected Main 10, BT.709 and limited-range tags.
+
+## Stock gamma selection
+
+Run standard-avc, group-picker and group-color with the current live.mjs
+and verify each with --strict-stop. From this directory, compare the
+instrumented runs with isolated stock calls using
+`node native-stages.mjs "$OM_CINE_EMU" --gamma-trace "$runs"/run-{standard-avc,group-picker,group-color}/pipeline.json`.
+The [gamma tests](../../research/notes/2026-12-27-movie-gamma-selector.md)
+check pre-record key conversion and curve addresses. The RGB stage is
+called separately with synthetic descriptors. No REC pixel path proven.
