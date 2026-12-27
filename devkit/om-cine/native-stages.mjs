@@ -65,8 +65,10 @@ function dispatchControls(start,controls,src,dest) {
   assert.equal(lab.sim.u32(0x62a6a5ac)&15,1);
   assert.equal(alloc.a1,src);
   assert.equal(alloc.a2,dest);
-  const out=segment(0x60701cb1,{a0:controls,a2:alloc.a2},alloc.sp,0x60701df3);
-  assert.equal(out.d3,src+16);
+  segment(0x60701cb1,{a0:controls,a2:alloc.a2},alloc.sp,0x6070657d);
+  assert.equal(lab.sim.u32(0x62a6a680+392),controls+836);
+  // Reset slots between isolated events. This does not model consumer release.
+  invoke(0x607073dd,{},[0,0]);
 }
 
 // Replay the contiguous control writes with a synthetic source record.
@@ -76,6 +78,8 @@ function prepareControls(controls,rawKind,rawRate,dest=0,start) {
   const input=Buffer.alloc(64);
   input.writeUInt32LE(rawKind);
   input.writeUInt16LE(rawRate,16);
+  input.writeUInt16LE(rawRate===24 ? 24000 : rawRate,18);
+  input.writeUInt16LE(rawRate===24 ? 1001 : 1,20);
   input.writeUInt32LE(dest,8);
   lab.sim.write(src,input);
   if (start) dispatchControls(start,controls,src,dest);
@@ -184,18 +188,23 @@ function formatMap() {
 
 // Preserve the formatter's actual destination. The stock caller reads it
 // via a synthetic request graph and passes the predicate result internally.
-function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
+function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId,repeat=false) {
   const start=DATA+49152, controls=start+1024;
   const primary=start+4096,alternate=start+8192;
   const block=Buffer.alloc(12288);
   block.writeUInt32LE(primary,48);
   block.writeUInt32LE(alternate,52);
-  block.writeUInt16LE(1,1024);
-  if (kind===undefined) block[1024+56+718]=mode;
-  else {
+  if (kind===undefined) {
+    block.writeUInt16LE(1,1024);
+    block[1024+56+718]=mode;
+    block.writeUInt16LE(rate,1024+1394);
+  } else {
+    // Retain the request body on repeat. Independent trials use the stock
+    // invalid kind sentinel so the callback detects a format change.
+    if (repeat) block.set(lab.sim.read(primary,804),4096);
+    else lab.sim.write(0x62a6a240,Buffer.alloc(4,255));
     block[1024+56+386]=pictureMode;
   }
-  if (kind===undefined) block.writeUInt16LE(rate,1024+1394);
   block.writeUInt32LE(dest,route===1 ? 4096+812 : 8192+360);
   lab.sim.write(start,block);
   const address=0x62a6a0f5;
@@ -213,6 +222,8 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
     invoke(0x60702964,{a0:start,a1:controls},[0xf0,76]);
     const selected=route===1 ? primary : alternate;
     return {
+      changed:lab.sim.u32(controls)&65535,
+      phase:lab.sim.u32(controls+1360)&65535,
       job:controls+56,
       geometry:Buffer.from(lab.sim.read(selected+16,6)),
       flag:lab.sim.u32(selected+56)>>>16,
@@ -289,13 +300,45 @@ function rangeRecord(fields,formats,pictureMode,formatInputs) {
     const group=packed.slice(1,3);
     const jobKey=cachedRangeJob(result.job,pictureMode,expectedRange,group);
     const selection={kind,rate,mode,dimensions:[0,2,4].map(i=>result.geometry.readUInt16LE(i))};
+    assert.deepEqual([result.changed,result.phase],[1,0]);
+    const minute=rate===24 && kind===10 && selector===1 && !enable;
+    function repeatMinute(first,trialId) {
+      const reference=gammaProbe(pictureMode,expectedRange,0,jobKey);
+      for (let frame=1;frame<1440;frame++) {
+        const warm=buildFormatFromRecord(dest,mode,rate,1,kind,pictureMode,trialId,true);
+        assert.equal(warm.changed,0);
+        assert.equal(warm.phase,(frame*8)%240);
+        assert.deepEqual(warm.geometry,first.geometry);
+        assert.deepEqual([warm.selector,warm.codec,warm.range],[selector,codec,expectedRange]);
+        const next=cachedRangeJob(warm.job,pictureMode,expectedRange,group);
+        assert.deepEqual(next,jobKey);
+        assert.deepEqual(gammaProbe(pictureMode,expectedRange,0,next),reference);
+      }
+      return {frames:1440,fps:[24000,1001],phaseStep:8,curves:reference.curves};
+    }
+    if (minute) selection.stockMinute=repeatMinute(result);
     if (codec===0 && rate<=30) {
+      // An ID change alone does not signal a new format on a warm request.
+      const late=buildFormatFromRecord(dest,mode,rate,1,kind,pictureMode,mode+1,true);
+      assert.equal(late.changed,0);
+      assert.deepEqual(late.geometry,result.geometry);
       const trial=buildFormatFromRecord(dest,mode,rate,1,kind,pictureMode,mode+1);
       assert.deepEqual(trial.geometry,formatRequest(mode+1,0).subarray(16,22));
       assert.notDeepEqual(trial.geometry,result.geometry);
+      assert.deepEqual([trial.changed,trial.phase],[1,0]);
       assert.deepEqual([trial.selector,trial.codec,trial.range,trial.flag],[selector,0,expectedRange,0]);
       assert.deepEqual(cachedRangeJob(trial.job,pictureMode,expectedRange,group),jobKey);
       selection.avcTrial=mode+1;
+      selection.lateChangeRetainedGeometry=true;
+      if (minute) {
+        selection.trialMinute=repeatMinute(trial,mode+1);
+        assert.deepEqual(selection.trialMinute.curves,selection.stockMinute.curves);
+        // Positive control on the same retained body. A nominal rate change
+        // without the override must rebuild the smaller stock geometry.
+        const reset=buildFormatFromRecord(dest,mode,25,1,kind,pictureMode,undefined,true);
+        assert.deepEqual([reset.changed,reset.phase],[1,0]);
+        assert.deepEqual(reset.geometry,result.geometry);
+      }
     }
     selections.push(selection);
     key??=jobKey.readUInt16LE(2);
@@ -344,7 +387,8 @@ function readRangeKey(mode,range,forced) {
 // Synthetic adapter. The REC header and the development descriptor have
 // different layouts. No delivery from the recorder to this stage is assumed.
 function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0)) {
-  const req=DATA+4096,out=DATA+16384;
+  const scratch=DATA+110000; // Keep the movie formatter record live across frames.
+  const req=scratch+4096,out=scratch+16384;
   const b=Buffer.alloc(32768);
   b.writeUInt32LE(req,4);
   b.writeUInt32LE(out,12);
@@ -352,16 +396,16 @@ function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0)) {
   b.writeUInt16LE(4096,4096+14);
   b.writeUInt16LE(2048,4096+36);
   b[4096+56]=variant;
-  lab.sim.write(DATA,b);
+  lab.sim.write(scratch,b);
   const key=range ? 1999+range : mode;
   assert.equal(lab.sim.u32(req+8),key<<16);
   const word=Buffer.alloc(4);
   word.writeUInt32LE(key);
-  lab.sim.write(DATA+48,word);
-  const status=invoke(0x605163f8,{a0:req,a1:DATA+128,d0:DATA+132,d1:DATA+136},[0xf0,28]);
+  lab.sim.write(scratch+48,word);
+  const status=invoke(0x605163f8,{a0:req,a1:scratch+128,d0:scratch+132,d1:scratch+136},[0xf0,28]);
   assert.equal(status.d0,1);
-  const objects=[128,132,136].map(offset=>lab.sim.u32(DATA+offset));
-  lab.call(0x60516ad9-base+0x50000000,{a0:DATA},null,[0xf0,16],500000);
+  const objects=[128,132,136].map(offset=>lab.sim.u32(scratch+offset));
+  lab.call(0x60516ad9-base+0x50000000,{a0:scratch},null,[0xf0,16],500000);
   const curves=objects.map((ptr,i)=>{
     assert.ok(ptr>=base && ptr+656<=base+main.length);
     const dest=out+1252+640*i;
