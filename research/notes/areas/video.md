@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-25
+through: 2026-12-27
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -8,6 +8,8 @@ through: 2026-12-25
 Our looks and films apply to photos only. Video and S&Q stay stock: no films put back, no split toning, no curves, no Glow. This holds from v0.30.4 on (the two fixes below were camera-tested on branch builds, then released) and is unchanged in the newest release, v0.41-beta9 (b9.1). A movie started from the photo switch position is also stock, for a reason not known.
 
 ## Now
+
+- [One-minute grouped HEVC replay](../2026-12-27-movie-group-minute.md) retained COLOR through standby and matched the earlier host output byte for byte (emulator only).
 
 [Grouped movie selection](../2026-12-25-movie-group-selection-and-look-names.md) retained HEVC with standard and COLOR selections without a range table edit in the emulator.
 

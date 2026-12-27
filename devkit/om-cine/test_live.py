@@ -226,6 +226,11 @@ class CaptureChecks(unittest.TestCase):
         state = dict(source=source,hostGrade=True,retainRange=True,available=2,loop=True)
         frames = [dict(input=v) for v in ['a','b','a']]
         verify_wide(state,frames)
+        grouped = dict(state,retainRange=False,groupBefore=[1,254,9])
+        verify_wide(grouped,frames)
+        for invalid in (dict(grouped,retainRange=True),dict(state,retainRange=False)):
+            with self.assertRaisesRegex(ValueError,'Main 10'):
+                verify_wide(invalid,frames)
         with self.assertRaisesRegex(ValueError,'loop'):
             verify_wide(dict(state,loop=False),frames)
         with self.assertRaisesRegex(ValueError,'replay'):

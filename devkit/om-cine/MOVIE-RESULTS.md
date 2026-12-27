@@ -2,6 +2,11 @@
 
 ## HEVC with the original range table
 
+Use group-minute.json in place of wide-minute.json with the same Main 10
+input and verify_live.py --minute. The [minute replay](../../research/notes/2026-12-27-movie-group-minute.md)
+kept COLOR through standby and produced an identical clean preview across
+all 900 frames without editing the range table.
+
 The [grouped API test](../../research/notes/2026-12-25-movie-group-selection-and-look-names.md)
 uses group-standard.json, group-picker.json and group-color.json. Run
 them like the other live plans and use verify_live.py --strict-stop.

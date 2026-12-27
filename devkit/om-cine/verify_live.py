@@ -93,7 +93,8 @@ def verify_wide(pipeline, frames):
     required = dict(codec_name='hevc', profile='Main 10', pix_fmt='yuv420p10le',
                     width=3840, height=2160, color_space='bt2020nc', color_transfer='bt2020-10',
                     color_primaries='bt2020', color_range='pc', avg_frame_rate='24000/1001')
-    if not pipeline['hostGrade'] or not pipeline['retainRange'] or any(
+    grouped = pipeline.get('groupBefore') == [1,254,9]
+    if not pipeline['hostGrade'] or grouped == pipeline['retainRange'] or any(
             source.get(k) != v for k,v in required.items()):
         raise ValueError('Expected graded Main 10 source')
     period = pipeline['available']

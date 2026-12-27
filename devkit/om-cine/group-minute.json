@@ -1,0 +1,1 @@
+{"pipeline": true, "model": true, "standardGroup": true, "retainRange": false, "traceModes": true, "cameraCodec": 1, "film": 1, "frames": 900, "codec": "hevc", "dialControl": "stop-only", "requireFull": true, "wide": true, "loop": true}
