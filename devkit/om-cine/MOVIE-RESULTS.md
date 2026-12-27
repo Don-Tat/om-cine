@@ -182,3 +182,8 @@ Include gamma-sweep.json as a fourth run and pass its pipeline.json to
 the same --gamma-trace command. It exercises the five movie ranges before
 returning to standard HEVC for REC. The [range trace](../../research/notes/2026-12-27-movie-range-key.md)
 separates dial key conversion from range-dependent key construction.
+
+Run both gamma-sweep-avc.json and gamma-sweep.json with the current
+live.mjs to compare [codec-dependent range decisions](../../research/notes/2026-12-27-movie-range-records.md).
+Pass both pipeline.json paths after --gamma-trace. The adjacent sweep.json
+must include rangeRecords. Each run returns to standard before REC.

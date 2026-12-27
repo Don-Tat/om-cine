@@ -61,6 +61,40 @@ function check(mix) {
   assert.deepEqual(normalized,mixMatrix(mix).flat().map(x=>Math.round(x*128) || 0));
   return {mix,product,normalized};
 }
+// Replay just the observed fields. Source bank zero and the two control
+// structures for the final predicate are synthetic. Keep the codec byte
+// separate from the picture mode used by cachedRangeJob.
+function rangeRecord(fields) {
+  const [selector,codec,enable,member]=fields;
+  const source=DATA+1024,dest=DATA+4096,aux=DATA+8192;
+  const record=Buffer.alloc(148);
+  record[72]=selector;
+  record[76]=codec;
+  record[137]=enable;
+  record[138]=member;
+  lab.sim.write(0x62b0f098,Buffer.from([0]));
+  lab.sim.write(0x62b0f09c,record);
+  lab.sim.write(DATA,Buffer.alloc(16384));
+  invoke(0x6059ac07,{a0:source+132,a1:source+8},[0xf0,60]);
+  assert.deepEqual(Array.from(lab.sim.read(source+41,2)),[enable,member]);
+  const stack=Buffer.alloc(8);
+  stack.writeUInt32LE(aux);
+  stack.writeUInt32LE(dest,4);
+  lab.call(0x6057f9ed-base+0x50000000,{a0:source,a1:aux,d0:0,d1:0},stack,[0xf0,28],100000);
+  const packed=Array.from(lab.sim.read(dest+89,4));
+  assert.deepEqual(packed,[selector,selector===1?enable:0,member,codec]);
+  const nonzero=[];
+  for (const mode of [2,11,12]) for (const rate of [23,24,30,60,61]) {
+    lab.sim.write(aux+718,Buffer.from([mode]));
+    lab.sim.write(aux+2048+1394,Buffer.from([rate,0]));
+    const value=invoke(0x603cf8f8,{a0:aux,a1:aux+2048,d0:dest},[0x20,4]).d0;
+    const match=(codec===1?[253,255]:[251,252,255]).includes(member);
+    assert.equal(value,Number(mode!==2 && [24,30,60].includes(rate) && !!packed[1] && match));
+    if (value) nonzero.push([mode,rate]);
+  }
+  return {packed,nonzero};
+}
+
 function rangeJob(mode,range,gate,override,flag,mask) {
   const input=Buffer.alloc(4096);
   input[386]=mode;
@@ -466,21 +500,31 @@ try {
     const report=checkGammaTrace(events,header,gamma);
     if (events.some(e=>e.phase.startsWith('range'))) {
       const sweep=JSON.parse(readFileSync(resolve(path,'../sweep.json')));
-      assert.deepEqual(sweep.map(row=>row.stage),[254,255,253,252,251,0].map(n=>'range'+n));
+      const members=header[44] ? [254,255,253,252,251,0] : [254,255,252,251,0];
+      assert.deepEqual(sweep.map(row=>row.stage),members.map(n=>'range'+n));
       report.sweep=sweep.map(({stage,movieFields},i)=>{
         const index=movieFields.header[14];
-        assert.equal(index,(i+1)%6);
+        assert.equal(index,[0,254,255,253,252,251].indexOf(members[i]));
+        assert.equal(movieFields.header[44],header[44]);
         const keys=events.filter(e=>e.phase===stage && e.site==='gammaKeyResult').map(e=>e.key>>>16);
         assert.deepEqual(keys,[11,2]);
         const group=movieFields.rangeGroup;
         assert.deepEqual(group,index ? [1,Number(stage.slice(5))] : [0,254]);
         const mode=movieFields.header[10];
-        const jobKey=cachedRangeJob(mode,index,group);
+        const records=movieFields.rangeRecords;
+        assert.deepEqual(records,[0,1].map(selector=>[selector,header[44],...group]));
+        for (const selector of [0,1]) {
+          const calls=events.filter(e=>e.phase==='isolated-'+stage+'-'+selector && e.site==='rangeProperties');
+          assert.deepEqual(calls.map(e=>e.group),[group]);
+          assert.equal(calls[0].hits,1);
+        }
+        const decisions=records.map(rangeRecord);
+        const jobKey=cachedRangeJob(mode,index,decisions[1].packed.slice(1,3));
         for (const variant of [0,1]) {
           const reference=gamma.find(g=>g.mode===mode && g.range===index && g.variant===variant);
           assert.deepEqual(gammaProbe(mode,index,variant,jobKey),reference);
         }
-        return {stage,index,keys,group,jobKey:jobKey.readUInt16LE(2)};
+        return {stage,index,keys,group,decisions,jobKey:jobKey.readUInt16LE(2)};
       });
       report.setupHits=events.filter(e=>e.site==='rangeSetup').reduce((n,e)=>n+e.hits,0);
       report.rangeHits=events.filter(e=>e.site==='rangeKey').reduce((n,e)=>n+e.hits,0);

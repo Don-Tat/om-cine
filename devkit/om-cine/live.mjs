@@ -35,8 +35,8 @@ const boot = menuMode || control ? await menuBoot(load,cfg.noiseTrial) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const probe=cfg.pipeline===true;
 const standard=cfg.standard===true;
-if (cfg.gammaSweep && (!standard || !cfg.standardGroup || cfg.standardStep))
-  throw Error('Gamma sweep requires grouped standard HEVC without a picker step');
+if (cfg.gammaSweep && (!standard || !!cfg.standardGroup!==!!cfg.cameraCodec || cfg.standardStep))
+  throw Error('Gamma sweep requires standard AVC or grouped HEVC without a picker step');
 if (cfg.standardGroup && (!probe || cfg.cameraCodec!==1 || cfg.retainRange))
   throw Error('Grouped standard mode needs HEVC and the unchanged range table');
 if (cfg.standardStep!==undefined && (!standard || !['left','right'].includes(cfg.standardStep)))
@@ -133,6 +133,8 @@ try {
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
           [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
+          [0x603cf8f8,'rangeTest'],[0x605a98ab,'rangeProperties'],[0x6059acc9,'rangeTransfer'],
+          [0x60458784,'jobInput'],[0x604847ec,'jobCache'],
           [0x60488a23,'rangeSetup'],[0x60488a95,'rangeStored'],
           [0x6046c084,'rangeKey'],[0x6046bd2f,'rangeKeyResult'],
           [0x605597f3,'gammaKeyResult'],[0x605176fb,'gammaSelectResult'],
@@ -166,6 +168,9 @@ try {
           }
         }
         if (site.startsWith('geometry') && site!=='geometryScale') sample.index=r.d0&255;
+        if (site==='rangeProperties') sample.group=Array.from(lab.sim.read(r.a0+137,2));
+        if (site==='rangeTransfer') sample.group=Array.from(lab.sim.read(r.a2+33,2));
+        if (site==='jobInput' || site==='jobCache') sample.group=Array.from(lab.sim.read(r.a0+384,3));
         if (site==='rangeSetup') sample.group=Array.from(lab.sim.read(r.a0+384,3));
         if (site==='rangeStored') sample.range=lab.sim.read(r.d2+914,1)[0];
         if (site==='rangeKey') {
@@ -218,7 +223,7 @@ try {
     phase='configured';
   }
   const observations=[];
-  let picker, packetScratch;
+  let picker, packetScratch, rangeScratch;
   function observeSettings(stage,sweep=false) {
     if (!probe) return;
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
@@ -227,9 +232,25 @@ try {
     if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup) {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
+      const rangeRecords=sweep ? [0,1].map(selector=>{
+        rangeScratch??=lab.alloc(new Uint8Array(164),4);
+        const guard=Buffer.alloc(164,0xa5);
+        guard.fill(0,8,156);
+        lab.sim.write(rangeScratch,guard);
+        const previous=phase;
+        phase='isolated-'+previous+'-'+selector;
+        lab.call(0x605a9019-0x60021020+0x50000000,{a0:rangeScratch+8,d0:selector},null,[0xf0,44],300000);
+        phase=previous;
+        const data=Buffer.from(lab.sim.read(rangeScratch,164));
+        if (!data.subarray(0,8).equals(guard.subarray(0,8)) || !data.subarray(156).equals(guard.subarray(156)))
+          throw Error('Range property guard');
+        const fields=[72,76,137,138].map(offset=>data[8+offset]);
+        console.log('range fields',fields);
+        return fields;
+      }) : undefined;
       const bank=read(0xf021,0)&255;
       const rangeGroup=sweep ? [read(37729,0)&255,read(7489,0)&255] : undefined;
-      movieFields={bank,rangeGroup,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
+      movieFields={bank,rangeGroup,rangeRecords,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
         mode:read(0xf061,bank)&65535};
       // Isolated call beside REC with a zeroed 64-byte input and a guarded output.
       packetScratch??=lab.alloc(new Uint8Array(240),4);
@@ -262,6 +283,7 @@ try {
     if (cfg.gammaSweep) {
       const sweep=[];
       for (const [member,expected,index] of [[254,253,1],[255,254,2],[253,255,3],[252,252,4],[251,251,5],[0,0,0]]) {
+        if (!cfg.cameraCodec && member===253) continue; // HLG disabled in AVC
         phase='range'+member;
         s.set_group(1361,member?[1,member]:[0,254]);
         ca.pump(); idle(900);
@@ -275,7 +297,7 @@ try {
         }
         const row=observeSettings(phase,true);
         const header=row.movieFields.header;
-        if (row.values[1]!==expected || header[10]!==2 || header[14]!==index || header[44]!==1)
+        if (row.values[1]!==expected || header[10]!==2 || header[14]!==index || header[44]!==cfg.cameraCodec)
           throw Error('Unexpected range sweep result at '+phase);
         sweep.push(row);
       }
