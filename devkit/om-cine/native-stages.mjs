@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {lookLab} from './looklab.mjs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {compose,normalize} from './native-color.mjs';
 import assert from 'node:assert/strict';
 
 process.env.OM_EMU_MODEL='E147';
@@ -307,11 +308,48 @@ try {
       headers.set(group,observed);
     }
   }
-  const matrices=mixes.map(check);
+  const matrices=Array.from(new Map(mixes.map(m=>[m.join(","),m])).values(),check);
+  for (const row of [[0,0,0],[12,-12,0],[3,-7,1],[100,-50,-49],[-50,100,-49]]) {
+    const input=[...row,...row,...row];
+    writeMatrix(DATA,input);
+    invoke(0x605144ef,{a0:DATA+32,a1:DATA},[0xf0,20]);
+    assert.deepEqual(readMatrix(DATA+32),normalize(input));
+  }
+  const selectors=[];
+  let builderChecks=0, filmChecks=0, orderSensitive=0;
+  for (let id=0;id<256;id++) {
+    const ptr=invoke(0x60514687,{d0:id},[0,0]).a0;
+    if (ptr) selectors.push(id);
+    else if (id!==0) continue;
+    for (const {product} of matrices) {
+      writeMatrix(DATA,product);
+      lab.sim.write(DATA+128,Buffer.alloc(24,0x55));
+      lab.call(0x605147a2-base+0x50000000,{a0:DATA+128,a1:DATA,d0:11,d1:id},
+        Buffer.alloc(20),[0xf0,84],20000);
+      const expected=normalize(ptr ? compose(readMatrix(ptr),product) : product);
+      assert.deepEqual(readMatrix(DATA+128),expected,JSON.stringify({id,product}));
+      assert.equal(lab.sim.u32(DATA+144)>>>16,0);
+      assert.equal(lab.sim.u32(DATA+148),0x55555555);
+      builderChecks++;
+      if (!ptr) continue;
+      // Caduceus applies the mix on the left, after the stock adjustment.
+      invoke(0x60514290,{a0:DATA+160,a1:DATA,d0:ptr},[0xf0,116]);
+      const mixed=compose(product,readMatrix(ptr));
+      assert.deepEqual(readMatrix(DATA+160),mixed);
+      invoke(0x605144ef,{a0:DATA+192,a1:DATA+160},[0xf0,20]);
+      const result=normalize(mixed);
+      assert.deepEqual(readMatrix(DATA+192),result);
+      if (result.some((x,i)=>x!==expected[i])) orderSensitive++;
+      filmChecks++;
+    }
+  }
+  assert.ok(orderSensitive>0);
+  assert.deepEqual(selectors,[1,2,3,4,...[145,161,177].flatMap(start=>
+    Array.from({length:8},(_,i)=>start+i))]);
   lab.install_base_stubs();
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

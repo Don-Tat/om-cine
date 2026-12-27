@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (2), tone-colour (93), tooling (14), video (14)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (3), tone-colour (93), tooling (14), video (15)
 
+- 2026-12-27 emulator video,stock-reuse [Matrix order changes both film mixes](2026-12-27-movie-matrix-order.md)
 - 2026-12-27 emulator video [Group selection holds for a minute of Main 10 replay](2026-12-27-movie-group-minute.md)
 - 2026-12-27 emulator video,stock-reuse [Which geometry row supplies the two scales?](2026-12-27-movie-geometry-scale.md)
 - 2026-12-25 emulator video [Replay booted settings after the movie packet copy](2026-12-25-movie-selector-replay-after-packet-copy.md)
