@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Full-height request](../2026-12-27-movie-height.md), emulator. ID 1 held 3912 lines in isolated AVC and HEVC requests but was absent from the selector sweep. No sensor validation.
+
 - [Movie cadence](../2026-12-27-movie-cadence.md), emulator. AVC geometry stayed unchanged after late overrides. Three 1,440-request tests passed with ID selection from the first request.
 
 - [Movie dispatch](../2026-12-27-movie-dispatch.md), emulator. Event 1 reads the primary request tail. Registered in both boots, no activity observed.

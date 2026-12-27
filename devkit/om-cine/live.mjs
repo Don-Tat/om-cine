@@ -276,6 +276,9 @@ try {
     }
     const row={stage,values,profile,movieFields,ns:now()};
     row.formatRoute=lab.sim.read(0x62a6a0f5,1)[0];
+    // Isolated gate query with candidate kinds and selector 1, outside REC dispatch.
+    row.formatGate=[10,11].map(d0=>lab.call(0x604595d0-0x60021020+0x50000000,
+      {d0,d1:1},null,[0xe0,36],20000).d0);
     // Route 1 initial request, inspected only at fixed RAM addresses.
     row.formatDispatch={handler:lab.sim.u32(0x62a6a634),callback:lab.sim.u32(0x62a6a538),
       events:lab.sim.u32(0x62a6a5ac),kind:lab.sim.u32(0x62a699e0),rate:lab.sim.u32(0x62a699f0)&65535,

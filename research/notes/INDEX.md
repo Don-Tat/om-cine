@@ -7,13 +7,14 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (14), tone-colour (93), tooling (14), video (26)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (15), tone-colour (93), tooling (14), video (27)
 
 - 2026-12-27 emulator video,stock-reuse [Stock conversion before movie format selection](2026-12-27-movie-rate-controls.md)
 - 2026-12-27 emulator video,stock-reuse [Two range converters agree, and the setup routine writes the key input](2026-12-27-movie-range-writer.md)
 - 2026-12-27 emulator video,stock-reuse [A codec-dependent decision using the live range settings](2026-12-27-movie-range-records.md)
 - 2026-12-27 emulator video,stock-reuse [Range-sensitive key construction and the dial's separate converter](2026-12-27-movie-range-key.md)
 - 2026-12-27 emulator video,stock-reuse [Matrix order changes both film mixes](2026-12-27-movie-matrix-order.md)
+- 2026-12-27 emulator video,stock-reuse [Full-height request versus selectable movie formats](2026-12-27-movie-height.md)
 - 2026-12-27 emulator video [Group selection holds for a minute of Main 10 replay](2026-12-27-movie-group-minute.md)
 - 2026-12-27 emulator video,stock-reuse [Which geometry row supplies the two scales?](2026-12-27-movie-geometry-scale.md)
 - 2026-12-27 emulator video,stock-reuse [Picture keys and the stock RGB gamma stage](2026-12-27-movie-gamma-selector.md)

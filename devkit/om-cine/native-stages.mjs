@@ -142,10 +142,11 @@ function check(mix) {
 }
 // The caller places the predicate at +22 of a temporary structure.
 // Test the two consumers independently with clear auxiliary fields.
-function formatRequest(id,bit,alternate=false) {
+function formatRequest(id,bit,alternate=false,gate=0) {
   const out=DATA+32768;
   const block=Buffer.alloc(4096);
   block.writeUInt16LE(bit,2048+22);
+  block[3072+704]=gate;
   block[3072+718]=id;
   lab.sim.write(out,block);
   if (alternate) {
@@ -155,6 +156,61 @@ function formatRequest(id,bit,alternate=false) {
     invoke(0x60702d2f,{a0:out,a1:out+3072,d0:out+2048},[0x30,16]);
   }
   return Buffer.from(lab.sim.read(out,1024));
+}
+
+// Exercise the descriptor branch conditions independently of camera settings.
+// Skip the error handler entries of the 32-way kind dispatch.
+function selectionMap(formats) {
+  const kinds=[0,2,3,4,6,8,9,10,11,12,13,14,15,16,17,18,21,22,30,31];
+  const selected=new Set(),direct=[];
+  let checks=0;
+  for (const kind of kinds) for (let bits=0;bits<128;bits++) {
+    const b=Buffer.alloc(16);
+    b.writeUInt32LE(kind);
+    b.writeUInt16LE(bits&1,4);
+    b.writeUInt16LE(bits&2 ? 140 : 100,6);
+    b.writeUInt16LE(bits&4 ? 31 : 30,8);
+    b[10]=(bits>>3)&1;
+    b[11]=(bits>>4)&1;
+    b[12]=(bits>>5)&1;
+    b[13]=(bits>>6)&1;
+    lab.sim.write(DATA,b);
+    const mode=invoke(0x604594b2,{a0:DATA},[0x80,24]).d0;
+    selected.add(mode);
+    checks++;
+    if (bits===8 && [10,11].includes(kind)) {
+      assert.equal(mode,kind===10?16:20);
+      const req=formatRequest(mode,0,false,1);
+      const dimensions=[16,18,20].map(i=>req.readUInt16LE(i));
+      assert.deepEqual(dimensions,kind===10?[3904,2160,3840]:[4160,2160,4096]);
+      direct.push({kind,mode,dimensions});
+    }
+  }
+  const missing=formats.filter(f=>!selected.has(f.id)).map(f=>f.id);
+  const extra=[...selected].filter(id=>!formats.some(f=>f.id===id)).sort((a,b)=>a-b);
+  assert.deepEqual(extra,[16,20]);
+  assert.deepEqual(missing,[1]);
+  let gateChecks=0;
+  for (const kind of [9,10,11,12]) for (let bits=0;bits<8;bits++) {
+    for (const state of [0,1,2,3]) {
+      const input=Buffer.alloc(20);
+      input.writeUInt32LE(bits&1);
+      input[4]=(bits>>1)&1;
+      input.writeUInt32LE(kind,8);
+      input.writeUInt32LE(bits&4,12);
+      input.writeUInt32LE(state,16);
+      lab.sim.write(DATA,input);
+      const gate=invoke(0x6047196e,{a0:DATA},[0,0]).d0;
+      assert.equal(gate,bits===7 && [10,11].includes(kind) && [1,2].includes(state) ? state : 0);
+      if (gate) {
+        const {mode,dimensions}=direct.find(d=>d.kind===kind);
+        const req=formatRequest(mode,0,false,gate);
+        assert.deepEqual([16,18,20].map(i=>req.readUInt16LE(i)),dimensions);
+      }
+      gateChecks++;
+    }
+  }
+  return {checks,gateChecks,missing,extra,direct};
 }
 
 function formatMap() {
@@ -339,6 +395,17 @@ function rangeRecord(fields,formats,pictureMode,formatInputs) {
         assert.deepEqual([reset.changed,reset.phase],[1,0]);
         assert.deepEqual(reset.geometry,result.geometry);
       }
+    }
+    if (minute) {
+      // ID 1 is absent from the selector sweep. Exercise the request only
+      // in isolated RAM, with no sensor, DMA or encoder behind the builder.
+      const full=buildFormatFromRecord(dest,mode,rate,1,kind,pictureMode,1);
+      const dimensions=[0,2,4].map(i=>full.geometry.readUInt16LE(i));
+      assert.deepEqual(dimensions,[5360,3912,5220]);
+      assert.deepEqual([full.selector,full.codec,full.range,full.changed],[selector,codec,expectedRange,1]);
+      assert.deepEqual(cachedRangeJob(full.job,pictureMode,expectedRange,group),jobKey);
+      selection.fullHeight={dimensions,...repeatMinute(full,1)};
+      assert.deepEqual(selection.fullHeight.curves,selection.stockMinute.curves);
     }
     selections.push(selection);
     key??=jobKey.readUInt16LE(2);
@@ -721,7 +788,8 @@ try {
   const dispatch={handler:lab.sim.u32(0x62a6a634),callback:lab.sim.u32(0x62a6a538)};
   assert.deepEqual(dispatch,{handler:0x6070606b,callback:0x60701c9e});
   for (const path of paths) {
-    for (const {formatDispatch:r} of JSON.parse(readFileSync(path)).observations) {
+    for (const {formatDispatch:r,formatGate} of JSON.parse(readFileSync(path)).observations) {
+      if (formatGate) assert.deepEqual(formatGate,[0,0]);
       if (r) assert.deepEqual({handler:r.handler,callback:r.callback},dispatch);
     }
   }
@@ -739,6 +807,7 @@ try {
     }
   });
   const formats=formatMap();
+  const selection=selectionMap(formats);
   let converterChecks=0;
   for (const d0 of [0,1]) for (let d1=0;d1<256;d1++) {
     const setup=invoke(0x60465601,{d0,d1},[0x80,4]).d0;
@@ -839,7 +908,7 @@ try {
     Array.from({length:8},(_,i)=>start+i))]);
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,dispatch,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,selection,dispatch,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }
