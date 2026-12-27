@@ -45,19 +45,48 @@ function withFormatInputs(inputs,run) {
   }
 }
 
+function segment(pc,regs,stack,stop) {
+  const r=lab.call(pc-base+0x50000000,regs,null,[0,0],1000,new Set([stop]),[CALLER,stack]);
+  assert.equal(r.pc,stop);
+  return r;
+}
+
+// Event 1 supplies the primary request tail to the registered callbacks.
+// Run through slot selection and stop before the stock allocator. Resume with
+// the harness buffer, retaining the callback's stack and record pointer.
+let dispatchCount=0;
+function dispatchControls(start,controls,src,dest) {
+  const sp=DATA+90000;
+  const sequence=Buffer.alloc(4);
+  sequence.writeUInt32LE(++dispatchCount);
+  lab.sim.write(src+40,sequence);
+  const alloc=segment(0x60706408,{a0:start,d1:1},sp,0x60701caa);
+  assert.equal(lab.sim.u32(0x62a6c3f0),dispatchCount);
+  assert.equal(lab.sim.u32(0x62a6a5ac)&15,1);
+  assert.equal(alloc.a1,src);
+  assert.equal(alloc.a2,dest);
+  const out=segment(0x60701cb1,{a0:controls,a2:alloc.a2},alloc.sp,0x60701df3);
+  assert.equal(out.d3,src+16);
+}
+
 // Replay the contiguous control writes with a synthetic source record.
 // Zero frame places our stack arguments directly at the block's live offsets.
-function prepareControls(controls,rawKind,rawRate,dest=0) {
-  const src=controls+10000;
-  const input=Buffer.alloc(64), stack=Buffer.alloc(60);
+function prepareControls(controls,rawKind,rawRate,dest=0,start) {
+  const src=start ? lab.sim.u32(start+48)+804 : controls+10000;
+  const input=Buffer.alloc(64);
   input.writeUInt32LE(rawKind);
   input.writeUInt16LE(rawRate,16);
+  input.writeUInt32LE(dest,8);
   lab.sim.write(src,input);
-  stack.writeUInt32LE(controls,24-4);
-  stack.writeUInt32LE(src,28-4);
-  const stop=lab.call(0x60701cbc-base+0x50000000,{d0:controls,a0:controls,a2:dest},stack,
-    [0,0],1000,new Set([0x60701df3]));
-  assert.equal(stop.pc,0x60701df3);
+  if (start) dispatchControls(start,controls,src,dest);
+  else {
+    const stack=Buffer.alloc(60);
+    stack.writeUInt32LE(controls,24-4);
+    stack.writeUInt32LE(src,28-4);
+    const stop=lab.call(0x60701cbc-base+0x50000000,{d0:controls,a0:controls,a2:dest},stack,
+      [0,0],1000,new Set([0x60701df3]));
+    assert.equal(stop.pc,0x60701df3);
+  }
   const out=Buffer.from(lab.sim.read(controls,28));
   assert.equal(out.readUInt16LE(8),rawRate);
   const kind=out.readUInt32LE(24), rate=out.readUInt16LE(14);
@@ -174,7 +203,7 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
   try {
     lab.sim.write(address,Buffer.from([route]));
     if (kind!==undefined) {
-      prepareControls(controls,kind,rate,dest);
+      prepareControls(controls,kind,rate,dest,start);
       invoke(0x60702f9c,{a0:controls,a1:primary,d0:0,d1:dest},[0xf0,68]);
       assert.equal(lab.sim.read(controls+56+718,1)[0],mode);
       assert.deepEqual(lab.sim.read(controls+56+384,2),lab.sim.read(dest+90,2));
@@ -641,6 +670,17 @@ try {
     assert.deepEqual(readMatrix(DATA+32),normalize(input));
   }
   lab.install_base_stubs();
+  // Let stock code assemble both callback tables, stopping before device setup.
+  const tables=DATA+94000;
+  segment(0x607017e3,{},tables,0x60701876);
+  segment(0x60705f7f,{a1:tables+68},tables-256,0x607062c7);
+  const dispatch={handler:lab.sim.u32(0x62a6a634),callback:lab.sim.u32(0x62a6a538)};
+  assert.deepEqual(dispatch,{handler:0x6070606b,callback:0x60701c9e});
+  for (const path of paths) {
+    for (const {formatDispatch:r} of JSON.parse(readFileSync(path)).observations) {
+      if (r) assert.deepEqual({handler:r.handler,callback:r.callback},dispatch);
+    }
+  }
   let controlChecks=0;
   for (let code=1;code<=41;code++) for (const rate of [24,30,60,120,121,240]) {
     prepareControls(DATA,code,rate);
@@ -755,7 +795,7 @@ try {
     Array.from({length:8},(_,i)=>start+i))]);
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,dispatch,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

@@ -276,6 +276,10 @@ try {
     }
     const row={stage,values,profile,movieFields,ns:now()};
     row.formatRoute=lab.sim.read(0x62a6a0f5,1)[0];
+    // Route 1 initial request, inspected only at fixed RAM addresses.
+    row.formatDispatch={handler:lab.sim.u32(0x62a6a634),callback:lab.sim.u32(0x62a6a538),
+      events:lab.sim.u32(0x62a6a5ac),kind:lab.sim.u32(0x62a699e0),rate:lab.sim.u32(0x62a699f0)&65535,
+      occupied:Array.from({length:6},(_,i)=>!!lab.sim.u32(0x62a6a680+400*i+392))};
     row.formatInputs={flagRate:lab.sim.u32(0x62a6a0f4)>>>16,
       alternatives:[0,2].map(i=>Buffer.from(lab.sim.read(0x62a6a230+i,2)).readUInt16LE())};
     if (sweep) return row;

@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Movie dispatch](../2026-12-27-movie-dispatch.md), emulator. 0x607017e3 builds the callback table for 0x60705f7f. 0x60706408 a0 start d1 event 1 passes a1 primary +804 through 0x6070606b and 0x60701c9e. Stop at 0x60701caa and resume at 0x60701cb1 with a0 controls. Partial blocks, all registers volatile. See note for globals.
+
 - [Movie control globals](../2026-12-27-movie-control-globals.md), emulator. 0x60701cbc partial control builder, 0x60701b6b d0 selects d1 or a0 into d0, 0x603cf8ef d0 setter for 0x62a6a0f6, 0x60705e97 d0/d1 setter for 0x62a6a230 and 0x62a6a232 (static). 0x603cf8f8 uses dispatch 0x605b2894. See note for registers.
 
 - [Movie rate controls](../2026-12-27-movie-rate-controls.md), emulator. 0x60701dcc through just before 0x60701df3 writes controls. 0x60703817 maps d0 code to d0 kind. 0x607037dd maps d0 code and d1 rate via 0x607166fc to d0 rate. Assume d0/d1/a0/a1/MDR volatile.

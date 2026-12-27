@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie dispatch](../2026-12-27-movie-dispatch.md), emulator. Event 1 reads the primary request tail. Registered in both boots, no activity observed.
+
 - [Movie control globals](../2026-12-27-movie-control-globals.md), emulator. Zero is valid for the flag predicate. Both boots held zero and the pair 100/100.
 
 - [Movie rate controls](../2026-12-27-movie-rate-controls.md), emulator. Codes 10 and 11 preserve the rate before format selection. The recording code remains unknown.
