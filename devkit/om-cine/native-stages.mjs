@@ -25,6 +25,27 @@ assert.equal(sha,lock.firmware.MAIN_SHA);
 const {mixMatrix}=await lookLab(fileURLToPath(new URL('../../webapp/src/',import.meta.url)));
 const lab=new HLE({rom:loadImage(),createHash});
 const base=0x60021020;
+// Replay the contiguous control writes with a synthetic source record.
+// Zero frame places our stack arguments directly at the block's live offsets.
+function prepareControls(controls,rawKind,rawRate) {
+  const src=controls+10000;
+  const input=Buffer.alloc(24), stack=Buffer.alloc(28);
+  input.writeUInt32LE(rawKind);
+  input.writeUInt16LE(rawRate,16);
+  lab.sim.write(src,input);
+  stack.writeUInt32LE(controls,24-4);
+  stack.writeUInt32LE(src,28-4);
+  const stop=lab.call(0x60701dcc-base+0x50000000,{d3:src+16},stack,
+    [0,0],1000,new Set([0x60701df3]));
+  assert.equal(stop.pc,0x60701df3);
+  const out=Buffer.from(lab.sim.read(controls,28));
+  assert.equal(out.readUInt16LE(8),rawRate);
+  const kind=out.readUInt32LE(24), rate=out.readUInt16LE(14);
+  assert.equal(kind,({1:0,5:4,7:6})[rawKind]??rawKind);
+  assert.equal(rate,Math.floor(rawRate/(({1:6,5:4,7:3,40:2})[rawKind]??1)));
+  return {kind,rate};
+}
+
 function invoke(pc,regs,frame) {
   return lab.call(pc-base+0x50000000,regs,null,frame,20000);
 }
@@ -119,8 +140,6 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
   if (kind===undefined) block[1024+56+718]=mode;
   else {
     block[1024+56+386]=pictureMode;
-    block.writeUInt32LE(kind,1024+24);
-    block.writeUInt16LE(rate,1024+14);
   }
   block.writeUInt16LE(rate,1024+1394);
   block.writeUInt32LE(dest,route===1 ? 4096+812 : 8192+360);
@@ -130,6 +149,7 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
   try {
     lab.sim.write(address,Buffer.from([route]));
     if (kind!==undefined) {
+      prepareControls(controls,kind,rate);
       invoke(0x60702f9c,{a0:controls,a1:primary,d0:0,d1:dest},[0xf0,68]);
       assert.equal(lab.sim.read(controls+56+718,1)[0],mode);
       assert.deepEqual(lab.sim.read(controls+56+384,2),lab.sim.read(dest+90,2));
@@ -585,6 +605,11 @@ try {
     assert.deepEqual(readMatrix(DATA+32),normalize(input));
   }
   lab.install_base_stubs();
+  let controlChecks=0;
+  for (let code=1;code<=41;code++) for (const rate of [24,30,60,120,121,240]) {
+    prepareControls(DATA,code,rate);
+    controlChecks++;
+  }
   const formats=formatMap();
   let converterChecks=0;
   for (const d0 of [0,1]) for (let d1=0;d1<256;d1++) {
@@ -686,7 +711,7 @@ try {
     Array.from({length:8},(_,i)=>start+i))]);
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }
