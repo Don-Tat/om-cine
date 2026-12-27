@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Range setup](../2026-12-27-movie-range-writer.md) matched the recorder converter on 512 inputs and wrote the expected job byte in isolated replay.
+
 - [Range changes](../2026-12-27-movie-range-key.md) moved recorder headers while the dial converter stayed independent. The range-sensitive builder ran only in isolation.
 
 - [Gamma selection](../2026-12-27-movie-gamma-selector.md) matched AVC key 2 and grouped HEVC keys 3 and 11 before REC. The stock RGB stage ran separately in the emulator.

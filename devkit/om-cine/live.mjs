@@ -133,6 +133,7 @@ try {
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
           [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
+          [0x60488a23,'rangeSetup'],[0x60488a95,'rangeStored'],
           [0x6046c084,'rangeKey'],[0x6046bd2f,'rangeKeyResult'],
           [0x605597f3,'gammaKeyResult'],[0x605176fb,'gammaSelectResult'],
           [0x604a6787,'gammaKey'],[0x605163f8,'gammaSelect'],[0x60516ad9,'gammaStage'],[0x605169a4,'gammaCopy'],[0x60518db2,'lumaBuilder'],
@@ -165,6 +166,8 @@ try {
           }
         }
         if (site.startsWith('geometry') && site!=='geometryScale') sample.index=r.d0&255;
+        if (site==='rangeSetup') sample.group=Array.from(lab.sim.read(r.a0+384,3));
+        if (site==='rangeStored') sample.range=lab.sim.read(r.d2+914,1)[0];
         if (site==='rangeKey') {
           sample.force=r.d0&255;
           sample.mode=lab.sim.read(r.a0+386,1)[0];
@@ -225,7 +228,8 @@ try {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
       const bank=read(0xf021,0)&255;
-      movieFields={bank,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
+      const rangeGroup=sweep ? [read(37729,0)&255,read(7489,0)&255] : undefined;
+      movieFields={bank,rangeGroup,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
         mode:read(0xf061,bank)&65535};
       // Isolated call beside REC with a zeroed 64-byte input and a guarded output.
       packetScratch??=lab.alloc(new Uint8Array(240),4);

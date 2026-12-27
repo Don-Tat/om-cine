@@ -70,11 +70,37 @@ function rangeJob(mode,range,gate,override,flag,mask) {
   input[830]=flag;
   input[908]=mask;
   lab.sim.write(DATA+4096,input);
+  const forced=gate===1 && !range && !override && !(flag===1 && (mask&4));
+  return readRangeKey(mode,range,forced);
+}
+
+// These routines run as separate HLE calls against the same job buffer.
+// Only the two settings and the picture mode come from the booted run.
+function cachedRangeJob(mode,range,group) {
+  assert.equal(group.length,2);
+  const src=DATA+12288,dest=DATA+4096;
+  const input=Buffer.alloc(800);
+  input.set(group,384);
+  input[386]=mode;
+  input[218]=1;
+  input[751]=1;
+  lab.sim.write(src,input);
+  invoke(0x604847ec,{a0:src,a1:src+740},[0x30,12]);
+  lab.sim.write(dest,Buffer.alloc(8192));
+  invoke(0x60484821,{a0:dest},[0x20,16]);
+  assert.deepEqual(Buffer.from(lab.sim.read(dest+384,3)),input.subarray(384,387));
+  assert.equal(lab.sim.read(dest+751,1)[0],1);
+  lab.sim.write(dest+914,Buffer.from([0x55]));
+  invoke(0x60488a23,{a0:dest},[0xf0,32]);
+  assert.equal(lab.sim.read(dest+914,1)[0],range);
+  return readRangeKey(mode,range,false);
+}
+
+function readRangeKey(mode,range,forced) {
   // Stop after the key store. Later steps require peripherals outside HLE.
   const result=lab.call(0x6046b5e0-base+0x50000000,{a0:DATA+4096},null,[0xb0,92],100000,
     new Set([0x6046bd2f]));
   assert.equal(result.pc,0x6046bd2f);
-  const forced=gate===1 && !range && !override && !(flag===1 && (mask&4));
   assert.equal(result.d2,Number(forced));
   const key=forced ? 2 : range>=1 && range<=5 ? 1999+range : mode;
   assert.equal(lab.sim.u32(result.a2+8),key<<16);
@@ -83,8 +109,7 @@ function rangeJob(mode,range,gate,override,flag,mask) {
 
 // Synthetic adapter. The REC header and the development descriptor have
 // different layouts. No delivery from the recorder to this stage is assumed.
-function gammaProbe(mode,range,variant) {
-  const jobKey=rangeJob(mode,range,1,1,0,0);
+function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0)) {
   const req=DATA+4096,out=DATA+16384;
   const b=Buffer.alloc(32768);
   b.writeUInt32LE(req,4);
@@ -411,6 +436,13 @@ try {
     assert.deepEqual(readMatrix(DATA+32),normalize(input));
   }
   lab.install_base_stubs();
+  let converterChecks=0;
+  for (const d0 of [0,1]) for (let d1=0;d1<256;d1++) {
+    const setup=invoke(0x60465601,{d0,d1},[0x80,4]).d0;
+    const recorder=invoke(0x6046ee51,{d0,d1},[0x80,4]).d0;
+    assert.equal(setup,recorder);
+    converterChecks++;
+  }
   let rangeChecks=0;
   for (const mode of [2,3,11]) for (const range of [0,1,2,3,4,5,6,255])
     for (const gate of [0,1]) for (const override of [0,1])
@@ -440,8 +472,17 @@ try {
         assert.equal(index,(i+1)%6);
         const keys=events.filter(e=>e.phase===stage && e.site==='gammaKeyResult').map(e=>e.key>>>16);
         assert.deepEqual(keys,[11,2]);
-        return {stage,index,keys};
+        const group=movieFields.rangeGroup;
+        assert.deepEqual(group,index ? [1,Number(stage.slice(5))] : [0,254]);
+        const mode=movieFields.header[10];
+        const jobKey=cachedRangeJob(mode,index,group);
+        for (const variant of [0,1]) {
+          const reference=gamma.find(g=>g.mode===mode && g.range===index && g.variant===variant);
+          assert.deepEqual(gammaProbe(mode,index,variant,jobKey),reference);
+        }
+        return {stage,index,keys,group,jobKey:jobKey.readUInt16LE(2)};
       });
+      report.setupHits=events.filter(e=>e.site==='rangeSetup').reduce((n,e)=>n+e.hits,0);
       report.rangeHits=events.filter(e=>e.site==='rangeKey').reduce((n,e)=>n+e.hits,0);
     }
     return report;
@@ -479,7 +520,7 @@ try {
     Array.from({length:8},(_,i)=>start+i))]);
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

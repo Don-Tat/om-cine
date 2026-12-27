@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Range setup](../2026-12-27-movie-range-writer.md), emulator. 0x604847ec caches a0/a1 blocks, 0x60484821 restores to a0. 0x60488a23 writes job a0 +914 at 0x60488a92, observed at 0x60488a95. 0x60465601 and 0x6046ee51 take d0 enable and d1 member, return d0 index. Treat d0/d1/a0/a1/MDR as volatile.
+
 - [Range path](../2026-12-27-movie-range-key.md), emulator. 0x6046b5e0 a0 input calls 0x6046bce0 a0 destination, a1 input. 0x6046c084 a0 input, a1 key buffer, d0 force. Observe a2+8 at 0x6046bd2f. Treat d0/d1/a0/a1/MDR as volatile.
 
 - [Gamma probes](../2026-12-27-movie-gamma-selector.md), emulator. 0x604a6787 a1 descriptor → a0 key buffer, return site 0x605597f3. 0x605163f8 a0 request → pointers at a1/d0/d1, return site 0x605176fb. 0x60516ad9 a0 context → RGB tables via context +12. Treat d0/d1/a0/a1/MDR as volatile.
