@@ -121,3 +121,14 @@ view before comparing local edge widths. The post coordinates in
 edge_response.py apply only to the supplied ornament scene.
 
 The [selector replay](../../research/notes/2026-12-25-movie-selector-replay-after-packet-copy.md) uses four booted settings in the isolated receiver. Off and High produced the same four downstream arguments. This leaves other consumers of the packet untested.
+
+## Codec-dependent geometry candidate
+
+The [stock selector replay](../../research/notes/2026-12-27-movie-codec-geometry.md)
+provides a specific mechanism to test for 8-bit softness. At synthetic
+kind 10 and rate-like input 24 the AVC request was 3968×2214 and HEVC
+was 5248×2984. At 31 both selected 3968×2214. A change in sampling
+or rescaling could affect texture independently of edge overshoot.
+We have no trace tying these inputs to the supplied clips. For a
+matched chart comparison, include both 24 and 50 or 60 fps where
+available, keeping shutter time, illumination and exposure fixed.

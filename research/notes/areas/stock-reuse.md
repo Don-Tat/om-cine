@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Format preparation](../2026-12-27-movie-codec-geometry.md), emulator. 0x60702f9c a0 controls, a1 primary request, d0 zero, d1 formatted record. 0x604594b2 a0 descriptor returns d0 format, stored at 0x60703241. Treat d0/d1/a0/a1/MDR as volatile.
+
 - [Format caller](../2026-12-27-movie-format-caller.md), emulator. 0x60702964 a0 request pointers, a1 controls, output in memory. Route byte 0x62a6a0f5. Treat d0/d1/a0/a1/MDR as volatile.
 
 - [Format probes](../2026-12-27-movie-format-flag.md), emulator. 0x6070c981 d0 ID → a0 row. 0x60702d2f a0 request, a1 controls, d0 temporary. 0x6070c652 and 0x603eaaf2 a0 request, a1 temporary, d0 flagged ID, d1 zero. Observe +58 store at 0x6070c74e. Treat d0/d1/a0/a1/MDR as volatile.

@@ -109,14 +109,19 @@ function formatMap() {
 
 // Preserve the formatter's actual destination. The stock caller reads it
 // via a synthetic request graph and passes the predicate result internally.
-function buildFormatFromRecord(dest,mode,rate,route) {
+function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId) {
   const start=DATA+49152, controls=start+1024;
   const primary=start+4096,alternate=start+8192;
   const block=Buffer.alloc(12288);
   block.writeUInt32LE(primary,48);
   block.writeUInt32LE(alternate,52);
   block.writeUInt16LE(1,1024);
-  block[1024+56+718]=mode;
+  if (kind===undefined) block[1024+56+718]=mode;
+  else {
+    block[1024+56+386]=pictureMode;
+    block.writeUInt32LE(kind,1024+24);
+    block.writeUInt16LE(rate,1024+14);
+  }
   block.writeUInt16LE(rate,1024+1394);
   block.writeUInt32LE(dest,route===1 ? 4096+812 : 8192+360);
   lab.sim.write(start,block);
@@ -124,9 +129,17 @@ function buildFormatFromRecord(dest,mode,rate,route) {
   const saved=Buffer.from(lab.sim.read(address,1));
   try {
     lab.sim.write(address,Buffer.from([route]));
+    if (kind!==undefined) {
+      invoke(0x60702f9c,{a0:controls,a1:primary,d0:0,d1:dest},[0xf0,68]);
+      assert.equal(lab.sim.read(controls+56+718,1)[0],mode);
+      assert.deepEqual(lab.sim.read(controls+56+384,2),lab.sim.read(dest+90,2));
+      // Optional isolated RAM experiment, after observing the stock choice.
+      if (trialId!==undefined) lab.sim.write(controls+56+718,Buffer.from([trialId]));
+    }
     invoke(0x60702964,{a0:start,a1:controls},[0xf0,76]);
     const selected=route===1 ? primary : alternate;
     return {
+      job:controls+56,
       geometry:Buffer.from(lab.sim.read(selected+16,6)),
       flag:lab.sim.u32(selected+56)>>>16,
       selector:lab.sim.read(primary+894,1)[0],
@@ -141,9 +154,9 @@ function buildFormatFromRecord(dest,mode,rate,route) {
 // Replay just the observed fields. Source bank zero and the two control
 // structures for the final predicate are synthetic. Keep the codec byte
 // separate from the picture mode used by cachedRangeJob.
-function rangeRecord(fields,formats) {
+function rangeRecord(fields,formats,pictureMode) {
   const [selector,codec,enable,member]=fields;
-  const source=DATA+1024,dest=DATA+4096,aux=DATA+8192;
+  const source=DATA+1024,dest=DATA+20480,aux=DATA+8192;
   const record=Buffer.alloc(148);
   record[72]=selector;
   record[76]=codec;
@@ -151,7 +164,7 @@ function rangeRecord(fields,formats) {
   record[138]=member;
   lab.sim.write(0x62b0f098,Buffer.from([0]));
   lab.sim.write(0x62b0f09c,record);
-  lab.sim.write(DATA,Buffer.alloc(16384));
+  lab.sim.write(DATA,Buffer.alloc(28672));
   invoke(0x6059ac07,{a0:source+132,a1:source+8},[0xf0,60]);
   assert.deepEqual(Array.from(lab.sim.read(source+41,2)),[enable,member]);
   const stack=Buffer.alloc(8);
@@ -180,7 +193,30 @@ function rangeRecord(fields,formats) {
     }
     if (value) nonzero.push([mode,rate]);
   }
-  return {packed,nonzero,calls};
+  const selections=[];
+  let key;
+  for (const kind of [10,11]) for (const rate of [24,25,30,31,50,60]) {
+    const mode=(kind===10?13:18)+(codec===1 && rate<=30 ? 1 : 0);
+    const result=buildFormatFromRecord(dest,mode,rate,1,kind,pictureMode);
+    assert.deepEqual(result.geometry,formatRequest(mode,0).subarray(16,22));
+    assert.equal(result.flag,0);
+    assert.deepEqual([result.selector,result.codec,result.range],[selector,codec,expectedRange]);
+    const group=packed.slice(1,3);
+    const jobKey=cachedRangeJob(result.job,pictureMode,expectedRange,group);
+    const selection={kind,rate,mode,dimensions:[0,2,4].map(i=>result.geometry.readUInt16LE(i))};
+    if (codec===0 && rate<=30) {
+      const trial=buildFormatFromRecord(dest,mode,rate,1,kind,pictureMode,mode+1);
+      assert.deepEqual(trial.geometry,formatRequest(mode+1,0).subarray(16,22));
+      assert.notDeepEqual(trial.geometry,result.geometry);
+      assert.deepEqual([trial.selector,trial.codec,trial.range,trial.flag],[selector,0,expectedRange,0]);
+      assert.deepEqual(cachedRangeJob(trial.job,pictureMode,expectedRange,group),jobKey);
+      selection.avcTrial=mode+1;
+    }
+    selections.push(selection);
+    key??=jobKey.readUInt16LE(2);
+    assert.equal(jobKey.readUInt16LE(2),key);
+  }
+  return {packed,nonzero,calls,selections,jobKey:key};
 }
 
 function rangeJob(mode,range,gate,override,flag,mask) {
@@ -196,22 +232,13 @@ function rangeJob(mode,range,gate,override,flag,mask) {
   return readRangeKey(mode,range,forced);
 }
 
-// These routines run as separate HLE calls against the same job buffer.
-// Only the two settings and the picture mode come from the booted run.
-function cachedRangeJob(mode,range,group) {
-  assert.equal(group.length,2);
-  const src=DATA+12288,dest=DATA+4096;
-  const input=Buffer.alloc(800);
-  input.set(group,384);
-  input[386]=mode;
-  input[218]=1;
-  input[751]=1;
-  lab.sim.write(src,input);
+function cachedRangeJob(src,mode,range,group) {
+  const dest=DATA+4096;
+  assert.deepEqual(Array.from(lab.sim.read(src+384,3)),[...group,mode]);
   invoke(0x604847ec,{a0:src,a1:src+740},[0x30,12]);
   lab.sim.write(dest,Buffer.alloc(8192));
   invoke(0x60484821,{a0:dest},[0x20,16]);
-  assert.deepEqual(Buffer.from(lab.sim.read(dest+384,3)),input.subarray(384,387));
-  assert.equal(lab.sim.read(dest+751,1)[0],1);
+  assert.deepEqual(Array.from(lab.sim.read(dest+384,3)),[...group,mode]);
   lab.sim.write(dest+914,Buffer.from([0x55]));
   invoke(0x60488a23,{a0:dest},[0xf0,32]);
   assert.equal(lab.sim.read(dest+914,1)[0],range);
@@ -612,8 +639,9 @@ try {
           assert.deepEqual(calls.map(e=>e.group),[group]);
           assert.equal(calls[0].hits,1);
         }
-        const decisions=records.map(fields=>rangeRecord(fields,formats));
-        const jobKey=cachedRangeJob(mode,index,decisions[1].packed.slice(1,3));
+        const decisions=records.map(fields=>rangeRecord(fields,formats,mode));
+        const jobKey=Buffer.alloc(4);
+        jobKey.writeUInt16LE(decisions[1].jobKey,2);
         for (const variant of [0,1]) {
           const reference=gamma.find(g=>g.mode===mode && g.range===index && g.variant===variant);
           assert.deepEqual(gammaProbe(mode,index,variant,jobKey),reference);

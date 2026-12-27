@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Codec-dependent format selection](../2026-12-27-movie-codec-geometry.md) produced larger geometry requests for HEVC at low synthetic inputs. AVC accepted the larger IDs in isolated replay only.
+
 - [Full format caller](../2026-12-27-movie-format-caller.md) passed the range decision internally in isolated tests. No booted REC hits.
 
 - [Format request replay](../2026-12-27-movie-format-flag.md) connects the codec-dependent predicate to request +58. IDs 11 and 12 here are format selectors.
