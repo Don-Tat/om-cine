@@ -1,11 +1,16 @@
 ---
 area: stock-reuse
-through: 2026-12-25
+through: 2026-12-27
 ---
 
 # Stock routines and assets we can reuse
 
 The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here before you write a routine, picture or font. Add a line when you find or call a stock routine: address, arguments, return value, what it clobbers, status, and the entry that shows it. Addresses are firmware 1.1 only. "unknown" means the notes do not say. No entry states what a routine clobbers beyond the calling convention (`call` overwrites MDR), so read the call sites before you rely on a register. This list came from one sweep of the notes, not all of them, and its addresses were spot-checked against the cited entries (12 of about 60). The areas menus, screen-info and start-up would add more.
+
+## Geometry
+
+- [Scale test](../2026-12-27-movie-geometry-scale.md), emulator only. 0x604ad64b takes d0 low byte, returns a0 pointing to a 24-byte row in 0x60663674, overwrites d0/d1. 0x60501d7c takes a0 context and writes two words at +164 and +168. Treat d0/d1/a0/a1/MDR as volatile.
+- Descriptor stores 0x604b0b75, 0x604b7217, 0x604b76a4, 0x604c6ff8 and 0x604c81c6 write d0 low byte to a descriptor, no register result. Observation sites only (same entry).
 
 ## Text and fonts
 - DrawText 0x610e7818: a0 gc, d0 24-byte style {colour, 2 words, h-align, v-align, 4 margins, edge}, d1 UTF-16 string, a1 box {x1,y1,x2,y2}, `call ..,[d2,d3,a2,a3],16`. Camera-tested ([row page titles](../2026-12-13-row-page-titles-in-camera-font.md)).

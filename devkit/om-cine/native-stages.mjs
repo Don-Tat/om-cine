@@ -247,6 +247,45 @@ try {
     assert.equal(ptr,0x60663674+24*(i<48?i:0));
     assert.deepEqual(Buffer.from(lab.sim.read(ptr,24)),main.subarray(ptr-base,ptr-base+24));
   }
+  // Exercise the stock scale consumer independently of movie REC.
+  const scaleRows=new Set(), table=0x60663674;
+  lab.sim.m.setWatchpoints([{id:1,lo:table,hi:table+48*24,kind:1}],{
+    onLog:r=>scaleRows.add(Math.floor((r.addr-table)/24))
+  });
+  let scaleChecks=0;
+  for (const index of indices) {
+    for (const kind of [0,3,1]) {
+      const i=kind===1 ? 10 : index<48 ? index : 0;
+      const row=main.subarray(0x60663674-base+i*24,0x60663674-base+i*24+24);
+      const width=row.readUInt16LE(8);
+      for (const factor of [1,3,5]) {
+        if (width*factor>65535) continue;
+        for (const bits of [0,1,7]) {
+          const context=Buffer.alloc(172), descriptor=Buffer.alloc(1600);
+          context.writeUInt32LE(DATA+256,4);
+          descriptor[16]=kind;
+          descriptor[1585]=kind===0 ? index : 27;
+          descriptor[1095]=kind===3 ? index : 31;
+          descriptor[56]=(bits<<5)|31;
+          descriptor.writeUInt16LE(width*factor,38);
+          lab.sim.write(DATA,context);
+          lab.sim.write(DATA+256,descriptor);
+          scaleRows.clear();
+          invoke(0x60501d7c,{a0:DATA},[0xf0,20]);
+          assert.deepEqual([...scaleRows],[i]);
+          const out=Buffer.from(lab.sim.read(DATA+164,8));
+          const extended=kind!==1 && factor!==1;
+          const x=extended && kind===0 ? 2*bits+1 : 1;
+          const y=extended ? factor : 1;
+          assert.deepEqual([out.readUInt32LE(),out.readUInt32LE(4)],
+            [row.readUInt32LE()*row[22]*x,row.readUInt32LE(4)*row[23]*y],
+            JSON.stringify({index,kind,factor,bits}));
+          scaleChecks++;
+        }
+      }
+    }
+  }
+  lab.sim.m.setWatchpoints([]);
   const mixes=[Array(6).fill(0),[7,-7,-7,7,7,7]];
   const headers=new Map();
   for (const path of paths) {
@@ -272,7 +311,7 @@ try {
   lab.install_base_stubs();
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,movieCommands,geometryChecks:indices.length,scaleChecks,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

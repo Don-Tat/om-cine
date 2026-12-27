@@ -120,6 +120,9 @@ try {
   if (modeTrace) {
     if (!menuMode && control!=='caduceus-card') throw Error('Use the pinned Caduceus build for mode tracing');
     for (const [pc,site] of [[0x604ad64b,'geometry'],[0x6053c32d,'rateSum'],
+        [0x60501d7c,'geometryScale'],[0x604b0b75,'geometryFrom499'],
+        [0x604b7217,'geometryFrom416'],[0x604b76a4,'geometryFromArray'],
+        [0x604c6ff8,'geometryFixedA'],[0x604c81c6,'geometryFixedB'],
         [0x6053c36d,'rateRequest'],[0x6053c378,'rateLookup'],
         [0x6053e6d8,'encoderPair'],[0x603126d2,'sensorSelector'],
         ...(probe ? [[0x60f4d952,'filmSwitch'],[0x619a968f,'profileLoad'],[0x60f6df64,'curveLoad'],
@@ -157,7 +160,7 @@ try {
             pendingNoise=undefined;
           }
         }
-        if (site==='geometry') sample.index=r.d0&255;
+        if (site.startsWith('geometry') && site!=='geometryScale') sample.index=r.d0&255;
         if (site==='sensorSelector') sample.selector=r.d2&255;
         if (site==='encoderPair') sample.bps=lab.sim.u32(r.a3);
         if (site==='rateRequest') sample.fields=Array.from(lab.sim.read(r.a0,16));

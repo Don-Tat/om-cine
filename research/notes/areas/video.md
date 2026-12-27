@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Stock geometry scales](../2026-12-27-movie-geometry-scale.md) depend on descriptor kind and width. The fallback can select a 4:3 row without proving a sensor mode.
+
 - [One-minute grouped HEVC replay](../2026-12-27-movie-group-minute.md) retained COLOR through standby and matched the earlier host output byte for byte (emulator only).
 
 [Grouped movie selection](../2026-12-25-movie-group-selection-and-look-names.md) retained HEVC with standard and COLOR selections without a range table edit in the emulator.

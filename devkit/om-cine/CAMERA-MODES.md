@@ -86,3 +86,12 @@ Some low-resolution rows also map to a full 4:3 area, so a large inferred
 span alone cannot prove full-detail readout. The units, selected record,
 active line count, sensor timing and video routing still need independent
 confirmation. No geometry values were changed.
+
+## Stock scale calculation
+
+[Direct calls and CPU read traces](../../research/notes/2026-12-27-movie-geometry-scale.md)
+confirm the two word × byte products. A fallback path reads row 10
+even with a UHD index in the descriptor. Width can also trigger extra
+multipliers. The Q16 interpretation and actual sensor coverage remain
+hypotheses. Neither AVC nor grouped HEVC reached this calculation in
+the 30-frame booted controls.
