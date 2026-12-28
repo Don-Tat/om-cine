@@ -9,6 +9,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Geometry and color
 
+- [Movie luminance replay](../2026-12-28-movie-native-luminance.md), emulator. 0x60518db2 a0 context, [d2,d3,a2,a3],176. Mask at context +60, table pointer at output +3828. No register result used.
+
 - [Movie encoder size](../2026-12-28-movie-encoder-size.md), emulator. 0x604761a3 converts recorder settings before 0x6053c36d. 0x6053e5a7 a0 context a1 parameters reads +36 size code. 0x6053ea69 a0 context a1 track d0 attributes copies dimensions and calls that builder. See note for ABI.
 
 - [Movie output buffer](../2026-12-28-movie-output-buffer.md), emulator. 0x6046cb9e a0 job a1 auxiliary d0 destination returns d0 status. Calls 0x60461533 for half sizes and 0x6046cc55 for output sizes. 0x6046a18e maps size table column. 0x6045a91a registers address and length. See note for ABI and table addresses.

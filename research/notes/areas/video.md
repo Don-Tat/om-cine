@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie luminance replay](../2026-12-28-movie-native-luminance.md), emulator. The stock Natural and Muted luminance tables differ. The replay retains each table over 1,440 requests and applies it to private silent previews.
+
 - [Movie encoder size](../2026-12-28-movie-encoder-size.md), emulator. The stock setup maps movie selector 8 to 3840×2160 encode parameters on both codecs. The handoff from the enlarged processing job remains unverified.
 
 - [Movie output buffer](../2026-12-28-movie-output-buffer.md), emulator. ID 1 returns 40197 in downstream size selection on both codecs. The four-slot movie pool refuses a fifth request and reuses a released slot.

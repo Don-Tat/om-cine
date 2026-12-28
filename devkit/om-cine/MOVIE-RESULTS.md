@@ -16,6 +16,18 @@ through stop. All three REC-start headers matched their range-table
 counterparts in native-stages.mjs when replayed together. This is an
 emulator experiment with a stop-only dial hook and a host encoder.
 
+## Native luminance table on a minute of footage
+
+Natural and Muted share the stock RGB gamma curves in the tested
+standard-range case. They select different luminance tables. The
+firmware replay held those tables for 1,440 requests per mode and codec.
+Applying each table to decoded footage on the host produced four
+verified 60.06-second previews. Muted changed every frame on both
+8-bit AVC and 10-bit HEVC. These previews model the tone stage alone.
+They use already-developed input and host encoding.
+
+[Replay details and reproduction](../../research/notes/2026-12-28-movie-native-luminance.md)
+
 ## Recorder header experiment
 
 The [stock packer and receiver test](../../research/notes/2026-12-25-movie-mode-and-codec-header.md)

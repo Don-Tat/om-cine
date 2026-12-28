@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (19), tone-colour (93), tooling (14), video (31)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (20), tone-colour (94), tooling (14), video (32)
 
 - 2026-12-28 emulator video,stock-reuse [The full-height request fails downstream output size selection](2026-12-28-movie-output-buffer.md)
+- 2026-12-28 emulator video,stock-reuse,tone-colour [Natural and Muted share gamma but select different luminance tables](2026-12-28-movie-native-luminance.md)
 - 2026-12-28 emulator video,stock-reuse [Encoder size uses a code separate from the processing format ID](2026-12-28-movie-encoder-size.md)
 - 2026-12-27 emulator video,stock-reuse [Stock conversion before movie format selection](2026-12-27-movie-rate-controls.md)
 - 2026-12-27 emulator video,stock-reuse [Two range converters agree, and the setup routine writes the key input](2026-12-27-movie-range-writer.md)

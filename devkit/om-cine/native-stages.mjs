@@ -1,5 +1,6 @@
 // Isolated stock E147 function calls. These do not run within a REC session.
 import {createHash} from 'node:crypto';
+import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {lookLab} from './looklab.mjs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -10,6 +11,14 @@ import assert from 'node:assert/strict';
 process.env.OM_EMU_MODEL='E147';
 const [dir,...paths]=process.argv.slice(2);
 const traceGamma=paths[0]==='--gamma-trace';
+const tonePreview=paths[0]==='--tone-preview';
+let width,height;
+if (tonePreview) {
+  paths.shift();
+  assert.equal(paths.length,3,'Expected --tone-preview pipeline.json WIDTH HEIGHT');
+  [width,height]=paths.splice(1).map(Number);
+  assert.ok([width,height].every(n=>Number.isInteger(n) && n>0 && n<=8192 && n%2===0));
+}
 if (traceGamma) {
   paths.shift();
   assert.ok(paths.length,'Expected instrumented pipeline.json files');
@@ -543,7 +552,7 @@ function rangeRecord(fields,formats,pictureMode,formatInputs) {
         assert.deepEqual(next,jobKey);
         assert.deepEqual(gammaProbe(pictureMode,expectedRange,0,next),reference);
       }
-      return {frames:1440,fps:[24000,1001],phaseStep:8,curves:reference.curves};
+      return {frames:1440,fps:[24000,1001],phaseStep:8,curves:reference.curves,luma:reference.luma};
     }
     if (minute) selection.stockMinute=repeatMinute(result);
     if (codec===0 && rate<=30) {
@@ -626,7 +635,60 @@ function readRangeKey(mode,range,forced) {
 
 // Synthetic adapter. The REC header and the development descriptor have
 // different layouts. No delivery from the recorder to this stage is assumed.
-function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0)) {
+function toneTable(scratch,out) {
+  const mask=Buffer.alloc(4);
+  mask.writeUInt32LE(0x4134063e);
+  lab.sim.write(scratch+60,mask);
+  invoke(0x60518db2,{a0:scratch},[0xf0,176]);
+  const ptr=lab.sim.u32(out+3828);
+  assert.ok((ptr>=base && ptr+512<=base+main.length) || ptr===out+3832);
+  const bytes=Buffer.from(lab.sim.read(ptr,512));
+  for (let i=0;i<256;i++) assert.ok(bytes.readUInt16LE(i*2)<=1023);
+  return bytes;
+}
+
+// Host application of the native luminance table to the Y plane of
+// full-range yuv420p10le. Use the identity table anchors for interpolation.
+async function streamTone(table) {
+  const map=Array.from({length:1024},(_,value)=>{
+    const i=Math.min(value>>2,254), x=i*4;
+    const span=i===254 ? 7 : 4;
+    const y0=table.readUInt16LE(i*2), y1=table.readUInt16LE((i+1)*2);
+    return Math.round(y0+(value-x)*(y1-y0)/span);
+  });
+  assert.ok(map.every((v,i)=>i===0 || v>=map[i-1]));
+  const lumaBytes=width*height*2;
+  const frame=Buffer.alloc(width*height*3);
+  let offset=0,count=0,changed=0;
+  const input=createHash('sha256'), output=createHash('sha256');
+  for await (const chunk of process.stdin) {
+    for (let start=0;start<chunk.length;) {
+      const copied=chunk.copy(frame,offset,start);
+      offset+=copied;
+      start+=copied;
+      if (offset!==frame.length) continue;
+      input.update(frame);
+      let different=false;
+      for (let i=0;i<lumaBytes;i+=2) {
+        const value=frame.readUInt16LE(i), mapped=map[value];
+        if (mapped===undefined) throw Error('Expected 10-bit little-endian samples');
+        if (mapped!==value) {
+          frame.writeUInt16LE(mapped,i);
+          different=true;
+        }
+      }
+      output.update(frame);
+      if (!process.stdout.write(Buffer.from(frame))) await once(process.stdout,'drain');
+      offset=0;
+      count++;
+      if (different) changed++;
+    }
+  }
+  assert.ok(count>0 && offset===0,'Empty or truncated YUV stream');
+  return {frames:count,changed,input:input.digest('hex'),output:output.digest('hex')};
+}
+
+function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0),readTone) {
   const scratch=DATA+110000; // Keep the movie formatter record live across frames.
   const req=scratch+4096,out=scratch+16384;
   const b=Buffer.alloc(32768);
@@ -655,7 +717,9 @@ function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0)) {
     return createHash('sha256').update(bytes).digest('hex');
   });
   assert.equal(new Set(curves).size,range>=4 ? 3 : 1);
-  return {mode,range,variant,key,objects,curves};
+  const luma=toneTable(scratch,out);
+  if (readTone) readTone(luma);
+  return {mode,range,variant,key,objects,curves,luma:createHash('sha256').update(luma).digest('hex')};
 }
 
 // Compare boot-time selection with isolated calls. Aggregated counts do
@@ -1069,6 +1133,9 @@ try {
     }
   }
   assert.equal(new Set(gamma.map(row=>row.curves.join(','))).size,12);
+  const [natural,muted]=[2,3].map(mode=>gamma.find(g=>g.mode===mode && !g.range && !g.variant));
+  assert.deepEqual(natural.curves,muted.curves);
+  assert.notEqual(natural.luma,muted.luma);
   // Replay standard-range observations using the measured mode and codec.
   // The range-record selector is synthetic here, distinct from header[0].
   const standardJobs=[];
@@ -1159,9 +1226,20 @@ try {
   assert.ok(orderSensitive>0);
   assert.deepEqual(selectors,[1,2,3,4,...[145,161,177].flatMap(start=>
     Array.from({length:8},(_,i)=>start+i))]);
-  const packing=moviePacking();
-  const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,selection,dispatch,pools,bufferChecks,outputTables,standardJobs,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  if (tonePreview) {
+    assert.equal(standardJobs.length,1,'Expected a standard-range recording capture');
+    const job=standardJobs[0];
+    assert.ok([2,3].includes(job.mode),'Expected Natural or Muted');
+    let table;
+    const selected=gammaProbe(job.mode,0,0,undefined,bytes=>{table=bytes;});
+    assert.equal(selected.luma,job.luma);
+    const stream=await streamTone(table);
+    console.error(JSON.stringify({mode:job.mode,codec:job.codec,luma:job.luma,...stream}));
+  } else {
+    const packing=moviePacking();
+    const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
+    console.log(JSON.stringify({sha,selection,dispatch,pools,bufferChecks,outputTables,standardJobs,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  }
 } finally {
   lab.close();
 }
