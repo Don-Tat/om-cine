@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-27
+through: 2026-12-28
 ---
 
 # Stock routines and assets we can reuse
@@ -8,6 +8,8 @@ through: 2026-12-27
 The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here before you write a routine, picture or font. Add a line when you find or call a stock routine: address, arguments, return value, what it clobbers, status, and the entry that shows it. Addresses are firmware 1.1 only. "unknown" means the notes do not say. No entry states what a routine clobbers beyond the calling convention (`call` overwrites MDR), so read the call sites before you rely on a register. This list came from one sweep of the notes, not all of them, and its addresses were spot-checked against the cited entries (12 of about 60). The areas menus, screen-info and start-up would add more.
 
 ## Geometry and color
+
+- [Movie output buffer](../2026-12-28-movie-output-buffer.md), emulator. 0x6046cb9e a0 job a1 auxiliary d0 destination returns d0 status. Calls 0x60461533 for half sizes and 0x6046cc55 for output sizes. 0x6046a18e maps size table column. 0x6045a91a registers address and length. See note for ABI and table addresses.
 
 - [Movie pools](../2026-12-27-movie-pools.md), emulator. Startup table 0x60718770 initializes pools before 0x6054244a. 0x60471cc9 a0 mode output via 0x60471bc3 d0, 0x6045cd8d d0 state setter, 0x60541de6 d0 handle a0 null returns release status. See note for ABI, globals and stops.
 

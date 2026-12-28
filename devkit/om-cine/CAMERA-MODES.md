@@ -44,7 +44,15 @@ The 5184×3888 pair has 33.3% more pixels than 5184×2916. That is a geometric c
 
 The separate code at 0x603126d2 branches on d2. Values 0 and 1 lead to HSSC labels and 30 or 60 at stack offset 308. Value 9 selects an MSPD label. The neighboring shutter-speed strings suggest a diagnostic path. No trace tied it to production REC. The [emulated sensor path](https://github.com/flatpanda/om-emu/blob/80b77ccf67789dde791e4bc71c7c85ed1e370375/emu/src/lab/take.mjs#L45-L49) stands in for sensor operations.
 
-Next establish which geometry consumers feed the recording path versus stills and display, trace active sensor lines and frame timing, and check ISP stride, buffer allocation, stabilization margins and encoder input limits. Require a fixed-lens field-of-view comparison to confirm added vertical coverage. No open-gate mode or safe hardware parameters have been established.
+The isolated movie request builder accepted full-height ID 1 on AVC and
+HEVC. The downstream output-size builder returned 40197 for that ID.
+All three tested size table pairs have zero output dimensions for ID 1.
+The four-slot movie pool retained its 17,971,200-byte slot size. The
+stock size builder therefore needs more than an ID change to produce
+a full-height processing record. Sensor timing, pixel packing, recorder
+limits and vertical field of view still need camera validation.
+
+[Output buffer replay results](../../research/notes/2026-12-28-movie-output-buffer.md)
 
 The supplied IMG_1638.ORF reports a 5220×3912 raw array with a 5184×3888
 crop at (12,12) in LibRaw. The supplied OM-3 JPEG is also 5184×3888.

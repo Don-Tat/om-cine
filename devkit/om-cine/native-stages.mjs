@@ -61,9 +61,104 @@ function initMovieResources() {
   lab.sim.write(0xa32e7f9c,Buffer.from([1]));
 }
 
-// No asynchronous consumer in isolated replay. Release each handle after
-// the builder and check both the availability count and the allocation mask.
-function releaseMovieResources(job) {
+// The downstream builder has five columns per format in each table pair.
+function movieOutputTables() {
+  const pairs=[[0x60657c88,0x60657d78],[0x60657e68,0x60657f58],[0x60658048,0x60658138]];
+  return pairs.map(([x,y],branch)=>{
+    const widths=Buffer.from(lab.sim.read(x,24*5*2));
+    const heights=Buffer.from(lab.sim.read(y,24*5*2));
+    const entries=Array.from({length:120},(_,i)=>[widths.readUInt16LE(i*2),heights.readUInt16LE(i*2)]);
+    assert.deepEqual(entries.slice(5,10),Array.from({length:5},()=>[0,0]));
+    const maxHeight=Math.max(...entries.map(([,height])=>height));
+    assert.equal(maxHeight,branch===1?2449:2916);
+    return {branch,maxHeight};
+  });
+}
+
+// These are separate calls on an allocated job. Supply the candidate
+// geometry row explicitly. The live row producer is still unknown.
+const bufferChecks=[];
+function inspectMovieBuffer(job,id) {
+  const row=({1:0,13:27,14:28,18:32,19:33})[id];
+  const dst=DATA+160000;
+  const aux=DATA+165000;
+  const extra=Buffer.from(lab.sim.read(job+740,256));
+  const branch=Buffer.from(lab.sim.read(job+400,1));
+  const buffers=[];
+  try {
+    for (const jobType of [0,5,6,21]) {
+      lab.sim.write(job+400,Buffer.from([jobType]));
+      const variants=[];
+      for (const [setting,level] of [[3,0],[6,0],[6,100],[8,0],[9,0]]) {
+        const block=Buffer.alloc(4096);
+        block[102]=setting;
+        block[138]=row;
+        lab.sim.write(dst,block);
+        extra.writeUInt16LE(level,14);
+        lab.sim.write(aux,extra);
+        const status=invoke(0x6046cb9e,{a0:job,a1:aux,d0:dst},[0xf0,36]).d0;
+        const record=Buffer.from(lab.sim.read(dst+180,28));
+        const address=lab.sim.u32(job-56+28);
+        assert.equal(record.readUInt32LE(),address);
+        assert.equal(lab.sim.u32(0xa32de700),address);
+        assert.equal(lab.sim.u32(0xa32de744),17971200);
+        const dimensions=[10,12,14,16,18].map(i=>record.readUInt16LE(i));
+        const half=[24,26].map(i=>record.readUInt16LE(i));
+        const output=dimensions.slice(3);
+        const crop=jobType===5 || jobType===21;
+        assert.equal(status,id===1 ? 40197 : 0);
+        assert.deepEqual(half,id===1 ? [0,0] : dimensions.slice(1,3).map(n=>n/2));
+        if (id===1) assert.deepEqual(output,[5184,3888]);
+        else if (crop) assert.ok(output.every((n,i)=>n>0 && n<half[i]*2));
+        else assert.ok(output.every(n=>n>0));
+        variants.push({status,dimensions,half});
+      }
+      for (const variant of variants) assert.deepEqual(variant,variants[0]);
+      buffers.push({jobType,variants:variants.length,...variants[0]});
+    }
+  } finally {
+    lab.sim.write(job+400,branch);
+  }
+  return {row,buffers};
+}
+
+// Retain four independent allocations without simulating DMA. Free a
+// non-head slot and make sure no still-held handle is reassigned.
+function checkPoolPressure(input,id,codec,pictureMode) {
+  const held=[];
+  function allocate(n) {
+    const c=DATA+150000+n*2048;
+    lab.sim.write(c,input);
+    const status=invoke(0x6070b65e,{a0:c,d0:0},[0x30,24]).d0;
+    const bytes=Buffer.from(lab.sim.read(c+66,10));
+    const handles=[0,2,4,6,8].map(i=>bytes.readUInt16LE(i)).filter(Boolean);
+    if (n===4) {
+      assert.equal(status,1);
+      assert.deepEqual(handles,[]);
+      assert.equal(lab.sim.u32(c+28),0);
+      return;
+    }
+    assert.equal(status,0);
+    assert.equal(handles.length,4);
+    const pointer=lab.sim.u32(c+28);
+    for (const prev of held) {
+      assert.ok(handles.every(h=>!prev.handles.includes(h)));
+      assert.ok(Math.abs(pointer-prev.pointer)>=17971200);
+    }
+    held.push({job:c+56,handles,pointer});
+  }
+  for (let i=0;i<=4;i++) allocate(i);
+  const buffer=inspectMovieBuffer(held[0].job,id);
+  const freed=held.splice(1,1)[0];
+  releaseMovieResources(freed.job,4);
+  allocate(5);
+  assert.equal(held[3].pointer,freed.pointer);
+  assert.deepEqual(held[3].handles,freed.handles);
+  while (held.length) releaseMovieResources(held.pop().job,held.length+1);
+  bufferChecks.push({id,codec,pictureMode,...buffer,held:4,fifthRejected:true,slotReused:true});
+}
+
+function releaseMovieResources(job,occupied=1) {
   const selector=lab.sim.u32(job+364);
   const ids=Buffer.from(lab.sim.read(job+10,10));
   const handles=[0,2,4,6,8].map(i=>ids.readUInt16LE(i));
@@ -74,11 +169,12 @@ function releaseMovieResources(job) {
     const pool=lab.sim.u32(0x606e21a4+8*index);
     const capacity=lab.sim.u32(pool+24)&65535;
     const free=()=>lab.sim.u32(pool+20)&65535;
-    assert.equal(free(),capacity-1);
-    assert.equal(lab.sim.u32(pool+4),1<<((id&255)-1));
+    const mask=lab.sim.u32(pool+4), bit=1<<((id&255)-1);
+    assert.equal(free(),capacity-occupied);
+    assert.equal(mask&bit,bit);
     assert.equal(invoke(0x60541de6,{d0:id,a0:0},[0xf0,40]).d0,0);
-    assert.equal(free(),capacity);
-    assert.equal(lab.sim.u32(pool+4),0);
+    assert.equal(free(),capacity-occupied+1);
+    assert.equal(lab.sim.u32(pool+4),mask^bit);
     pools[index]??={capacity,slotBytes:lab.sim.u32(pool+12),released:0};
     pools[index].released++;
   }
@@ -336,10 +432,16 @@ function buildFormatFromRecord(dest,mode,rate,route,kind,pictureMode,trialId,rep
       assert.deepEqual(lab.sim.read(controls+56+384,2),lab.sim.read(dest+90,2));
       // Optional isolated RAM experiment, after observing the stock choice.
       if (trialId!==undefined) lab.sim.write(controls+56+718,Buffer.from([trialId]));
+      const id=trialId??mode, codec=lab.sim.read(dest+92,1)[0];
+      const [selector,rangeEnabled]=lab.sim.read(dest+89,2);
+      const probe=!repeat && rate===24 && selector===1 && rangeEnabled===0
+        && !bufferChecks.some(c=>c.id===id && c.codec===codec && c.pictureMode===pictureMode);
+      const input=probe ? Buffer.from(lab.sim.read(controls,1536)) : null;
       const built=segment(0x60702816,{a2:controls,a3:prepared.a3,d2:prepared.d2,d3:prepared.d3},prepared.sp,0x6070293b);
       assert.equal(built.a2,controls);
       assert.equal(lab.sim.read(controls+56+386,1)[0],pictureMode);
       releaseMovieResources(controls+56);
+      if (input) checkPoolPressure(input,id,codec,pictureMode);
       descriptorField=checkDescriptorCopy(controls+56);
       assert.equal(descriptorField,trialId===1 ? 0 : 255);
       // Reset slots between isolated events. This does not model consumer release.
@@ -884,6 +986,7 @@ try {
     }
   });
   const formats=formatMap();
+  const outputTables=movieOutputTables();
   const selection=selectionMap(formats);
   let converterChecks=0;
   for (const d0 of [0,1]) for (let d1=0;d1<256;d1++) {
@@ -1000,7 +1103,7 @@ try {
     Array.from({length:8},(_,i)=>start+i))]);
   const packing=moviePacking();
   const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-  console.log(JSON.stringify({sha,selection,dispatch,pools,standardJobs,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+  console.log(JSON.stringify({sha,selection,dispatch,pools,bufferChecks,outputTables,standardJobs,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
 } finally {
   lab.close();
 }

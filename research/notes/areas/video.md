@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-27
+through: 2026-12-28
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -8,6 +8,8 @@ through: 2026-12-27
 Our looks and films apply to photos only. Video and S&Q stay stock: no films put back, no split toning, no curves, no Glow. This holds from v0.30.4 on (the two fixes below were camera-tested on branch builds, then released) and is unchanged in the newest release, v0.41-beta9 (b9.1). A movie started from the photo switch position is also stock, for a reason not known.
 
 ## Now
+
+- [Movie output buffer](../2026-12-28-movie-output-buffer.md), emulator. ID 1 returns 40197 in downstream size selection on both codecs. The four-slot movie pool refuses a fifth request and reuses a released slot.
 
 - [Movie pools](../2026-12-27-movie-pools.md), emulator. Native allocation and mode assignment run through the builder. Mode 3 HEVC passed 1440 isolated stock requests. Full-height ID 1 does not increase slot spacing.
 
