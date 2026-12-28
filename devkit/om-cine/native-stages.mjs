@@ -694,9 +694,42 @@ function checkGammaTrace(events,header,gamma) {
   return {mode:header[10],codec:header[44],movieLookups:hits(objects),keys};
 }
 
+// Reuse the converter's measured inputs. The movie task that normally
+// connects them to this encoder context is absent from isolated replay.
+function encoderParameters(input) {
+  const context=DATA+240000, parameters=context+512, track=parameters+192;
+  const attributes=track+32;
+  const seed=Buffer.alloc(192);
+  seed.writeUInt32LE(input[10],36);
+  seed.writeUInt32LE(input.readUInt16LE(4),40);
+  seed.writeUInt32LE(input.readUInt16LE(2),44);
+  seed[65]=input[1];
+  seed[71]=input[11];
+  seed[74]=input[8];
+  lab.sim.write(context,seed);
+  lab.sim.write(parameters,Buffer.alloc(148));
+  invoke(0x6053e5a7,{a0:context,a1:parameters},[0xf0,40]);
+  const block=Buffer.from(lab.sim.read(parameters,148));
+  const size=[16,20].map(i=>block.readUInt32LE(i));
+  const secondarySize=[24,28].map(i=>block.readUInt32LE(i));
+  assert.deepEqual(secondarySize,[4096,2160]);
+
+  // Supply the size to the track writer's separate input fields. Verify
+  // it also generates the same encoder parameter block via its native call.
+  seed.writeUInt32LE(size[0],92);
+  seed.writeUInt32LE(size[1],96);
+  lab.sim.write(context,seed);
+  lab.sim.write(track,Buffer.alloc(352));
+  invoke(0x6053ea69,{a0:context,a1:track,d0:attributes},[0xf0,28]);
+  assert.deepEqual(lab.sim.read(attributes+104,148),lab.sim.read(parameters,148));
+  assert.deepEqual([8,12].map(i=>lab.sim.u32(track+i)),size);
+  return {code:input[10],size,secondarySize,rateCode:input.readUInt16LE(4),
+    rateField:block.readUInt32LE(8),bps:block.readUInt32LE(0)};
+}
+
 // Direct setup call on the copied context. The normal booted lab does
 // not deliver MOV_COMMAND to CPU 2. Monitor CPU reads, not host copies.
-function rateProbe(packet) {
+function rateSetup(packet) {
   const lo=0xa32e9178, reads=[];
   lab.sim.m.setWatchpoints([{id:1,lo,hi:lo+168,kind:1}],{onLog:r=>{
     for (let i=0;i<r.size;i++) reads.push(r.addr+i-lo);
@@ -712,6 +745,11 @@ function rateProbe(packet) {
   assert.ok(reads.includes(44));
   const input=Buffer.from(lab.sim.read(setup.a0,16));
   assert.equal(input[11],packet[44]);
+  return {input,reads};
+}
+
+function rateProbe(packet) {
+  const {input,reads}=rateSetup(packet);
   // The standalone lab lacks the booted lookup. Call the rate arithmetic
   // independently with exactly the input assembled by the stock setup.
   const scratch=DATA+4096;
@@ -721,7 +759,27 @@ function rateProbe(packet) {
     [0xf0,24],20000,new Set([0x6053c32d]));
   assert.equal(sum.pc,0x6053c32d);
   assert.equal(sum.d3,packet[44]?75000000:100000000);
-  return {input:Array.from(input),bps:sum.d3,readOffsets:[...new Set(reads)].sort((a,b)=>a-b)};
+  const encoder=encoderParameters(input);
+  assert.equal(encoder.bps,sum.d3);
+  if (packet[0]===8) assert.deepEqual(encoder.size,[3840,2160]);
+
+  const cases=[];
+  const lo=0xa32e9178;
+  try {
+    for (const [selector,code,width,height] of [[3,2,1280,720],[6,1,1920,1080],[8,6,3840,2160],[9,5,4096,2160]]) {
+      const trial=Buffer.from(packet);
+      trial[0]=selector;
+      trial.writeUInt16LE(23,6);
+      lab.sim.write(lo,trial);
+      const observed=encoderParameters(rateSetup(trial).input);
+      assert.deepEqual([observed.code,...observed.size,observed.rateCode,observed.rateField],
+        [code,width,height,2398,2397]);
+      cases.push({selector,...observed});
+    }
+  } finally {
+    lab.sim.write(lo,packet);
+  }
+  return {input:Array.from(input),bps:sum.d3,readOffsets:[...new Set(reads)].sort((a,b)=>a-b),encoder,cases};
 }
 
 // Separate direct call to the recorder block builder with a blank auxiliary

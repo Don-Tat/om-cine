@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie encoder size](../2026-12-28-movie-encoder-size.md), emulator. The stock setup maps movie selector 8 to 3840×2160 encode parameters on both codecs. The handoff from the enlarged processing job remains unverified.
+
 - [Movie output buffer](../2026-12-28-movie-output-buffer.md), emulator. ID 1 returns 40197 in downstream size selection on both codecs. The four-slot movie pool refuses a fifth request and reuses a released slot.
 
 - [Movie pools](../2026-12-27-movie-pools.md), emulator. Native allocation and mode assignment run through the builder. Mode 3 HEVC passed 1440 isolated stock requests. Full-height ID 1 does not increase slot spacing.

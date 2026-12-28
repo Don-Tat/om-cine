@@ -27,6 +27,14 @@ Read-only comparison of the pinned factory, Caduceus baseline and historical PR 
 
 Next compare source MOV video packet sizes over presentation time, SPS/VUI versus container metadata, dropped frames and matched chart exposures. Until the back end runs, an emulator-only bitrate change cannot establish sustainable camera throughput.
 
+The isolated recorder replay maps selector 8 to a 3840×2160 encoder
+request for both codecs. This matches the supplied AVC and Main 10
+files. The encoder size code is distinct from the processing format ID.
+The firmware handoff between the larger processing result and the
+encoder remains open.
+
+[Encoder size replay](../../research/notes/2026-12-28-movie-encoder-size.md)
+
 ## Open gate remains unproven
 
 A static accessor at 0x604ad64b takes a byte index, substitutes zero for values at least 48 and returns a record at 0x60663674 plus 24 times the index. The last three pairs of interest are little-endian u16 fields at offsets 8, 12 and 16. Their exact pipeline roles are unknown. The block mixes conventional dimensions and high-resolution outputs, so it is insufficient evidence of native sensor timing.
