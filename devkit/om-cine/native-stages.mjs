@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {lookLab} from './looklab.mjs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-import {compose,normalize} from './native-color.mjs';
+import {compose,normalize,colorRecords,checkColorSaturation} from './native-color.mjs';
 import assert from 'node:assert/strict';
 
 process.env.OM_EMU_MODEL='E147';
@@ -552,7 +552,7 @@ function rangeRecord(fields,formats,pictureMode,formatInputs) {
         assert.deepEqual(next,jobKey);
         assert.deepEqual(gammaProbe(pictureMode,expectedRange,0,next),reference);
       }
-      return {frames:1440,fps:[24000,1001],phaseStep:8,curves:reference.curves,luma:reference.luma};
+      return {frames:1440,fps:[24000,1001],phaseStep:8,curves:reference.curves,luma:reference.luma,color:reference.color};
     }
     if (minute) selection.stockMinute=repeatMinute(result);
     if (codec===0 && rate<=30) {
@@ -719,7 +719,9 @@ function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0),readT
   assert.equal(new Set(curves).size,range>=4 ? 3 : 1);
   const luma=toneTable(scratch,out);
   if (readTone) readTone(luma);
-  return {mode,range,variant,key,objects,curves,luma:createHash('sha256').update(luma).digest('hex')};
+  const records=colorRecords(lab,DATA+180000,key);
+  const color=createHash('sha256').update(records).digest('hex');
+  return {mode,range,variant,key,objects,curves,color,luma:createHash('sha256').update(luma).digest('hex')};
 }
 
 // Compare boot-time selection with isolated calls. Aggregated counts do
@@ -894,11 +896,22 @@ function recorderProbe(packet) {
   }
   assert.equal(block.readInt16LE(352),packet.readInt16LE(160));
   assert.equal(block[444],packet[44]?14:1);
-  assert.equal(block[196],({2:2,3:3,11:9})[packet[10]]);
+  const colorModeCodes=[9,10,11,17];
+  const expectedMode=packet[10]===11 ? colorModeCodes[packet[12]-1]??9 : packet[10];
+  assert.equal(block[196],expectedMode);
+  const testedColorSlots=[];
+  if (packet[10]===11) for (const [i,mode] of colorModeCodes.entries()) {
+    const alternate=Buffer.from(packet);
+    alternate[12]=i+1;
+    const tagged=build(alternate);
+    assert.equal(tagged[196],mode);
+    assert.equal(tagged[444],block[444]);
+    testedColorSlots.push({slot:i+1,mode});
+  }
   compare(160,packet.readInt16LE(160)===1?-2:1,[352,353]);
   compare(44,packet[44]^1,[444]);
   if ([2,3].includes(packet[10])) compare(10,packet[10]^1,[196]);
-  return {mode:block[196],codec:block[444],noise:block.readInt16LE(352),ranges};
+  return {mode:block[196],codec:block[444],noise:block.readInt16LE(352),ranges,testedColorSlots};
 }
 
 // Synthetic queue envelope. Stop before the kernel enqueues anything.
@@ -1136,6 +1149,19 @@ try {
   const [natural,muted]=[2,3].map(mode=>gamma.find(g=>g.mode===mode && !g.range && !g.variant));
   assert.deepEqual(natural.curves,muted.curves);
   assert.notEqual(natural.luma,muted.luma);
+  assert.notEqual(natural.color,muted.color);
+  const colorScratch=DATA+180000;
+  const baseColor=colorRecords(lab,colorScratch,11);
+  let saturationChecks=0;
+  for (let sector=0;sector<12;sector++) for (let step=-5;step<=5;step++) {
+    const saturation=Array(12).fill(0);
+    saturation[sector]=step;
+    const out=colorRecords(lab,colorScratch,11,saturation);
+    checkColorSaturation(lab,out,saturation);
+    for (let record=0;record<12;record++) out.writeUInt16LE(0,24*record+20);
+    assert.deepEqual(out,baseColor);
+    saturationChecks++;
+  }
   // Replay standard-range observations using the measured mode and codec.
   // The range-record selector is synthetic here, distinct from header[0].
   const standardJobs=[];
@@ -1238,7 +1264,7 @@ try {
   } else {
     const packing=moviePacking();
     const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-    console.log(JSON.stringify({sha,selection,dispatch,pools,bufferChecks,outputTables,standardJobs,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+    console.log(JSON.stringify({sha,selection,dispatch,pools,bufferChecks,outputTables,standardJobs,saturationChecks,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
   }
 } finally {
   lab.close();

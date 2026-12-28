@@ -97,9 +97,13 @@ def verify_wide(pipeline, frames):
     if not pipeline['hostGrade'] or grouped == pipeline['retainRange'] or any(
             source.get(k) != v for k,v in required.items()):
         raise ValueError('Expected graded Main 10 source')
+    verify_loop(pipeline, frames)
+
+
+def verify_loop(pipeline, frames):
     period = pipeline['available']
     if type(period) is not int or not 2 <= period <= len(frames):
-        raise ValueError('Invalid wide source length')
+        raise ValueError('Invalid source length')
     if period < len(frames) and not pipeline['loop']:
         raise ValueError('Unannounced source loop')
     if any(row['input'] != frames[i % period]['input'] for i,row in enumerate(frames)):
@@ -117,6 +121,8 @@ def verify_pipeline(report, pipeline):
         raise ValueError('Invalid pipeline times')
     if pipeline.get('wide'):
         verify_wide(pipeline, frames)
+    elif pipeline.get('loop'):
+        verify_loop(pipeline, frames)
     grouped = 'groupBefore' in pipeline
     if grouped:
         if pipeline['retainRange'] or pipeline['groupBefore'] != [1,254,9]:
@@ -145,6 +151,17 @@ def verify_pipeline(report, pipeline):
         if rows[0]['values'][:4] != expected or not profile or any(
                 row['values'] != expected+[slot] or row['profile'] != profile for row in rows[1:]):
             raise ValueError('Codec, range or profile changed')
+    if pipeline.get('colorRecordProbe'):
+        snapshots = [row['colorRecords'] for row in rows[1:]]
+        if any(snapshot != snapshots[0] for snapshot in snapshots[1:]):
+            raise ValueError('Film color records changed between selection and standby')
+        for record_axis, profile_axis, direction in [('hue','hue',-1), ('light','light',1)]:
+            steps = rows[1]['profile'][profile_axis]
+            values = snapshots[0][record_axis]
+            if len(steps) != 12 or len(values) != 12 or any(
+                    ((value > 0)-(value < 0)) != ((step > 0)-(step < 0))*direction
+                    for step,value in zip(steps,values)):
+                raise ValueError(f'Film color records disagree with {profile_axis} settings')
     grade = 'firmware-model' if pipeline['hostGrade'] else None
     if any(f['film'] != grade or not f['input'] or not f['center'] for f in frames):
         raise ValueError('Missing frame evidence or incorrect host grade')

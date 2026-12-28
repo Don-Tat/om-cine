@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie color records](../2026-12-28-movie-color-records.md), emulator. Portra and Ektar produced distinct native color records in isolated booted calls with both codecs. Portra retained the records through two minute runs and clean standby.
+
 - [Movie luminance replay](../2026-12-28-movie-native-luminance.md), emulator. The stock Natural and Muted luminance tables differ. The replay retains each table over 1,440 requests and applies it to private silent previews.
 
 - [Movie encoder size](../2026-12-28-movie-encoder-size.md), emulator. The stock setup maps movie selector 8 to 3840×2160 encode parameters on both codecs. The handoff from the enlarged processing job remains unverified.

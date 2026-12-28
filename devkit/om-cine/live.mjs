@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
 import {lookLab} from './looklab.mjs';
+import {colorRecords,colorSlots,colorScratchBytes,checkColorSaturation} from './native-color.mjs';
 import {retainRange,centerDigest,readProfile,profileRenderer} from './pipeline.mjs';
 import {menuBoot,pickFilm,dialControl,skipDialWrite} from './menu.mjs';
 import {prepare, displayFrame, startRecorder} from './record.mjs';
@@ -44,6 +45,8 @@ if (cfg.standardStep!==undefined && (!standard || !['left','right'].includes(cfg
 if (standard && (!probe || control!=='caduceus-card' || cfg.model ||
     JSON.stringify(cfg.schedule)!=='[[0,null]]')) throw Error('Standard requires an ungraded pipeline control');
 if (cfg.model && !probe) throw Error('Firmware model requires pipeline mode');
+if (cfg.colorRecords && (!probe || standard))
+  throw Error('Color record probe requires a film pipeline');
 if (probe) {
   if ((!menuMode && !standard) || !cfg.traceModes || cfg.repeatProbe || ![0,1].includes(cfg.cameraCodec))
     throw Error('Pipeline probes require a native film or standard mode, camera codec and traceModes');
@@ -101,7 +104,6 @@ try {
      '-frames:v',String(multi ? limit*3 : limit),'-f','rawvideo',path);
   const available = statSync(path).size/size;
   if (multi && available!==limit*3) throw Error('Need three full source segments');
-  if (cfg.loop && !wide) throw Error('Only wide plans support source looping');
   const count = multi || cfg.loop ? limit : available;
   if (available<2 || !Number.isInteger(available)) throw Error('Missing or partial source frame');
   if (cfg.requireFull && count!==limit) throw Error('Insufficient source for requested duration');
@@ -142,7 +144,7 @@ try {
           [0x6046c084,'rangeKey'],[0x6046bd2f,'rangeKeyResult'],
           [0x605597f3,'gammaKeyResult'],[0x605176fb,'gammaSelectResult'],
           [0x604a6787,'gammaKey'],[0x605163f8,'gammaSelect'],[0x60516ad9,'gammaStage'],[0x605169a4,'gammaCopy'],[0x60518db2,'lumaBuilder'],
-          [0x605197d7,'afterLuma'],[0x60518fa4,'toneNext'],
+          [0x60518573,'colorStage'],[0x605197d7,'afterLuma'],[0x60518fa4,'toneNext'],
           [0x607187ca,'liveView'],[0x60f4e961,'liveEffects'],[0x60f70174,'photoGate']] : [])]) {
       if (lab.hooks.has(pc)) throw Error('Existing emulator hook at '+site);
       lab.observe(pc-0x60021020+0x50000000,(_,r)=>{
@@ -194,6 +196,10 @@ try {
         if (site==='rateRequest') sample.fields=Array.from(lab.sim.read(r.a0,16));
         if (site==='rateLookup') sample.value=r.d0&65535;
         if (site==='rateSum') sample.d3=r.d3>>>0;
+        if (site==='colorStage') {
+          const req=lab.sim.u32(r.a0+4);
+          sample.key=lab.sim.u32(req+8)>>>16;
+        }
         if (site==='afterLuma') {
           const output=lab.sim.u32((r.d3+12)>>>0);
           const lut=output && lab.sim.u32((output+3828)>>>0);
@@ -229,13 +235,13 @@ try {
     phase='configured';
   }
   const observations=[];
-  let picker, packetScratch, rangeScratch, modeScratch;
+  let picker, packetScratch, rangeScratch, modeScratch, colorScratch;
   function observeSettings(stage,sweep=false) {
     if (!probe) return;
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
     let movieFields;
-    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup) {
+    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup || cfg.colorRecords) {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
       const rangeRecords=sweep ? [0,1].map(selector=>{
@@ -280,6 +286,25 @@ try {
     modeScratch??=lab.alloc(new Uint8Array(8),4);
     lab.call(0x60471cc9-0x60021020+0x50000000,{a0:modeScratch},null,[0x20,8],20000);
     row.jobMode={source:lab.sim.read(0xa32e7f9c,1)[0],mode:lab.sim.read(modeScratch,1)[0]};
+    if (cfg.colorRecords && profile) {
+      if (row.jobMode.mode!==11 || movieFields.header[10]!==11 || movieFields.header[14]!==0)
+        throw Error('Color record probe requires standard-range COLOR');
+      colorScratch??=lab.alloc(new Uint8Array(colorScratchBytes),4);
+      const previous=phase;
+      phase='isolated-color-'+stage;
+      try {
+        const records=colorRecords(lab,colorScratch,row.jobMode.mode,profile.sat);
+        checkColorSaturation(lab,records,profile.sat);
+        const hue=[],light=[];
+        for (const [record,slot] of colorSlots.entries()) {
+          hue[slot]=records.readInt16LE(record*24+18);
+          light[slot]=records.readInt16LE(record*24+22);
+        }
+        row.colorRecords={digest:hash(records),hue,light};
+      } finally {
+        phase=previous;
+      }
+    }
     // Isolated gate query with candidate kinds and selector 1, outside REC dispatch.
     row.formatGate=[10,11].map(d0=>lab.call(0x604595d0-0x60021020+0x50000000,
       {d0,d1:1},null,[0xe0,36],20000).d0);
@@ -292,7 +317,7 @@ try {
     if (sweep) return row;
     observations.push(row);
     writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,retainRange:!!cfg.retainRange,
-      hostGrade:cfg.model===true,observations},null,2));
+      hostGrade:cfg.model===true,colorRecordProbe:cfg.colorRecords===true,observations},null,2));
     console.log(stage,values);
   }
   observeSettings('configured');

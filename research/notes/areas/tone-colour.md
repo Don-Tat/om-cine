@@ -8,6 +8,8 @@ through: 2026-12-28
 The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points, then red, green and blue curves), the color wheel (Hue, Saturation, Luminance), Split toning, Color Mix, Channel Swap with black and white, and WB Compensation. CURVES.BIN carries each film's curves, mix, swap and grain. Split toning's own history is in the `split-tone` entries.
 
 ## Now
+- [Movie color records](../2026-12-28-movie-color-records.md), emulator. The isolated film color stage wrote correct per-sector saturation amounts at record +20 and picked up hue and lightness from both booted COLOR slots.
+
 - [Movie luminance replay](../2026-12-28-movie-native-luminance.md), emulator. Stock Natural and Muted differ in the luminance stage even when the three gamma curves match (emulator, standard movie replay).
 
 - The Tone Curve row is one curve through Blacks (slot +47), Shadows, Midtones, Highlights (the camera's 978 / 977 / 976 + 3k) and Whites (+48), each -7..+7 (camera-tested, [c7](../2026-11-22-five-point-curve-tests-5-to-7-camera-result.md)). INFO steps Tone, Red, Green, Blue (plan, [row order](../2026-12-12-picture-mode-rows-in-lightroom-order.md), code in curve5.inc).
