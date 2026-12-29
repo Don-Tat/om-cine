@@ -14,7 +14,7 @@ const builds={
   'movie-dial':'b44612439acc7936eb8978ab9f511d9720f6a50f99d8d667beffeb31d403b968'
 };
 
-export async function menuBoot(load,noiseTrial) {
+export async function menuBoot(load,noiseTrial,sharpnessTrial) {
   const build=process.env.OM_CINE_BUILD ?? 'baseline';
   if (!Object.hasOwn(builds,build)) throw Error('Unknown emulator build');
   const {expandImage}=await load('src/fw/expand.mjs');
@@ -28,12 +28,17 @@ export async function menuBoot(load,noiseTrial) {
   if (volume.find('OM3MOD/DEBUG.TXT')) openCardFs(cardDevice(card)).rm('OM3MOD/DEBUG.TXT');
   const bank=checked(Buffer.from(volume.data(volume.find('OM3MOD/LOOKS.BIN'))),
     'ee3f1bdef6083ffcfbf88e1c9617adbea10af0594d03424214baf5ed1cd70365');
-  if (noiseTrial!==undefined) {
+  if (noiseTrial!==undefined || sharpnessTrial!==undefined) {
     // Only film 1 in the detached virtual card. Preserve its curve/film binding.
-    if (![3,4].includes(noiseTrial)) throw Error('Expected Off or High');
     const curves=checked(Buffer.from(volume.data(volume.find('OM3MOD/CURVES.BIN'))),
       '4c009f9c0e2f62f00bf5eb994b13c031ce34d3f2f2f7526d5d563ba8ac352291');
-    bank[32+49]=noiseTrial;
+    if (noiseTrial!==undefined) {
+      if (![3,4].includes(noiseTrial)) throw Error('Expected Noise Filter Off or High');
+      bank[32+49]=noiseTrial;
+    } else {
+      if (![-5,2].includes(sharpnessTrial)) throw Error('Expected Sharp Off or +2');
+      bank.writeInt8(sharpnessTrial,32+52);
+    }
     bank.writeUInt32LE(crc32(bank.subarray(12)),8);
     curves.writeUInt32LE(crc32(bank.subarray(32,96)),32);
     curves.writeUInt32LE(crc32(curves.subarray(12)),8);

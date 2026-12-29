@@ -1,4 +1,4 @@
-"""Check the ungraded REC Noise Filter matrix and compare display responses."""
+"""Check paired REC detail settings and compare their requests and displays."""
 import argparse
 import json
 from pathlib import Path
@@ -66,7 +66,43 @@ def compare(root):
         print(name,'changed centers',sum(a!=b for a,b in zip(*centers)),'of 30')
 
 
+def compare_sharpness(root):
+    for codec, name in enumerate(('avc','hevc')):
+        baseline = None
+        for level, sharpness in [('off',-5),('high',2)]:
+            directory = root/f'sharpness-{codec}-{level}'
+            verify(directory,strict=True)
+            state = json.loads((directory/'pipeline.json').read_text())
+            report = json.loads((directory/'trace.json').read_text())
+            _, selected, started, last, standby = state['observations']
+            profiles = [row['profile'].copy() for row in (selected,started,last,standby)]
+            if (not report['probe'] or report['menu']['number']!=1 or report['count']!=30
+                    or state['hostGrade'] or state['sharpnessTrial']!=sharpness
+                    or selected['values']!=[codec,0,9,901,54]
+                    or any(profile.pop('sharpness')!=sharpness for profile in profiles)):
+                raise ValueError('Unexpected Sharpness trial')
+            requests = json.loads((directory/'movie-requests.json').read_text())
+            header = check_header(started,codec)
+            movie = started['movieRequest']
+            if (len(movie['source'])!=64 or len(movie['packet'])!=168 or bytes(movie['packet'][:56])!=header
+                    or [row['command'] for row in requests if row['phase'] in ('record','stop')]!=[16,26,17,23]):
+                raise ValueError('Unexpected movie start or stop request')
+            events = json.loads((directory/'modes.json').read_text())
+            sharpness_sites = ('captureSharpness','developSharpness','sharpnessGain')
+            if any(event['site'] in sharpness_sites or event.get('property')==0x8119 for event in events):
+                raise ValueError('Trace reached a native Sharpness site')
+            frames = report['log'][1:-1]
+            control = (state['mainHash'],profiles,[check_header(row,codec) for row in state['observations']],
+                       movie,requests,[(row['input'],row['center']) for row in frames])
+            if baseline is not None and baseline!=control:
+                raise ValueError('Sharpness pair differs in the request or display')
+            baseline = control
+        print(name,'Sharp Off and +2 retained through standby, identical start payloads and 30 centers')
+
+
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root',type=Path)
-    compare(parser.parse_args().root)
+    parser.add_argument('--sharpness',action='store_true')
+    args = parser.parse_args()
+    (compare_sharpness if args.sharpness else compare)(args.root)

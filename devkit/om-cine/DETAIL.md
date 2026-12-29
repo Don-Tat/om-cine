@@ -16,8 +16,8 @@ identifiers or thumbnails.
 
 All four filter triples match the Off trial. This weakens the explanation
 that different Noise Filter selections caused the observed detail gap.
-The mode codes differ across codecs. The sample cannot separate bit depth
-from picture mode, and matching metadata does not imply identical processing.
+The four listed clips use different mode codes across codecs. Four other
+AVC originals provide a closer OM-Log400 comparison below.
 
 ## Why a global sharpness boost is risky
 
@@ -43,6 +43,29 @@ the edge, so at least 18 valid strips are required per edge frame.
 Overshoot is relative to the local step. Texture is the 512-square center
 Laplacian RMS in 255-code units on all 31 frames. These are scene
 measurements, not a calibrated lens resolution test.
+
+### OM-Log400 across both codecs
+
+PC251494 through PC251497 share mode code 16 and the Off filter triple
+with PC251502 and PC251503. Measure the inner right rail in native luma.
+Divide the transition width by the distance to the neighboring rail edge
+to account for the approximate horizontal scale difference. Texture uses
+the central patch of the glass and is also shown divided by its local
+10th-to-90th-percentile contrast.
+
+| Original | Usable edge frames | Edge width (px) | Width as % of rail spacing | Texture RMS | Texture per 100 contrast codes |
+|---|---:|---:|---:|---:|---:|
+| PC251494 AVC | 17/31 | 4.33 | 10.89 | 5.65 | 5.29 |
+| PC251495 AVC | 27/31 | 3.39 | 9.12 | 5.89 | 5.39 |
+| PC251496 AVC | 31/31 | 3.83 | 9.99 | 6.51 | 5.92 |
+| PC251497 AVC | 12/31 | 3.11 | 8.22 | 5.79 | 5.25 |
+| PC251502 HEVC | 31/31 | 4.44 | 14.96 | 7.33 | 6.28 |
+| PC251503 HEVC | 31/31 | 4.59 | 15.66 | 6.15 | 5.42 |
+
+The rail transitions are narrower in these 8-bit takes, while normalized
+texture is usually lower. The moving glitter, focus, view angle and
+BT.709 or BT.2020 signaling can differ between takes. Run
+`python3 edge_response.py --matched-log "$MEDIA"` to repeat the comparison.
 
 ### Same-pixel control
 
@@ -121,6 +144,22 @@ view before comparing local edge widths. The post coordinates in
 edge_response.py apply only to the supplied ornament scene.
 
 The [selector replay](../../research/notes/2026-12-25-movie-selector-replay-after-packet-copy.md) uses four booted settings in the isolated receiver. Off and High produced the same four downstream arguments. This leaves other consumers of the packet untested.
+
+### Sharp Off and +2
+
+Copy `pipe-avc.json` and `pipe1.json` twice each. Use the compiled
+`movie-dial` image, remove `dialControl`, and set `sharpnessTrial` to −5
+or 2. Enable `movieQueueProbe`, use `retainRange: "standard"` for HEVC,
+and use `codec: "h264"` and `retainRange: false` for AVC. Run the same
+input for all four plans, with output directories `sharpness-0-off`,
+`sharpness-0-high`, `sharpness-1-off`, and `sharpness-1-high`.
+
+`verify_noise.py --sharpness` checks that the active value holds through
+standby and compares both start payloads and all 30 display-center digests
+within each codec. All four passed. The [stock dispatch replay](../../research/notes/2026-12-29-movie-sharpness-path.md)
+separately shows the request class that writes the edge gain and the one
+that leaves it alone. The captured recorder path has yet to reach either
+class in the lab.
 
 ## Codec-dependent geometry candidate
 

@@ -725,6 +725,41 @@ function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0),readT
   return {mode,range,variant,key,objects,curves,color,luma:createHash('sha256').update(luma).digest('hex')};
 }
 
+// Stop at the shared development entry. The earlier branch can populate
+// an edge-gain word before that entry or leave the previous word intact.
+function sharpnessDispatch() {
+  const scratch=DATA+180000, req=scratch+4096, out=scratch+16384;
+  const rows=[];
+  for (const requestType of [0,15]) for (const formatClass of [1,2]) {
+    for (const [key,expected] of [[11,[0,115,115]],[2000,[0,82,115]]]) {
+      const gains=[];
+      for (const sharp of [-7,0,2]) {
+        const job=Buffer.alloc(32768);
+        job.writeUInt32LE(req,4);
+        job.writeUInt32LE(out,12);
+        job.writeUInt32LE(key,48);
+        job.writeUInt32LE(key<<16,4096+8);
+        job.writeUInt16LE(48,4096+14);
+        job[4096+16]=requestType;
+        job.writeUInt16LE(formatClass<<10,4096+36);
+        job.writeInt8(sharp,4096+1624+100);
+        job.writeUInt32LE(0xfffe0000,16384+8);
+        lab.sim.write(scratch,job);
+        const result=lab.call(0x60513115-base+0x50000000,{a0:scratch},null,[0x20,8],
+          100000,new Set([0x605196b4]));
+        assert.equal(result.pc,0x605196b4);
+        assert.equal(result.mdr,formatClass===1 ? 0x60519e4e : 0x60519e69);
+        const word=lab.sim.u32(out+8);
+        if (formatClass===2) assert.equal(word,0xfffe0000);
+        gains.push(formatClass===1 ? word>>>16 : null);
+      }
+      assert.deepEqual(gains,formatClass===1 ? expected : [null,null,null]);
+      rows.push({requestType,formatClass,key,sharpness:[-7,0,2],gains});
+    }
+  }
+  return rows;
+}
+
 // Compare boot-time selection with isolated calls. Aggregated counts do
 // not establish whether the consumer is the live display or the encoder.
 function checkGammaTrace(events,header,gamma) {
@@ -1442,7 +1477,7 @@ try {
     }
     const packing=moviePacking();
     const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-    console.log(JSON.stringify({sha,selection,dispatch,pools,queueBuffers,frameDescriptors,sideOutputSizes,queueReplay,bufferChecks,outputTables,standardJobs,saturationChecks,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+    console.log(JSON.stringify({sha,selection,dispatch,pools,queueBuffers,frameDescriptors,sideOutputSizes,queueReplay,bufferChecks,outputTables,standardJobs,saturationChecks,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,sharpnessDispatch:sharpnessDispatch(),builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
   }
 } finally {
   lab.close();

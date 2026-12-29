@@ -30,9 +30,11 @@ const env = await load("checks/lib/env.mjs");
 const control = options ? cfg.control : undefined;
 if (control!==undefined && (menuMode || !['stock-card','caduceus-card'].includes(control)))
   throw Error('Controls require a schedule and stock-card or caduceus-card');
-if (cfg.noiseTrial!==undefined && (!cfg.pipeline || cfg.film!==1 || cfg.model || cfg.recall))
-  throw Error('Noise trial needs an ungraded, native film 1 probe');
-const boot = menuMode || control ? await menuBoot(load,cfg.noiseTrial) : null;
+const detailTrial=cfg.noiseTrial!==undefined || cfg.sharpnessTrial!==undefined;
+if (detailTrial && (!cfg.pipeline || cfg.film!==1 || cfg.model || cfg.recall ||
+    (cfg.noiseTrial!==undefined && cfg.sharpnessTrial!==undefined)))
+  throw Error('Vary one detail setting in an ungraded, native film 1 probe');
+const boot = menuMode || control ? await menuBoot(load,cfg.noiseTrial,cfg.sharpnessTrial) : null;
 if (control==='stock-card') boot.env.rom=env.loadImage();
 const probe=cfg.pipeline===true;
 const standard=cfg.standard===true;
@@ -157,7 +159,8 @@ try {
           // Native development sequence documented in livetone.s and editor.s (tone).
           [0x603c8044,'noiseStore'],[0x603c8050,'noiseRange'],
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
-          [0x603e767f,'captureSharpness'],[0x607187cf,'profileProperty'],
+          [0x603e767f,'captureSharpness'],[0x618e4a8f,'developSharpness'],
+          [0x60513d28,'sharpnessGain'],[0x60513115,'developmentDispatch'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
           [0x60702f9c,'formatPrepare'],[0x604594b2,'formatSelect'],[0x60703241,'formatStore'],
           [0x60702964,'formatCaller'],[0x6070c981,'formatLookup'],[0x6070c652,'formatBuild'],
@@ -173,7 +176,8 @@ try {
       if (lab.hooks.has(pc)) throw Error('Existing emulator hook at '+site);
       lab.observe(pc-0x60021020+0x50000000,(_,r)=>{
         const sample={phase,site,caller:r.mdr.toString(16)};
-        if (site==='captureSharpness' || site==='profileProperty') sample.property=r.d0&0xffff;
+        if (site==='captureSharpness' || site==='developSharpness' || site==='profileProperty')
+          sample.property=r.d0&0xffff;
         if (site==='noiseStore') sample.value=(r.d0<<16)>>16;
         if (site==='noiseRange') {
           const fields=Buffer.from(lab.sim.read(r.a1,6));
@@ -214,7 +218,12 @@ try {
         if (site==='gammaKeyResult') sample.key=lab.sim.u32(r.sp+48);
         if (site==='gammaSelectResult') sample.objects=[12,16,20].map(x=>lab.sim.u32(r.sp+x));
         if (site==='gammaKey') sample.fields=Array.from(lab.sim.read(r.a1,8));
-        if (site==='gammaSelect') sample.fields=Array.from(lab.sim.read(r.a0+8,8));
+        if (site==='gammaSelect' || site==='developmentDispatch') {
+          const request=site==='gammaSelect' ? r.a0 : lab.sim.u32(r.a0+4);
+          sample.fields=Array.from(lab.sim.read(request+8,8));
+          sample.requestType=lab.sim.read(request+16,1)[0];
+          sample.requestFormat=Buffer.from(lab.sim.read(request+36,2)).readUInt16LE();
+        }
         if (site==='sensorSelector') sample.selector=r.d2&255;
         if (site==='encoderPair') sample.bps=lab.sim.u32(r.a3);
         if (site==='rateRequest') sample.fields=Array.from(lab.sim.read(r.a0,16));
@@ -269,7 +278,7 @@ try {
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
     let movieFields, movieRequest;
-    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup || cfg.colorRecords || cfg.movieQueueProbe || codecMenu) {
+    if (detailTrial || standard || cfg.standardGroup || cfg.colorRecords || cfg.movieQueueProbe || codecMenu) {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
       const rangeRecords=sweep ? [0,1].map(selector=>{
@@ -352,7 +361,8 @@ try {
       alternatives:[0,2].map(i=>Buffer.from(lab.sim.read(0x62a6a230+i,2)).readUInt16LE())};
     if (sweep) return row;
     observations.push(row);
-    writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,codecMenu,pictureModeMenu,retainRange:!!cfg.retainRange,
+    writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,
+      sharpnessTrial:cfg.sharpnessTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,codecMenu,pictureModeMenu,retainRange:!!cfg.retainRange,
       rangePatch:cfg.retainRange==='standard'?'standard':undefined,
       hostGrade:cfg.model===true,colorRecordProbe:cfg.colorRecords===true,observations},null,2));
     console.log(stage,values);

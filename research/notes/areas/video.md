@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie Sharpness controls](../2026-12-29-movie-sharpness-path.md), emulator and original footage. Sharp Off and +2 reached the film slot; the observed REC request stayed identical within each codec. The isolated stock dispatcher selects an edge-gain path by request class. Six OM-Log400 originals show narrower 8-bit rail edges and generally lower texture contrast.
+
 - [Movie writes at the same Creative Dial position](../2026-12-29-movie-dial-same-position.md), emulator. The compiled guard stopped Muted H.265 and film takes with both codecs while preserving distinct ART and COLOR assignments.
 
 - [Standard movie dial equality](../2026-12-29-standard-movie-dial-equality.md), emulator. The stock equality rule for family 898 prevents Muted H.265 and Natural H.264 from restarting REC. The compiled trial preserves mapped film selection. Film recording requires a separate stop condition.
