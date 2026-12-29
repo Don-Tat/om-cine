@@ -59,6 +59,21 @@ Noise Filter at +352 and codec at +444. Only the first 14 bytes of the
 16-byte rate requests matched the booted controls. The independent
 rate calculation agreed for both codecs. Pixel processing remains unverified.
 
+### Captured start requests
+
+Add `"movieQueueProbe": true` to copies of standard-avc.json,
+group-standard.json, pipe-avc.json, group-color.json and the four filter
+plans. Run them and verify strict stop as above. Pass the resulting
+pipeline.json files to native-stages.mjs with their movie-requests.json
+files alongside them. Keep these outputs private.
+
+The [queue replay](../../research/notes/2026-12-28-movie-start-queue-replay.md)
+checks the full booted start packet through the two stock wrappers. It
+confirms that both codecs preserve Natural and COLOR and that Off and
+High reach the recorder's Noise Filter metadata. It also identifies a
+separate buffer ring initialized by the start packet. Its usable span for
+full-height frames remains unverified.
+
 ## Evidence from E147
 
 The [six short runs](README.md#standard-picture-mode-and-camera-references) used the same 30 source frames. Each pair used firmware codec 0 (AVC) and 1 (HEVC). Only HEVC used the experimental range mapping. Camera setting 1361 stayed at 0 and bitrate choice 1288 stayed at 9. Estimated rates were 100 and 75 Mbps respectively. All host encoders in this control used HEVC.

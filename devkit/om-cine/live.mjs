@@ -45,6 +45,7 @@ if (cfg.standardStep!==undefined && (!standard || !['left','right'].includes(cfg
 if (standard && (!probe || control!=='caduceus-card' || cfg.model ||
     JSON.stringify(cfg.schedule)!=='[[0,null]]')) throw Error('Standard requires an ungraded pipeline control');
 if (cfg.model && !probe) throw Error('Firmware model requires pipeline mode');
+if (cfg.movieQueueProbe && !probe) throw Error('Movie queue probe requires pipeline mode');
 if (cfg.colorRecords && (!probe || standard))
   throw Error('Color record probe requires a film pipeline');
 if (probe) {
@@ -121,6 +122,23 @@ try {
   const rec = () => { s.key('rec','down'); ca.pump(); idle(100); s.key('rec','up'); ca.pump(); };
   const modeTrace=cfg.traceModes ? [] : undefined;
   let phase='idle', pendingNoise;
+  const movieQueue=[];
+  let pendingMovie;
+  if (cfg.movieQueueProbe) {
+    const record=ca.take.record.bind(ca.take);
+    ca.take.record=request=>{
+      if (request.queue===0x2001) {
+        const {command,task,sync,from,answer}=request;
+        movieQueue.push({phase,command,task,sync,from,answer});
+        if (phase==='record' && command===16) {
+          if (pendingMovie || !sync || !request.parameter) throw Error('Unexpected movie start request');
+          pendingMovie=Buffer.from(lab.sim.read(request.parameter,64));
+        }
+      }
+      return record(request);
+    };
+  }
+
   if (modeTrace) {
     if (!menuMode && control!=='caduceus-card') throw Error('Use the pinned Caduceus build for mode tracing');
     for (const [pc,site] of [[0x604ad64b,'geometry'],[0x6053c32d,'rateSum'],
@@ -240,8 +258,8 @@ try {
     if (!probe) return;
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
-    let movieFields;
-    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup || cfg.colorRecords) {
+    let movieFields, movieRequest;
+    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup || cfg.colorRecords || cfg.movieQueueProbe) {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
       const rangeRecords=sweep ? [0,1].map(selector=>{
@@ -264,9 +282,11 @@ try {
       const rangeGroup=sweep ? [read(37729,0)&255,read(7489,0)&255] : undefined;
       movieFields={bank,rangeGroup,rangeRecords,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
         mode:read(0xf061,bank)&65535};
-      // Isolated call beside REC with a zeroed 64-byte input and a guarded output.
+      // Isolated call beside REC with a guarded output. Use the actual
+      // recorder request when available and zeroed input for older probes.
       packetScratch??=lab.alloc(new Uint8Array(240),4);
       const input=Buffer.alloc(240);
+      if (stage==='started' && pendingMovie) pendingMovie.copy(input);
       input.fill(0x55,64,68);
       input.fill(0x55,236);
       lab.sim.write(packetScratch,input);
@@ -279,8 +299,14 @@ try {
           data[45]!==bank || data.readUInt16LE(6)!==movieFields.mode ||
           data.readUInt16LE(8)!==(read(0x6c22,bank)&65535)) throw Error('Movie property disagreement');
       movieFields.header=Array.from(data.subarray(0,56));
+      if (stage==='started' && cfg.movieQueueProbe) {
+        if (!pendingMovie) throw Error('Missing movie start request');
+        if (!data.subarray(160,166).equals(pendingMovie.subarray(52,58)))
+          throw Error('Movie packer changed the signed settings');
+        movieRequest={source:Array.from(pendingMovie),packet:Array.from(data)};
+      }
     }
-    const row={stage,values,profile,movieFields,ns:now()};
+    const row={stage,values,profile,movieFields,movieRequest,ns:now()};
     row.formatRoute=lab.sim.read(0x62a6a0f5,1)[0];
     row.eventAdmission=lab.sim.read(0x62a6a008,1)[0];
     modeScratch??=lab.alloc(new Uint8Array(8),4);
@@ -586,6 +612,7 @@ try {
   }
   if (modeTrace) writeFileSync(join(output,'modes.json'),
     JSON.stringify(modeTrace.map(({key,hits})=>({...JSON.parse(key),hits})),null,2));
+  if (cfg.movieQueueProbe) writeFileSync(join(output,'movie-requests.json'),JSON.stringify(movieQueue,null,2));
   console.log('Done',count,ca.movframes);
 } finally {
   recorder?.abort();

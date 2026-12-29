@@ -908,14 +908,18 @@ function recorderProbe(packet) {
     assert.equal(tagged[444],block[444]);
     testedColorSlots.push({slot:i+1,mode});
   }
-  compare(160,packet.readInt16LE(160)===1?-2:1,[352,353]);
+  const alternateNoise=packet.readInt16LE(160)===1?-2:1;
+  const noiseBytes=Buffer.alloc(2);
+  noiseBytes.writeInt16LE(alternateNoise);
+  compare(160,alternateNoise,[352,353].filter((i,j)=>packet[160+j]!==noiseBytes[j]));
   compare(44,packet[44]^1,[444]);
   if ([2,3].includes(packet[10])) compare(10,packet[10]^1,[196]);
   return {mode:block[196],codec:block[444],noise:block.readInt16LE(352),ranges,testedColorSlots};
 }
 
-// Synthetic queue envelope. Stop before the kernel enqueues anything.
-function moviePacket(state,noise,fields) {
+// Use a synthetic MVR_MAIN envelope around either a captured or a test payload.
+// Stop before the kernel posts the packet to MVR_MOVIE.
+function movieStart(state,source,bootedPacket) {
   const b=Buffer.alloc(288);
   const message=DATA+32, request=DATA+64, context=DATA+128, payload=DATA+224;
   for (const [i,v] of [0x2001,16,message,request,context].entries()) b.writeUInt32LE(v,i*4);
@@ -923,35 +927,59 @@ function moviePacket(state,noise,fields) {
   b.writeUInt32LE(payload,44);
   b.writeUInt32LE(message,68);
   b.writeUInt16LE(state,128);
-  const source=b.subarray(224);
-  source.writeInt16LE(noise,52);
-  source.writeInt16LE(-2,54);
-  source.writeInt16LE(1,56);
+  source.copy(b,224);
   lab.sim.write(DATA,b);
   const cache=0x62f57a78;
   lab.sim.write(cache-2,Buffer.alloc(66));
   const r=lab.call(0x604841de-base+0x50000000,{a0:DATA},null,[0x20,12],20000,
-    new Set([0x604843b7,0x6004d171]));
+    new Set([0x604843b7,0x6048702d]));
   assert.equal(lab.sim.read(context+35,1)[0],2);
   if (state===3) {
     assert.equal(r.pc,0x604843b7);
     assert.equal(r.a3,0x60486c8c);
     assert.equal(lab.sim.read(cache-2,1)[0],1);
     assert.deepEqual(Buffer.from(lab.sim.read(cache,64)),source);
-    return {state,noise,cached:true};
+    return {cached:true};
   }
-  assert.equal(r.pc,0x6004d171);
-  assert.equal(r.d0,0x2003);
-  assert.equal(lab.sim.u32(r.a0+4),16);
-  const msg=lab.sim.u32(r.a0);
+  assert.equal(r.pc,0x6048702d);
+  assert.notEqual(r.a0,0);
+  // The stock allocator leaves padding unspecified. Initialize it for an
+  // isolated byte comparison without including unrelated heap contents.
+  lab.sim.write(r.a0,Buffer.alloc(168));
+  const pack=lab.call(0x6048702d-base+0x50000000,{a0:r.a0,a2:r.a2,a3:r.a3,d3:r.d3},null,[0,0],20000,
+    new Set([0x60487034]),[CALLER,r.sp]);
+  assert.equal(pack.pc,0x60487034);
+  assert.deepEqual(Buffer.from(lab.sim.read(r.a0+160,6)),source.subarray(52,58));
+  // The booted packer sees camera settings absent from a hermetic ROM call.
+  // Use its complete output to drive the stock posting code.
+  if (bootedPacket) lab.sim.write(r.a0,bootedPacket);
+  const {a2,a3,d3}=pack;
+  const post=lab.call(0x60487034-base+0x50000000,{a2,a3,d3},null,[0,0],20000,
+    new Set([0x6004d171]),[CALLER,pack.sp]);
+  assert.equal(post.pc,0x6004d171);
+  assert.equal(post.d0,0x2003);
+  assert.equal(lab.sim.u32(post.a0+4),16);
+  const msg=lab.sim.u32(post.a0);
   assert.equal(lab.sim.u32(msg),0x2002);
   assert.equal(lab.sim.u32(msg+8),21);
-  const packet=Buffer.from(lab.sim.read(lab.sim.u32(msg+12),168));
+  assert.equal(lab.sim.u32(msg+12),r.a0);
+  const packet=Buffer.from(lab.sim.read(r.a0,168));
   assert.deepEqual(packet.subarray(160,166),source.subarray(52,58));
+  return {packet,msg};
+}
+
+function moviePacket(state,noise,fields) {
+  const source=Buffer.alloc(64);
+  source.writeInt16LE(noise,52);
+  source.writeInt16LE(-2,54);
+  source.writeInt16LE(1,56);
+  const {cached,packet,msg}=movieStart(state,source);
+  if (cached) return {state,noise,cached};
+  const context=DATA+128;
   // Deliver the outgoing envelope directly to the second wrapper in state 0.
-  const next=Buffer.from(b.subarray(0,224));
+  const next=Buffer.from(lab.sim.read(DATA,224));
   next.fill(0,128);
-  next.writeUInt32LE(r.d0,0);
+  next.writeUInt32LE(0x2003,0);
   next.writeUInt32LE(lab.sim.u32(msg+8),4);
   next.set(lab.sim.read(msg,16),32);
   lab.sim.write(DATA,next);
@@ -989,8 +1017,90 @@ function moviePacket(state,noise,fields) {
   }
   const recorder=fields?.header?recorderProbe(packet):undefined;
   const rate=fields?.header?rateProbe(packet):undefined;
-  return {state,noise,queue:r.d0,command:21,packet,selectorArgs,rate,recorder};
+  return {state,noise,queue:0x2003,command:21,packet,selectorArgs,rate,recorder};
 }
+// Deliver the exact packet built from an observed TAKE_FUNC request.
+// CPU 2 scheduling is represented by this explicit queue handoff.
+function replayMovieQueue(observed,fields) {
+  const source=Buffer.from(observed.source), bootedPacket=Buffer.from(observed.packet);
+  assert.equal(source.length,64);
+  assert.equal(bootedPacket.length,168);
+  const {packet,msg}=movieStart(4,source,bootedPacket);
+  assert.deepEqual(packet,bootedPacket);
+  assert.deepEqual(Array.from(packet.subarray(0,56)),fields.header);
+  const b=Buffer.alloc(224);
+  const message=DATA+32, request=DATA+64, context=DATA+128;
+  for (const [i,value] of [0x2003,21,message,request,context].entries()) b.writeUInt32LE(value,4*i);
+  b.set(lab.sim.read(msg,16),32);
+  const payload=b.readUInt32LE(44), destination=0xa32e9178;
+  b.writeUInt32LE(message,68);
+  lab.sim.write(DATA,b);
+  lab.sim.write(destination,Buffer.alloc(168,0x55));
+  invoke(0x60070b4c,{d0:42},[0,0]);
+  // Ignore the bulk copy when listing individual receiver field reads.
+  const reads=new Set();
+  lab.sim.m.setWatchpoints([payload,destination].map((lo,i)=>({id:i+1,lo,hi:lo+168,kind:1})),{
+    onLog:r=>{
+      if ([0x50002909,0x60489ac0].includes(r.pc)) return;
+      for (let i=0;i<r.size;i++) reads.add(r.addr-(r.id===1?payload:destination)+i);
+    }
+  });
+  let result;
+  try {
+    result=invoke(0x6048981e,{a0:DATA},[0x30,16]);
+  } finally {
+    lab.sim.m.setWatchpoints([]);
+  }
+  assert.equal(result.d0&65535,0);
+  assert.equal(lab.sim.u32(context)&65535,1);
+  assert.equal(lab.sim.read(context+20,1)[0],1);
+  assert.deepEqual(lab.sim.read(destination,168),new Uint8Array(packet));
+  assert.ok(reads.has(0) && reads.has(44));
+  assert.ok([...reads].every(offset=>offset<160 || offset>=166));
+  return {copiedBytes:168,receiverState:1,readOffsets:[...reads].sort((a,b)=>a-b),
+    recorder:recorderProbe(packet),rate:rateProbe(packet)};
+}
+
+function movieQueueBuffers() {
+  return [[6,36,4386816],[8,9,17003520],[9,9,17832960]].map(([selector,slots,spacing])=>{
+    invoke(0x60470661,{d0:selector},[0xc0,12]);
+    assert.equal(lab.sim.u32(0x62f579dc)&65535,slots);
+    const pointers=Array.from({length:slots},(_,i)=>lab.sim.u32(0x62f57928+4*i));
+    for (let i=1;i<slots;i++) assert.equal(pointers[i]-pointers[i-1],spacing);
+    return {selector,slots,spacing};
+  });
+}
+
+function movieFrameDescriptors() {
+  const stack=DATA+248000, record=stack+256, descriptor=record+4096;
+  const cases=[
+    [6,7,1920,1080,[[1920,2088960],[2016,2924544]]],
+    [8,9,3840,2160,[[3968,8570880],[3936,11335680]]],
+    [9,10,4096,2160,[[4224,9123840],[4128,11888640]]]
+  ];
+  return cases.flatMap(([selector,kind,width,height,variants])=>variants.map(([pitch,planeOffset],variant)=>{
+    invoke(0x60470661,{d0:selector},[0xc0,12]);
+    const frame=Buffer.alloc(56);
+    frame.writeUInt32LE(record,24);
+    frame[52]=1;
+    lab.sim.write(stack,frame);
+    const seed=Buffer.alloc(4096);
+    seed.writeUInt32LE(descriptor,3264);
+    lab.sim.write(record,seed);
+    const format=Buffer.alloc(16);
+    format[12]=kind;
+    format[13]=variant;
+    lab.sim.write(descriptor,format);
+    const address=lab.sim.u32(0x62f57928);
+    const result=segment(0x6046d13d,{d3:address,a3:stack+52},stack,0x6046d39e);
+    const row=Buffer.from(lab.sim.read(record+1832+76,16));
+    assert.deepEqual([row.readUInt32LE(),row.readUInt32LE(4)], [address,address+planeOffset]);
+    assert.deepEqual([10,12,14].map(i=>row.readUInt16LE(i)),[pitch,width,height]);
+    assert.equal(result.d0,pitch*height);
+    return {selector,kind,variant,pitch,width,height,planeOffset};
+  }));
+}
+
 function moviePacking(fields) {
   return (fields?[4,6]:[3,4,6]).map(state=>{
     const off=moviePacket(state,-2,fields), high=moviePacket(state,1,fields);
@@ -1007,7 +1117,7 @@ try {
   const queue=Buffer.from(lab.sim.read(0x60043622,2)).readUInt16LE();
   assert.equal(queue,0x2001);
   const movieCommands=[];
-  for (const [command,index] of [[16,2],[17,4]]) {
+  for (const [command,index] of [[16,2],[17,4],[23,5],[26,3]]) {
     lab.sim.write(DATA,Buffer.alloc(4,0xff));
     const result=invoke(0x60483f46,{d0:queue,d1:command,a0:DATA},[0xf0,48]);
     assert.equal(result.d0&65535,0);
@@ -1262,9 +1372,25 @@ try {
     const stream=await streamTone(table);
     console.error(JSON.stringify({mode:job.mode,codec:job.codec,luma:job.luma,...stream}));
   } else {
+    const queueBuffers=movieQueueBuffers();
+    const frameDescriptors=movieFrameDescriptors();
+    const queueReplay=[];
+    for (const path of paths) {
+      const {observations,noiseTrial}=JSON.parse(readFileSync(path));
+      const started=observations.find(row=>row.stage==='started');
+      if (!started?.movieRequest) continue;
+      const requests=JSON.parse(readFileSync(resolve(path,'../movie-requests.json')));
+      assert.deepEqual(requests.map(r=>[r.phase,r.command]),[['record',16],['stop',26],['stop',17],['stop',23]]);
+      assert.deepEqual(requests.map(r=>[r.task,r.sync]),
+        [['TAKE_FUNC',true],['TAKE_FUNC',true],['TAKE_FUNC',false],['TAKE_FUNC',true]]);
+      const replay=replayMovieQueue(started.movieRequest,started.movieFields);
+      if (noiseTrial!==undefined) assert.equal(replay.recorder.noise,noiseTrial===3?-2:1);
+      queueReplay.push({codec:started.movieFields.header[44],mode:started.movieFields.header[10],noiseTrial,
+        commands:requests.map(r=>r.command),...replay});
+    }
     const packing=moviePacking();
     const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));
-    console.log(JSON.stringify({sha,selection,dispatch,pools,bufferChecks,outputTables,standardJobs,saturationChecks,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
+    console.log(JSON.stringify({sha,selection,dispatch,pools,queueBuffers,frameDescriptors,queueReplay,bufferChecks,outputTables,standardJobs,saturationChecks,dispatchCount,controlChecks,movieCommands,geometryChecks:indices.length,scaleChecks,formats,converterChecks,rangeChecks,gamma,gammaTraces,builderChecks,filmChecks,orderSensitive,selectors,matrices,moviePacking:packing,replay},null,2));
   }
 } finally {
   lab.close();
