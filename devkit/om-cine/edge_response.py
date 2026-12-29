@@ -107,7 +107,9 @@ def matched_log(originals):
         valid = np.isfinite(rows[:,0]).sum()
         if len(rows)!=31 or valid<8:
             raise ValueError(f'Too few usable samples in {original.name}')
-        print(original.stem, f'{valid}/31', 'width_px, rail_px, width_pct_of_rail, texture_rms, texture_per_100_contrast',
+        cadence = params['capture_rate_override_fps']
+        print(original.stem, f'{cadence:g} fps override' if cadence else 'ordinary cadence', f'{valid}/31',
+              'width_px, rail_px, width_pct_of_rail, texture_rms, texture_per_100_contrast',
               np.round(np.nanmedian(rows,axis=0),3))
 
 

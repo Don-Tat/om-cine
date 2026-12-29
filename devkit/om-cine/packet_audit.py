@@ -34,7 +34,8 @@ def movie_parameters(f):
             f.seek(pos+16+offset)
             return struct.unpack(fmt,f.read(struct.calcsize(fmt)))
         found = dict(mode_code=field(282,'B')[0],codec_code=field(520,'B')[0],
-                     filter_fields=list(field(431,'>hhh')))
+                     filter_fields=list(field(431,'>hhh')),
+                     capture_rate_override_fps=field(521,'>H')[0]/100 or None)
     if found and found['mode_code'] in MOVIE_LOOKS:
         found['movie_look'] = MOVIE_LOOKS[found['mode_code']]
     return found

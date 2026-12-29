@@ -904,6 +904,7 @@ function recorderProbe(packet) {
     assert.equal(tag.toString('ascii',8,12),'prms');
     assert.equal(tag[282],block[196]);
     assert.equal(tag[520],block[444]);
+    assert.equal(tag.readUInt16BE(521),block.readUInt16LE(446));
     for (let i=0;i<6;i+=2) assert.equal(tag.readInt16BE(431+i),block.readInt16LE(352+i));
     return block;
   }
@@ -950,7 +951,14 @@ function recorderProbe(packet) {
   compare(160,alternateNoise,[352,353].filter((i,j)=>packet[160+j]!==noiseBytes[j]));
   compare(44,packet[44]^1,[444]);
   if ([2,3].includes(packet[10])) compare(10,packet[10]^1,[196]);
-  return {mode:block[196],codec:block[444],noise:block.readInt16LE(352),ranges,testedColorSlots};
+  const captureRates=[0,15,50,60,120].map(rate=>{
+    const alternate=Buffer.from(packet);
+    alternate.writeUInt16LE(rate,8);
+    const scaled=build(alternate).readUInt16LE(446);
+    assert.equal(scaled,rate*100);
+    return {rate,scaled};
+  });
+  return {mode:block[196],codec:block[444],noise:block.readInt16LE(352),ranges,testedColorSlots,captureRates};
 }
 
 // Use a synthetic MVR_MAIN envelope around either a captured or a test payload.

@@ -53,17 +53,18 @@ to account for the approximate horizontal scale difference. Texture uses
 the central patch of the glass and is also shown divided by its local
 10th-to-90th-percentile contrast.
 
-| Original | Usable edge frames | Edge width (px) | Width as % of rail spacing | Texture RMS | Texture per 100 contrast codes |
-|---|---:|---:|---:|---:|---:|
-| PC251494 AVC | 17/31 | 4.33 | 10.89 | 5.65 | 5.29 |
-| PC251495 AVC | 27/31 | 3.39 | 9.12 | 5.89 | 5.39 |
-| PC251496 AVC | 31/31 | 3.83 | 9.99 | 6.51 | 5.92 |
-| PC251497 AVC | 12/31 | 3.11 | 8.22 | 5.79 | 5.25 |
-| PC251502 HEVC | 31/31 | 4.44 | 14.96 | 7.33 | 6.28 |
-| PC251503 HEVC | 31/31 | 4.59 | 15.66 | 6.15 | 5.42 |
+| Original | Nominal capture override | Usable edge frames | Edge width (px) | Width as % of rail spacing | Texture RMS | Texture per 100 contrast codes |
+|---|---:|---:|---:|---:|---:|---:|
+| PC251494 AVC | — | 17/31 | 4.33 | 10.89 | 5.65 | 5.29 |
+| PC251495 AVC | — | 27/31 | 3.39 | 9.12 | 5.89 | 5.39 |
+| PC251502 HEVC | — | 31/31 | 4.44 | 14.96 | 7.33 | 6.28 |
+| PC251496 AVC | 50 fps | 31/31 | 3.83 | 9.99 | 6.51 | 5.92 |
+| PC251497 AVC | 50 fps | 12/31 | 3.11 | 8.22 | 5.79 | 5.25 |
+| PC251503 HEVC | 50 fps | 31/31 | 4.59 | 15.66 | 6.15 | 5.42 |
 
-The rail transitions are narrower in these 8-bit takes, while normalized
-texture is usually lower. The moving glitter, focus, view angle and
+The 8-bit rail transitions are narrower in both cadence groups.
+Normalized texture is lower in the two ordinary 8-bit takes and overlaps
+at the 50 fps capture setting. The moving glitter, focus, view angle and
 BT.709 or BT.2020 signaling can differ between takes. Run
 `python3 edge_response.py --matched-log "$MEDIA"` to repeat the comparison.
 
@@ -95,7 +96,8 @@ python3 packet_audit.py "$MEDIA"/PC25{1490,1491,1494,1495,1496,1497,1498,1499,15
 ```
 
 All ten MOVs had regular presentation intervals at 24000/1001 fps
-after reordering video packets. Payload averages were 96.80–100.69 Mbps
+after reordering video packets. The [S&Q metadata replay](../../research/notes/2026-12-29-original-movie-capture-cadence.md)
+identifies five nominal 50 fps captures among these files. Payload averages were 96.80–100.69 Mbps
 for AVC and 72.94–73.07 Mbps for HEVC. The initial coded VUI indicated
 full range and primaries/transfer/matrix 1/1/1 or 9/14/9 respectively.
 No matching container color box was found by clip.py. FFmpeg reported

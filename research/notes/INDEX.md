@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (27), tone-colour (95), tooling (14), video (39)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (28), tone-colour (95), tooling (14), video (40)
 
 - 2026-12-29 emulator video,stock-reuse [Standard Movie Picture Mode can keep its stock dial equality check](2026-12-29-standard-movie-dial-equality.md)
+- 2026-12-29 emulator video,stock-reuse [E147 serializes the S&Q capture rate separately from playback](2026-12-29-original-movie-capture-cadence.md)
 - 2026-12-29 emulator video,stock-reuse [Movie Sharpness stops short of the observed REC start request](2026-12-29-movie-sharpness-path.md)
 - 2026-12-29 emulator video,stock-reuse [Movie stop can keep the film already applied at the same dial position](2026-12-29-movie-dial-same-position.md)
 - 2026-12-28 emulator video,stock-reuse [Replay the booted REC start payload through both movie tasks](2026-12-28-movie-start-queue-replay.md)

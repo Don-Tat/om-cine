@@ -230,6 +230,8 @@ E147 movie dispatch (analysis and emulator observations only). Property getter 0
 
 E147 edge gain (isolated emulator). Dispatcher 0x60513115 takes a0 context, `[a2],8`. The type 0 or 15 and class 1 route calls 0x60519e3c and its gain builder 0x60513dbd with a0 context and `[d2,d3,a2,a3],32`. Class 2 reaches 0x60519e63 and leaves the edge word alone. Both use development 0x605196b4. Treat d0/d1/a0/a1, flags and MDR as volatile. The pre-record gamma lookup at 0x60517647 supplies its own test descriptor. [Trace and gains](../2026-12-29-movie-sharpness-path.md)
 
+E147 movie cadence (stock emulator and originals). Packer 0x604664f6 takes a0 request and a1 packet output, `[d2,d3,a2,a3],36`. It packs nominal playback at +6 and the S&Q capture override at +8. Recorder block +446 and OMDS +521 hold the latter in hundredths of fps. Treat d0/d1/a0/a1, flags and MDR as volatile. [Capture cadence](../2026-12-29-original-movie-capture-cadence.md)
+
 E147 CPU 2 MVR_MAIN 0x60483bfe, queue 0x60043622, receiver 0x6047ddc6, table 0x6065a784, wrapper 0x604841d9 and dispatch 0x60484211 (analysis only). Decoder 0x60483f46 (emulator) takes d0 queue, d1 command, a0 output word, returns low d0 status. Assume d0,d1,a0,a1,MDR clobbered. [Movie command experiment](../2026-12-25-movie-command-reply-and-decoder.md)
 
 E147 isolated emulator calls 0x604841de and 0x6048981e take a0 envelope and stop early, returns unknown, assume all registers clobbered. Cache 0x60486c8c at 0x62f57a78, stop 0x604843b7. Handler 0x60486fef packs via 0x60487516 (a0 input, a1 output), write 0x6004d171. Receiver 0x60489a89 copies to 0xa32e9178, stop 0x60489ac7 before 0x6046f94a. [Movie packet test](../2026-12-25-movie-filter-packet-second-task.md)
