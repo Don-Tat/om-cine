@@ -1,5 +1,5 @@
 // Emulator-only reproduction of the historical PR 51 range rule, on a private copy.
-export function retainRange(rom) {
+export function retainRange(rom,standardOnly=false) {
   const copy=new Uint8Array(rom);
   const view=new DataView(copy.buffer);
   const offset=0x605d2450-0x60021020;
@@ -8,7 +8,7 @@ export function retainRange(rom) {
     const at=offset+i*4;
     if (view.getUint16(at,true)!==key || view.getUint16(at+2,true)!==(key===255?255:254))
       throw Error('Unexpected E147 range table');
-    view.setUint16(at+2,key,true);
+    if (!standardOnly || key===0) view.setUint16(at+2,key,true);
   }
   return copy;
 }

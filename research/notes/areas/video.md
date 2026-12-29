@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [HEVC through the Movie menu](../2026-12-28-hevc-standard-via-movie-menu.md), emulator. A one-byte range-table experiment keeps Same as Camera available while preserving selectable OM-Log400 and HLG.
+
 - [Movie job frame descriptors](../2026-12-28-movie-job-frame-descriptors.md), emulator. The job codec selects the stock buffer variant. Native secondary-output selection rejects 5184×3888 on the first call and reuses a fallback on repeat.
 
 - [Movie start queue replay](../2026-12-28-movie-start-queue-replay.md), emulator. Actual REC-start packets passed through the isolated stock movie wrappers. The recorder uses a separate buffer ring and writes fixed 1080- or 2160-line frame descriptors.

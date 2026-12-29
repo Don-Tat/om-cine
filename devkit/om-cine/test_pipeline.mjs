@@ -18,6 +18,11 @@ test('range experiment isolates four bytes and rejects a different source table'
   assert.deepEqual(copy.subarray(offset+24),source.subarray(offset+24));
   assert.equal(copy.subarray(offset).filter((x,i)=>x!==source[offset+i]).length,4);
   assert.throws(()=>retainRange(copy),/table/);
+  const standard=retainRange(source,true);
+  const expected=Buffer.from(before);
+  expected[offset+2]=0;
+  assert.deepEqual(Buffer.from(standard),expected);
+  assert.deepEqual(source,before);
 });
 
 test('center hashes ignore borders and include both chroma planes',()=>{

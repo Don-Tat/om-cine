@@ -149,10 +149,18 @@ class StandardTests(unittest.TestCase):
                 for row in rows:
                     row['movieFields'] = dict(header=[0]*44+[1]+[0]*11)
                 verify_pipeline(report, group)
+                menu = dict(state, rangePatch='standard',
+                            codecMenu=[[0,0,9],[1,0,9],[0,0,9],[1,0,9]],
+                            pictureModeMenu=[[1,255,9],[1,254,9],[1,0,9]])
+                verify_pipeline(report, menu)
+                with self.assertRaises(ValueError):
+                    verify_pipeline(report, dict(menu, pictureModeMenu=[[1,254,9],[1,0,9]]))
                 for i in (14,44):
                     rows[2]['movieFields']['header'][i] ^= 1
                     with self.assertRaises(ValueError):
                         verify_pipeline(report, group)
+                    with self.assertRaises(ValueError):
+                        verify_pipeline(report, menu)
                     rows[2]['movieFields']['header'][i] ^= 1
                 with self.assertRaises(ValueError):
                     verify_pipeline(report,dict(group,retainRange=True))

@@ -247,3 +247,5 @@ E147 recorder 0x6047009f (a0 destination, a1 packet, d0 auxiliary), helper 0x604
 E147 0x6053f05d serializes MOV parameters, a0 recorder block, a1 scratch, d0 zero. Stop at 0x6053f53e, pointer at sp+24, no return, assume all registers clobbered. [MOV tags](../2026-12-25-movie-recorder-fields-in-original-tags.md)
 
 E147 movie range converter 0x6046ee51 takes d0 enable and d1 selection, returns header byte in d0. Assume volatile registers clobbered. [Grouped selection](../2026-12-25-movie-group-selection-and-look-names.md)
+
+E147 Movie range table 0x605d2450 is six pairs of little-endian halfwords. At 0x605d2452 key 0 maps to 254 in the baseline. The one-byte emulator trial preserves 0 while leaving the other pairs intact. [Movie menu test](../2026-12-28-hevc-standard-via-movie-menu.md)

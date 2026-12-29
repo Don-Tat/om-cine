@@ -1,5 +1,18 @@
 # OM-3 movie tests with camera originals
 
+## Standard picture modes through the HEVC menu
+
+Add `"codecMenu": true` and `"retainRange": "standard"` to copies of
+standard-hevc.json, picker-hevc.json and pipe1.json, then run them like
+the other live plans. Add only `"codecMenu": true` to standard-avc.json
+for the AVC control. Verify each with `verify_live.py --strict-stop`.
+
+The [one-byte range experiment](../../research/notes/2026-12-28-hevc-standard-via-movie-menu.md)
+lets stock menu inputs choose both codecs, and the HEVC Picture Mode
+menu can select HLG, OM-Log400 and Same as Camera in sequence. The standard
+range and codec are checked through REC and standby. This is an emulator
+experiment with host encoding and the stop-only dial guard.
+
 ## HEVC with the original range table
 
 Use group-minute.json in place of wide-minute.json with the same Main 10

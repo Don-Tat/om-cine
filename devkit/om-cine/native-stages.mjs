@@ -1166,7 +1166,7 @@ try {
   const queue=Buffer.from(lab.sim.read(0x60043622,2)).readUInt16LE();
   assert.equal(queue,0x2001);
   const movieCommands=[];
-  for (const [command,index] of [[16,2],[17,4],[23,5],[26,3]]) {
+  for (const [command,index] of [[1,0],[2,1],[16,2],[17,4],[23,5],[26,3]]) {
     lab.sim.write(DATA,Buffer.alloc(4,0xff));
     const result=invoke(0x60483f46,{d0:queue,d1:command,a0:DATA},[0xf0,48]);
     assert.equal(result.d0&65535,0);
@@ -1426,17 +1426,19 @@ try {
     const sideOutputSizes=movieSideOutputSizes();
     const queueReplay=[];
     for (const path of paths) {
-      const {observations,noiseTrial}=JSON.parse(readFileSync(path));
+      const {observations,noiseTrial,codecMenu}=JSON.parse(readFileSync(path));
       const started=observations.find(row=>row.stage==='started');
       if (!started?.movieRequest) continue;
       const requests=JSON.parse(readFileSync(resolve(path,'../movie-requests.json')));
-      assert.deepEqual(requests.map(r=>[r.phase,r.command]),[['record',16],['stop',26],['stop',17],['stop',23]]);
-      assert.deepEqual(requests.map(r=>[r.task,r.sync]),
-        [['TAKE_FUNC',true],['TAKE_FUNC',true],['TAKE_FUNC',false],['TAKE_FUNC',true]]);
+      const configure=codecMenu?[['configure','TAKE_FUNC_CP',2,true],['configure','TAKE_FUNC_CP',1,true]]:[];
+      assert.deepEqual(requests.map(r=>[r.phase,r.task,r.command,r.sync]),[...configure,
+        ['record','TAKE_FUNC',16,true],['stop','TAKE_FUNC',26,true],
+        ['stop','TAKE_FUNC',17,false],['stop','TAKE_FUNC',23,true]]);
       const replay=replayMovieQueue(started.movieRequest,started.movieFields);
       if (noiseTrial!==undefined) assert.equal(replay.recorder.noise,noiseTrial===3?-2:1);
       queueReplay.push({codec:started.movieFields.header[44],mode:started.movieFields.header[10],noiseTrial,
-        commands:requests.map(r=>r.command),...replay});
+        configureCommands:configure.length?configure.map(r=>r[2]):undefined,
+        commands:requests.slice(configure.length).map(r=>r.command),...replay});
     }
     const packing=moviePacking();
     const replay=Array.from(headers,([group,fields])=>({group,fields,results:moviePacking(fields)}));

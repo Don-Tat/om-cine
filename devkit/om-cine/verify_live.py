@@ -124,14 +124,23 @@ def verify_pipeline(report, pipeline):
     elif pipeline.get('loop'):
         verify_loop(pipeline, frames)
     grouped = 'groupBefore' in pipeline
-    if grouped:
-        if pipeline['retainRange'] or pipeline['groupBefore'] != [1,254,9]:
-            raise ValueError('Expected unchanged HEVC range before group selection')
+    if grouped and (pipeline['retainRange'] or pipeline['groupBefore'] != [1,254,9]):
+        raise ValueError('Expected unchanged HEVC range before group selection')
+    codec = int(grouped or pipeline['retainRange'])
+    menu_codec = 'codecMenu' in pipeline
+    if menu_codec:
+        hevc = [1, 0 if codec else 254, 9]
+        expected = [[0,0,9], hevc, [0,0,9]] + ([hevc] if codec else [])
+        if grouped or pipeline['codecMenu'] != expected:
+            raise ValueError('Video Codec menu round trip failed')
+        if pipeline.get('rangePatch') == 'standard' and (
+                pipeline.get('pictureModeMenu') != [[1,255,9], [1,254,9], [1,0,9]]):
+            raise ValueError('HEVC Picture Mode menu round trip failed')
+    if grouped or menu_codec:
         for row in rows:
             header = row['movieFields']['header']
-            if len(header)!=56 or header[14]!=0 or header[44]!=1:
-                raise ValueError('Standard movie group or HEVC header lost')
-    codec = int(grouped or pipeline['retainRange'])
+            if len(header)!=56 or header[14]!=0 or header[44]!=codec:
+                raise ValueError('Standard range or movie codec lost')
     if pipeline.get('standard'):
         expected = [codec,0,9]
         mode = rows[1]['values'][-1]

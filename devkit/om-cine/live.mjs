@@ -9,7 +9,7 @@ import {execFileSync} from 'node:child_process';
 import {lookLab} from './looklab.mjs';
 import {colorRecords,colorSlots,colorScratchBytes,checkColorSaturation} from './native-color.mjs';
 import {retainRange,centerDigest,readProfile,profileRenderer} from './pipeline.mjs';
-import {menuBoot,pickFilm,dialControl,skipDialWrite} from './menu.mjs';
+import {menuBoot,movieCodecMenu,pickFilm,dialControl,skipDialWrite} from './menu.mjs';
 import {prepare, displayFrame, startRecorder} from './record.mjs';
 const [dir, input, output, plan, web] = process.argv.slice(2);
 if (!output) throw Error('node live.mjs EMU_DIR SOURCE.mp4 NEW_DIRECTORY [SCHEDULE.json [WEB_SRC]]');
@@ -46,6 +46,10 @@ if (standard && (!probe || control!=='caduceus-card' || cfg.model ||
     JSON.stringify(cfg.schedule)!=='[[0,null]]')) throw Error('Standard requires an ungraded pipeline control');
 if (cfg.model && !probe) throw Error('Firmware model requires pipeline mode');
 if (cfg.movieQueueProbe && !probe) throw Error('Movie queue probe requires pipeline mode');
+if (cfg.codecMenu && (!probe || cfg.standardGroup || cfg.gammaSweep || cfg.recall))
+  throw Error('Video Codec menu test requires a fresh movie pipeline');
+if (cfg.retainRange!==undefined && ![true,false,'standard'].includes(cfg.retainRange))
+  throw Error('Invalid movie range trial');
 if (cfg.colorRecords && (!probe || standard))
   throw Error('Color record probe requires a film pipeline');
 if (probe) {
@@ -53,7 +57,7 @@ if (probe) {
     throw Error('Pipeline probes require a native film or standard mode, camera codec and traceModes');
   if (cfg.retainRange) {
     if (cfg.cameraCodec!==1) throw Error('Range trial requires HEVC');
-    boot.env.rom=retainRange(boot.env.rom);
+    boot.env.rom=retainRange(boot.env.rom,cfg.retainRange==='standard');
   }
 } else if (cfg.retainRange) throw Error('Range trial requires pipeline mode');
 const dial = options ? cfg.dialControl : undefined;
@@ -234,12 +238,16 @@ try {
   phase='movie';
   pl.run_input({type:'switch',id:'still_movie',value:1});
   ca.pump(); idle(1500);
-  let groupBefore;
+  let groupBefore, codecMenu, pictureModeMenu;
   if (cfg.cameraCodec!==undefined) {
     if (!modeTrace || (!probe && control!=='caduceus-card') || ![0,1].includes(cfg.cameraCodec))
       throw Error('Camera codec probe requires a traced Caduceus control');
     phase='configure';
-    s.set(2131,cfg.cameraCodec);
+    if (cfg.codecMenu) {
+      ({codecMenu,pictureModeMenu}=movieCodecMenu(s,idle,cfg.cameraCodec===1?[1,0,1]:[1,0],
+        cfg.retainRange==='standard'));
+      console.log('Video Codec menu',codecMenu);
+    } else s.set(2131,cfg.cameraCodec);
     idle(1200);
     const settings=[2131,1361,1288].map(id=>s.get(id));
     if (settings[0]!==cfg.cameraCodec) throw Error('Camera codec rejected');
@@ -259,7 +267,7 @@ try {
     const values=[2131,1361,1288,897,standard ? 898 : 901].map(id=>s.get(id));
     const profile=standard || stage==='configured'?undefined:readProfile(s,cfg.film);
     let movieFields, movieRequest;
-    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup || cfg.colorRecords || cfg.movieQueueProbe) {
+    if (cfg.noiseTrial!==undefined || standard || cfg.standardGroup || cfg.colorRecords || cfg.movieQueueProbe || codecMenu) {
       // Read the same indexed properties as the MVR_MAIN packet builder.
       const read=(d0,d1)=>lab.call(0x50042360,{d0,d1,a0:0},null,[0xc0,12],20000).d0>>>0;
       const rangeRecords=sweep ? [0,1].map(selector=>{
@@ -342,7 +350,8 @@ try {
       alternatives:[0,2].map(i=>Buffer.from(lab.sim.read(0x62a6a230+i,2)).readUInt16LE())};
     if (sweep) return row;
     observations.push(row);
-    writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,retainRange:!!cfg.retainRange,
+    writeFileSync(join(output,'pipeline.json'),JSON.stringify({mainHash:boot.mainHash,noiseTrial:cfg.noiseTrial,source,wide,available,loop:!!cfg.loop,standard,picker,groupBefore,codecMenu,pictureModeMenu,retainRange:!!cfg.retainRange,
+      rangePatch:cfg.retainRange==='standard'?'standard':undefined,
       hostGrade:cfg.model===true,colorRecordProbe:cfg.colorRecords===true,observations},null,2));
     console.log(stage,values);
   }

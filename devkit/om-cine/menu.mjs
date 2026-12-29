@@ -54,6 +54,51 @@ export function selectedFilm(value,slots,names) {
   return names[index];
 }
 
+export function movieCodecMenu(s,idle,codecs,checkPictureModes) {
+  const tap=key=>{
+    s.key(key,'down'); s.camapp.pump(); idle(150);
+    s.key(key,'up'); s.camapp.pump(); idle(800);
+  };
+  const values=()=>[2131,1361,1288].map(id=>s.get(id));
+  const states=[values()];
+  tap('menu');
+  if (s.lab.state_names.get(s.lab.state())!=='SS_MENU/ID_ST_MENU')
+    throw Error('Movie menu unavailable');
+  // E147 TFT coordinates of the Movie tab. A fresh session opens page 1.
+  s.touch('down',404,27); s.camapp.pump(); idle(150);
+  s.touch('up',404,27); s.camapp.pump(); idle(800);
+  tap('down'); tap('down');
+  for (const codec of codecs) {
+    const before=states.at(-1)[0];
+    if (![0,1].includes(codec) || before===codec) throw Error('Expected a codec change');
+    tap('ok'); tap(codec===1?'right':'left'); tap('ok');
+    const observed=values();
+    if (observed[0]!==codec || observed[2]!==states[0][2])
+      throw Error('Unexpected Video Codec menu result');
+    states.push(observed);
+  }
+  let pictureModeMenu;
+  if (checkPictureModes) {
+    // On the Movie tab, Right opens page 2 at its Picture Mode row.
+    // Confirm HLG, OM-Log400, then Same as Camera in the two-row picker.
+    tap('right');
+    pictureModeMenu=[];
+    for (const [range,keys] of [[255,['right','right','down']],[254,['left']],[0,['up','left']]]) {
+      tap('ok');
+      keys.forEach(tap);
+      tap('ok');
+      const observed=values();
+      if (observed[0]!==1 || observed[1]!==range || observed[2]!==states[0][2])
+        throw Error('Unexpected Movie Picture Mode menu result');
+      pictureModeMenu.push(observed);
+    }
+  }
+  tap('menu');
+  if (s.lab.state_names.get(s.lab.state())!=='SS_COMMON/ID_ST_CA_REQ_DISP')
+    throw Error('Video Codec menu did not return to standby');
+  return {codecMenu:states,pictureModeMenu};
+}
+
 export function pickFilm(s,idle,number,names,savePicker,recall) {
   if (!Number.isInteger(number) || number<1 || number>20) throw Error('Expected film 1–20');
   const lab=s.lab, events=[];

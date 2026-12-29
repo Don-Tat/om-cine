@@ -12,7 +12,7 @@
 | One-minute native UI recording | Passed | Separate 60.56-second REC intervals for AVC and HEVC Main 10. Both retained Portra 400 and decoded 900 host frames at 15 fps from looped sources. |
 | Native color record replay | Emulator | Portra 400 and Ektar 100 produced matching isolated color records across codecs. Portra kept its record through both minute tests. [Color stage details](../../research/notes/2026-12-28-movie-color-records.md) |
 | Persistent dial assignments | Passed via firmware settings API | Two fresh processes recalled both films from virtual NVRAM. Verified Ektar 100 recording on COLOR. Native assignment menu entry remains untested. |
-| HEVC and COLOR | Emulator experiment passed | Historical range rule retained range 0 and COLOR 54 or 55 through standby. [Standard values 1 and 2 retained under both codec settings](MOVIE-RESULTS.md), including Muted via the Movie picker. |
+| HEVC and COLOR | Emulator experiment passed | The [one-byte range trial](MOVIE-RESULTS.md#standard-picture-modes-through-the-hevc-menu) uses the native Video Codec and Movie Picture Mode menus. Same as Camera, OM-Log400 and HLG work in the menu. Natural, Muted and Portra have separate REC tests. |
 | Movie pixel response | Host model only | 0 of 30 center samples differed without grading, 30 of 30 with the firmware-driven preview. Native recording remains unverified. |
 | Camera codec selection | Estimate verified | 100 Mbps AVC and 75 Mbps HEVC at choice 9. Hardware encoder output remains unverified. |
 | Noise Filter during REC | Emulator setting verified | [Off and High reached a signed field on AVC and HEVC](DETAIL.md). Pixel impact unproven. |
