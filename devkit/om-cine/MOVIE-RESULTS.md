@@ -19,6 +19,13 @@ H.265 and Natural H.264 each stopped once in the emulator. A compiled
 version also stopped Muted H.265 and retained both mapped film changes.
 The same rule leaves the Portra H.265 restart reproducible.
 
+The [compiled Movie-only guard](../../research/notes/2026-12-29-movie-dial-same-position.md)
+uses the Creative Dial's last physical position and assignment to avoid
+reapplying its active film at stop. It stopped Portra and Ektar in both
+codecs and preserved their selection on actual dial turns in the emulator.
+The 900-frame Main 10 Portra replay passed with the compiled guard and
+matched the earlier host preview byte for byte.
+
 ## HEVC with the original range table
 
 Use group-minute.json in place of wide-minute.json with the same Main 10

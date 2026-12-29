@@ -10,7 +10,8 @@ function checked(bytes, digest) {
 
 const builds={
   baseline:'8a71292f8ca96150d1f775c2659caded5b52e801371b1b94d5459d9cfba65d71',
-  'mac-arm64':'1c27255ce434192b3251a7310240fbc7ee71345dfe232befca201be4e9a73884'
+  'mac-arm64':'1c27255ce434192b3251a7310240fbc7ee71345dfe232befca201be4e9a73884',
+  'movie-dial':'b44612439acc7936eb8978ab9f511d9720f6a50f99d8d667beffeb31d403b968'
 };
 
 export async function menuBoot(load,noiseTrial) {

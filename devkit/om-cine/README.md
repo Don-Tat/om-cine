@@ -291,6 +291,15 @@ The optional dialControl field accepts stock on Caduceus or caduceus on stock-ca
 
 For the standard-family control, copy `standard-hevc.json`, set `dialControl` to `standard-equal`, set `retainRange` to `"standard"`, and enable `codecMenu` and `movieQueueProbe`. Set `standardStep` to `"right"` to select Muted. The guard takes the stock equal branch whenever the current and requested family are both 898. It uses the firmware registers directly and runs in every phase. `verify_live.py --strict-stop` requires a matching guard hit after the take stops and two seconds in standby.
 
+The compiled Movie experiment uses the cached Creative Dial position and its current assignment. Build its emulator image from the pinned `mac-arm64` image with the same binutils 2.42 build directory used for Caduceus.
+
+```sh
+python3 build_dial_reapply.py "$OM_CINE_MAIN" "$OM3_TOOLCHAIN" movie-dial.bin
+export OM_CINE_BUILD=movie-dial OM_CINE_MAIN="$PWD/movie-dial.bin"
+```
+
+Remove `dialControl` from the live plan so the assembled routine handles the check. Keep the same virtual card. For the native menu round trip in H.265, set `retainRange` to `"standard"` and enable `codecMenu`. The builder produces a decoded image for the emulator.
+
 ### Targeted shutdown guard for E147
 
 Use menu-stop.json for native film selection with the targeted guard. The earlier menu-guard.json is a session-wide diagnostic. Omitting dialControl still gives the original firmware behavior for comparisons.
