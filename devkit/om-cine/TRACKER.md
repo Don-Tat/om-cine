@@ -17,7 +17,7 @@
 | Camera codec selection | Estimate verified | 100 Mbps AVC and 75 Mbps HEVC at choice 9. Hardware encoder output remains unverified. |
 | Noise Filter during REC | Emulator setting verified | [Off and High reached a signed field on AVC and HEVC](DETAIL.md). Pixel impact unproven. |
 | 8-bit softness | Camera originals compared | Narrower edge transitions with stronger halos in AVC. Desktop AVC conversion did not reproduce major softening. |
-| Open gate | Research only | [48 geometry records](CAMERA-MODES.md) examined. No full-height REC path established. |
+| Open gate | Research only | [48 geometry records](CAMERA-MODES.md) examined. The [recorder descriptor replay](../../research/notes/2026-12-28-movie-job-frame-descriptors.md) identifies the codec-specific buffer formats and the fallback for an unsupported 4:3 size. Full-height sensor capture remains unverified. |
 
 See also [OM-3 originals, native mode trials and 16-bit rendering](MOVIE-RESULTS.md).
 

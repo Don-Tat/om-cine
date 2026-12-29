@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Movie job frame descriptors](../2026-12-28-movie-job-frame-descriptors.md), emulator. The job codec selects the stock buffer variant. Native secondary-output selection rejects 5184×3888 on the first call and reuses a fallback on repeat.
+
 - [Movie start queue replay](../2026-12-28-movie-start-queue-replay.md), emulator. Actual REC-start packets passed through the isolated stock movie wrappers. The recorder uses a separate buffer ring and writes fixed 1080- or 2160-line frame descriptors.
 
 - [Movie color records](../2026-12-28-movie-color-records.md), emulator. Portra and Ektar produced distinct native color records in isolated booted calls with both codecs. Portra retained the records through two minute runs and clean standby.

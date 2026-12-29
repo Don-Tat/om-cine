@@ -236,6 +236,8 @@ E147 observed start replay pauses at 0x6048702d to initialize packet padding and
 
 E147 emulator 0x6046d13d uses d3 base address, a3 row index pointer, record at SP+24. Partial frame descriptor builder stops at 0x6046d39e with d0 pitch field times height. Assume all registers volatile. [Movie start queue replay](../2026-12-28-movie-start-queue-replay.md)
 
+E147 emulator 0x60488dd0 builds an a1 key from a0 job, 0x6045d8e5 and 0x6045daaa take a0 key and return a0 descriptor via bank table 0x606553c4, and 0x6046d0e3 takes a0 job a1 auxiliary d0 record and returns low d0 status. 0x6047079f and 0x604707e2 mark and clear a d1 mask on the d0 ring address. Treat d0/d1/a0/a1/MDR as volatile. See the [movie descriptor replay](../2026-12-28-movie-job-frame-descriptors.md) for frames, call sites and secondary size latch.
+
 E147 emulator selector 0x6046f94a takes a0 packet and returns low d0 status at 0x60489adc. Separate stop at 0x608be278 checks d0,d1,a0,a1. Assume all registers clobbered at early stop. [Movie selector replay](../2026-12-25-movie-selector-replay-after-packet-copy.md)
 
 E147 emulator 0x60487516 takes a0 input and a1 output. Clock signature helper 0x60070b4c takes d0 42. Returns unused, assume volatile registers clobbered. Wrapper 0x6048981e returned low d0 zero with the observed header. [Movie header](../2026-12-25-movie-mode-and-codec-header.md)
