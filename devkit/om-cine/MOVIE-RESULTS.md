@@ -13,6 +13,12 @@ menu can select HLG, OM-Log400 and Same as Camera in sequence. The standard
 range and codec are checked through REC and standby. This is an emulator
 experiment with host encoding and the stop-only dial guard.
 
+The [standard-family trial](../../research/notes/2026-12-29-standard-movie-dial-equality.md)
+restores the stock equality check for standard family 898 alone. Muted
+H.265 and Natural H.264 each stopped once in the emulator. A compiled
+version also stopped Muted H.265 and retained both mapped film changes.
+The same rule leaves the Portra H.265 restart reproducible.
+
 ## HEVC with the original range table
 
 Use group-minute.json in place of wide-minute.json with the same Main 10

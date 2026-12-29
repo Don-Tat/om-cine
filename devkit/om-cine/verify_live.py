@@ -86,6 +86,13 @@ def require_clean_stop(report):
         raise ValueError(f"Expected one REC start and stop, saw {report['commands']}")
     if report['log'][-1]['ns'] - report['recording']['stopped'] < 2_000_000_000:
         raise ValueError('Less than two seconds observed after stop')
+    if report.get('dialControl') == 'standard-equal':
+        skips = [event for event in report.get('dialEvents', []) if event['stage'] == 'skip897']
+        if any((event['position'], event['d0'], event['d2']) != (2, 898, 898) for event in skips):
+            raise ValueError('Standard equality guard skipped a different family or position')
+        if not any(report['recording']['stopped'] <= event['ns'] <= report['log'][-1]['ns']
+                   for event in skips):
+            raise ValueError('Standard equality guard was not reached during stop')
 
 
 def verify_wide(pipeline, frames):

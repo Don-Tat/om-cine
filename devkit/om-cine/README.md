@@ -289,6 +289,8 @@ The guarded 150-frame Portra 400 run compared 901 with 901 twice after stop, nev
 
 The optional dialControl field accepts stock on Caduceus or caduceus on stock-card. Omitting it keeps the original behavior. The diagnostic acts throughout the emulator session and may disable same-family dial remapping. A narrower fix would preserve actual position changes while skipping redundant reapplication during movie teardown. Validate mapped positions and repeated takes before adopting any change. No hardware behavior is established here.
 
+For the standard-family control, copy `standard-hevc.json`, set `dialControl` to `standard-equal`, set `retainRange` to `"standard"`, and enable `codecMenu` and `movieQueueProbe`. Set `standardStep` to `"right"` to select Muted. The guard takes the stock equal branch whenever the current and requested family are both 898. It uses the firmware registers directly and runs in every phase. `verify_live.py --strict-stop` requires a matching guard hit after the take stops and two seconds in standby.
+
 ### Targeted shutdown guard for E147
 
 Use menu-stop.json for native film selection with the targeted guard. The earlier menu-guard.json is a session-wide diagnostic. Omitting dialControl still gives the original firmware behavior for comparisons.

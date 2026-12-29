@@ -77,6 +77,21 @@ class LiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Expected'):
             require_clean_stop(self.trace)
 
+    def test_standard_equality_checks_family_and_stop(self):
+        from verify_live import require_clean_stop
+        self.trace.update(dialControl='standard-equal', restarted=None, commands=[30, 31])
+        self.trace['log'][-1]['ns'] = 2_000_000_032
+        event = dict(stage='skip897', ns=32, position=2, d0=898, d2=898)
+        self.trace['dialEvents'] = [event]
+        require_clean_stop(self.trace)
+        for changes in (dict(d0=901), dict(d2=901), dict(position=1)):
+            self.trace['dialEvents'] = [{**event, **changes}]
+            with self.assertRaisesRegex(ValueError, 'different family or position'):
+                require_clean_stop(self.trace)
+        self.trace['dialEvents'] = [{**event, 'ns': 31}]
+        with self.assertRaisesRegex(ValueError, 'reached during stop'):
+            require_clean_stop(self.trace)
+
     def test_repeat_requires_both_stops_and_dial_writes(self):
         from verify_live import verify_cycles
         sec = 10**9

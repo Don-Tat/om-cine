@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-28
+through: 2026-12-29
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -8,6 +8,8 @@ through: 2026-12-28
 Our looks and films apply to photos only. Video and S&Q stay stock: no films put back, no split toning, no curves, no Glow. This holds from v0.30.4 on (the two fixes below were camera-tested on branch builds, then released) and is unchanged in the newest release, v0.41-beta9 (b9.1). A movie started from the photo switch position is also stock, for a reason not known.
 
 ## Now
+
+- [Standard movie dial equality](../2026-12-29-standard-movie-dial-equality.md), emulator. The stock equality rule for family 898 prevents Muted H.265 and Natural H.264 from restarting REC. The compiled trial preserves mapped film selection. Film recording requires a separate stop condition.
 
 - [HEVC through the Movie menu](../2026-12-28-hevc-standard-via-movie-menu.md), emulator. A one-byte range-table experiment keeps Same as Camera available while preserving selectable OM-Log400 and HLG.
 

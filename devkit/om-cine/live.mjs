@@ -66,8 +66,10 @@ const multi=cfg.encodeRepeats===true;
 if (multi && (cfg.repeatProbe!=='mapped' || cfg.film!==1 || limit<30))
   throw Error('Multi-clip plan requires mapped repeats from film 1 and at least 30 frames');
 const targeted=dial==='stop-only';
-if (targeted && (!boot || control==='stock-card')) throw Error('Stop guard requires Caduceus');
-if (!targeted && dial!==undefined) {
+const standardEqual=dial==='standard-equal';
+if ((targeted || standardEqual) && (!boot || control==='stock-card'))
+  throw Error('Dial guard requires Caduceus');
+if (!targeted && !standardEqual && dial!==undefined) {
   if (!boot || dial!==(control==='stock-card' ? 'caduceus' : 'stock'))
     throw Error('Dial control must invert the loaded ROM policy');
   boot.env.rom=dialControl(boot.env.rom,dial);
@@ -476,16 +478,20 @@ try {
       mapping=position===s.cdial_index && family ? {position,family} : null;
       dialEvents.push({stage:'mapped',ns:now(),position,family,choice:r.d1});
     },'obs-dm-turn-return');
+  }
+  if (targeted || standardEqual) {
     const branch=0x61093560;
     const bytes=Buffer.from(lab.sim.read(branch-1,3));
     if (bytes.toString('hex')!=='a8c802' || lab.hooks.has(branch))
       throw Error('Unexpected Creative Dial hook');
     lab.hook_rt(branch,(_,r)=>{
-      if (!skipDialWrite(stopping,ca.movframes,s.cdial_index,r.d0,r.d2))
-        return lab.passthrough(r);
+      // Family 898 is the center position and is absent from sx_set's remapping table.
+      const skip=standardEqual ? r.d0===898 && r.d2===898 :
+        skipDialWrite(stopping,ca.movframes,s.cdial_index,r.d0,r.d2);
+      if (!skip) return lab.passthrough(r);
       dialEvents.push({stage:'skip897',ns:now(),position:s.cdial_index,d0:r.d0,d2:r.d2});
       lab.sim.set_registers({...r,pc:branch+0x16,fault:0});
-    },'OM-Cine stop-only dial equality');
+    },'OM-Cine dial equality');
   }
   const cursor=ca.take.requests.length;
   phase='record';
