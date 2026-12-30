@@ -300,6 +300,27 @@ export OM_CINE_BUILD=movie-dial OM_CINE_MAIN="$PWD/movie-dial.bin"
 
 Remove `dialControl` from the live plan so the assembled routine handles the check. Keep the same virtual card. For the native menu round trip in H.265, set `retainRange` to `"standard"` and enable `codecMenu`. The builder produces a decoded image for the emulator.
 
+### Local H.265 Picture Mode test package
+
+```sh
+python3 build_movie_standard.py "$BASELINE_BUILD" "$OM3_TOOLCHAIN" "$TRIAL"
+```
+
+Use the pinned macOS arm64 Caduceus build and its matching card files.
+The builder checks their hashes and packages the compiled Movie stop
+guard with the one-byte Same as Camera rule. It writes
+`DCOLYMP/E1479999.BIN` and `OM3MOD/GUIDES.BIN` and `OM3MOD/CODE.BIN` to
+the local trial directory, along with a checksum manifest and a decoded
+`main.bin` for emulation.
+
+For the menu replay, set `OM_CINE_BUILD=movie-standard` and
+`OM_CINE_MAIN="$TRIAL/main.bin"`. Use the standard-only live plan with
+`codecMenu` and without `dialControl`. The exact image hash establishes
+that the range rule comes from the package. Physical camera testing
+is pending.
+
+[Package checks and camera test scope](../../research/notes/2026-12-29-movie-standard-test-package.md)
+
 ### Targeted shutdown guard for E147
 
 Use menu-stop.json for native film selection with the targeted guard. The earlier menu-guard.json is a session-wide diagnostic. Omitting dialControl still gives the original firmware behavior for comparisons.

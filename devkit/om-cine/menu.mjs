@@ -11,7 +11,8 @@ function checked(bytes, digest) {
 const builds={
   baseline:'8a71292f8ca96150d1f775c2659caded5b52e801371b1b94d5459d9cfba65d71',
   'mac-arm64':'1c27255ce434192b3251a7310240fbc7ee71345dfe232befca201be4e9a73884',
-  'movie-dial':'b44612439acc7936eb8978ab9f511d9720f6a50f99d8d667beffeb31d403b968'
+  'movie-dial':'b44612439acc7936eb8978ab9f511d9720f6a50f99d8d667beffeb31d403b968',
+  'movie-standard':'5b163e5cade012130066d95d9b586ce75daec83114431f7d205aebf56a84742b'
 };
 
 export async function menuBoot(load,noiseTrial,sharpnessTrial) {
@@ -50,7 +51,7 @@ export async function menuBoot(load,noiseTrial,sharpnessTrial) {
   }
   const names=Array.from({length:20},(_,i)=>bank.toString('ascii',1312+16*i,1328+16*i).split('\0')[0]);
   CA_TASK_ENTRIES.push(0x50f680b0); // lg_wk, same debug writer as the baseline test harness
-  return {names,mainHash:builds[build],env:{rom:expandImage(new Uint8Array(image)),card:{open:()=>card,save:()=>{}}}};
+  return {build,names,mainHash:builds[build],env:{rom:expandImage(new Uint8Array(image)),card:{open:()=>card,save:()=>{}}}};
 }
 
 export function selectedFilm(value,slots,names) {

@@ -59,7 +59,9 @@ if (probe) {
     throw Error('Pipeline probes require a native film or standard mode, camera codec and traceModes');
   if (cfg.retainRange) {
     if (cfg.cameraCodec!==1) throw Error('Range trial requires HEVC');
-    boot.env.rom=retainRange(boot.env.rom,cfg.retainRange==='standard');
+    if (boot.build==='movie-standard') {
+      if (cfg.retainRange!=='standard') throw Error('The package only enables Same as Camera');
+    } else boot.env.rom=retainRange(boot.env.rom,cfg.retainRange==='standard');
   }
 } else if (cfg.retainRange) throw Error('Range trial requires pipeline mode');
 const dial = options ? cfg.dialControl : undefined;

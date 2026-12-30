@@ -21,7 +21,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Standard movie dial equality](../2026-12-29-standard-movie-dial-equality.md), emulator. The stock equality rule for family 898 prevents Muted H.265 and Natural H.264 from restarting REC. The compiled trial preserves mapped film selection. Film recording requires a separate stop condition.
 
-- [HEVC through the Movie menu](../2026-12-28-hevc-standard-via-movie-menu.md), emulator. A one-byte range-table experiment keeps Same as Camera available while preserving selectable OM-Log400 and HLG.
+- [HEVC through the Movie menu](../2026-12-28-hevc-standard-via-movie-menu.md), emulator. A one-byte range-table change keeps Same as Camera available alongside OM-Log400 and HLG. A [local test package](../2026-12-29-movie-standard-test-package.md) pairs the range change with the compiled Movie stop guard.
 
 - [Movie job frame descriptors](../2026-12-28-movie-job-frame-descriptors.md), emulator. The job codec selects the stock buffer variant. Native secondary-output selection rejects 5184×3888 on the first call and reuses a fallback on repeat.
 
