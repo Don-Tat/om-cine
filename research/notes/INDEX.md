@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (34), tone-colour (95), tooling (14), video (46)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (35), tone-colour (95), tooling (14), video (47)
 
 - 2026-12-30 emulator video,stock-reuse [The native frame worker receives both trial dimensions](2026-12-30-open-gate-frame-worker-handoff.md)
+- 2026-12-30 emulator video,stock-reuse [The development converter rounds the full-size AVC pitch up](2026-12-30-open-gate-development-context.md)
 - 2026-12-29 emulator video,stock-reuse [Standard Movie Picture Mode can keep its stock dial equality check](2026-12-29-standard-movie-dial-equality.md)
 - 2026-12-29 emulator video,stock-reuse [E147 serializes the S&Q capture rate separately from playback](2026-12-29-original-movie-capture-cadence.md)
 - 2026-12-29 emulator video,stock-reuse [Full-height processing and recorder descriptors agree in the isolated chain](2026-12-29-open-gate-recorder-sizing.md)

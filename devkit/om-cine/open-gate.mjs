@@ -10,7 +10,7 @@ if (!dir) throw Error('Expected the pinned om-emu emu directory');
 process.env.OM_EMU_MODEL='E147';
 const root=pathToFileURL(resolve(dir)+'/');
 const {loadImage,ORIGINAL}=await import(new URL('checks/lib/env.mjs',root));
-const {HLE,DATA,CALLER}=await import(new URL('src/lab/hle.mjs',root));
+const {HLE,DATA,CALLER,malloc}=await import(new URL('src/lab/hle.mjs',root));
 const lock=JSON.parse(readFileSync(new URL('UPSTREAM.lock.json',import.meta.url)));
 assert.equal(createHash('sha256').update(readFileSync(ORIGINAL)).digest('hex'),lock.firmware.MAIN_SHA);
 
@@ -34,9 +34,10 @@ function initializePools(sim,call) {
 }
 
 function framePlan(width,height,codec) {
-  // Use stock UHD padding at 3840. For 5184, carry the AVC padding
-  // forward and round the HEVC pitch up to the next 96-sample unit.
-  const pitch=width===3840 ? [3968,3936][codec] : [5312,5280][codec];
+  // Preserve stock UHD padding and match the development converter's
+  // row alignment, so it won't increase the pitch after allocation.
+  const alignment=[128,96][codec];
+  const pitch=Math.ceil((width+alignment)/alignment)*alignment;
   const planeOffset=pitch*height*(codec ? 4/3 : 1);
   const candidate=height!==2160;
   const stride=candidate ? planeOffset*1.5 : 17003520;
@@ -161,6 +162,19 @@ function check(plan, rejected=false) {
       return start;
     }
     const slots=[frameAt(0)];
+    // The stock context initializer can run with an isolated heap.
+    const initialization=DATA+254000;
+    assert.equal(call(0x6046bce0,{a0:initialization,a1:job},[0xf0,40]).d0,0);
+    lab.hook_rt(0x60023fe6,malloc,'allocate isolated development context');
+    const contextInit=call(0x604b374b,{a0:initialization,a1:initialization+64,d0:0},[0xf0,36]);
+    lab.hooks.delete(0x60023fe6);
+    assert.equal(contextInit.pc,CALLER+7);
+    assert.equal(half(initialization+64),0);
+    const development=contextInit.d0>>>0;
+    assert.notEqual(development,0);
+    const contextPointer=Buffer.alloc(4);
+    contextPointer.writeUInt32LE(development);
+    sim.write(rec+132,contextPointer);
     const envelope=DATA+255000, copy=DATA+256000;
     const jobPointer=Buffer.alloc(16);
     jobPointer.writeUInt32LE(job,12);
@@ -201,20 +215,64 @@ function check(plan, rejected=false) {
     delivery.writeUInt32LE(receiveBuffer,12);
     sim.write(envelope,delivery);
     assert.equal(sim.u32(0x6065a784+8*4),0x60481ad1);
-    const received=call(0x60481ad6,{a0:envelope},[0x20,12],0x604820cd);
-    assert.equal(received.pc,0x604820cd);
-    assert.equal(sim.u32(received.sp+28),copy);
-    assert.equal(sim.u32(received.sp+32),copy+800);
-    assert.equal(sim.u32(received.a0+4),copy+800+180);
-    assert.equal(sim.u32(copy+800+180),processingBuffer);
-    assert.deepEqual([half(copy+800+196),half(copy+800+198)],[width,height]);
-    const worker=0x62f5624c;
-    assert.equal(sim.u32(worker+128),slots[0]);
-    assert.deepEqual(sim.read(worker+132,108),sim.read(copy+800+3152,108));
-    assert.equal(sim.u32(worker+256),sim.u32(rec+3264));
+    const worker=0x62f5624c, processingCall=0x604820cd;
+    lab.hook_rt(processingCall,({sim},regs)=>{
+      assert.equal(sim.u32(regs.sp+28),copy);
+      assert.equal(sim.u32(regs.sp+32),copy+800);
+      assert.equal(sim.u32(regs.a0),development);
+      assert.equal(sim.u32(regs.a0+4),copy+800+180);
+      assert.equal(sim.u32(copy+800+180),processingBuffer);
+      assert.deepEqual([half(copy+800+196),half(copy+800+198)],[width,height]);
+      assert.equal(sim.u32(worker+128),slots[0]);
+      assert.deepEqual(sim.read(worker+132,108),sim.read(copy+800+3152,108));
+      assert.equal(sim.u32(worker+256),sim.u32(rec+3264));
+      sim.run([],true);
+    },'observe stock development parameter call');
+    lab.hook_rt(0x604b3e06,({sim},regs)=>{
+      assert.equal(regs.d0>>>0,development);
+      assert.deepEqual([82,84,86,88,90].map(offset=>half(development+offset)),sizing);
+      assert.deepEqual([7526,7528,7530].map(offset=>half(development+offset)),[pitch,width,height]);
+      assert.equal(sim.u32(development+64),processingBuffer);
+      assert.deepEqual([7508,7516].map(offset=>sim.u32(development+offset)),[slots[0],slots[0]+planeOffset]);
+      sim.run([],true);
+    },'observe context entering native development engine');
+    let regionConversions=0;
+    lab.hook_rt(0x6052d50e,({sim})=>{
+      regionConversions++;
+      sim.run([],true);
+    },'observe development region conversions');
+    let engineStatus;
+    lab.hook_rt(0x6047a1c9,({sim},regs)=>{
+      engineStatus=regs.d0&65535;
+      sim.run([],true);
+    },'observe native development status before wrapper');
+    const engineReturn=0x6048212e;
+    const developed=call(0x60481ad6,{a0:envelope},[0x20,12],engineReturn);
+    lab.hooks.delete(processingCall);
+    lab.hooks.delete(0x604b3e06);
+    lab.hooks.delete(0x6052d50e);
+    lab.hooks.delete(0x6047a1c9);
+    assert.equal(engineStatus,0);
+    assert.equal(developed.pc,engineReturn);
+    assert.equal(developed.d0&65535,0);
+    assert.equal(regionConversions,2);
+    const engineState=sim.u32(development+10276);
+    const backendRoute=sim.read(engineState+5383,1)[0];
+    assert.equal(backendRoute,0);
     const handoff={queue:send.d0,command:16,allocationSize,recordBytes:4096,window,
-      processingCall:received.pc,workerCodec:sim.read(sim.u32(worker+256)+13,1)[0]};
+      processingCall,engineReturn,engineStatus,regionConversions,backendRoute,
+      workerCodec:sim.read(sim.u32(worker+256)+13,1)[0]};
     assert.equal(handoff.workerCodec,codec);
+    if (width===5184 && codec===0) {
+      // Replay the old pitch through the same stock descriptor converter.
+      const unaligned=Buffer.from(sim.read(rec+1832,76));
+      unaligned.writeUInt16LE(5312,10);
+      sim.write(initialization+128,unaligned);
+      const converted=call(0x6047b594,{a0:initialization+128,a1:initialization+256,d0:4,d1:0},[0xf0,36]);
+      assert.equal(converted.pc,CALLER+7);
+      assert.equal(converted.d0&65535,0);
+      assert.equal(half(initialization+256+18),pitch);
+    }
     for (let i=1;i<count;i++) {
       assert.equal(call(0x6046d0e3,{a0:job,a1:aux,d0:rec},[0xf0,88]).d0&65535,0);
       slots.push(frameAt(i));

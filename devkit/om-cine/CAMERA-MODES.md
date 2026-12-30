@@ -69,9 +69,11 @@ limits and vertical field of view still need camera validation.
 5184×3888 from the native processing builder to its recorder frame
 builder. Each case passes 1,440 complete descriptor builds with
 modeled buffer completions. One record per case reaches the native
-frame worker's processing call through a modeled queue transfer. The
-separate encoder parameter and track builders agree on the primary
-dimensions.
+frame worker through a modeled queue transfer and passes stock software
+development preparation. The separate encoder parameter and track
+builders agree on the primary dimensions. The 5184×3888 AVC trial uses
+the 5,376-sample pitch measured in the stock descriptor converter so
+its allocation and plane layout agree with the worker's parameters.
 
 The longer recorder slots fit in the stock DCI address span. Full-size
 HEVC has three candidate slots. The stock allocator returns an occupied
@@ -85,6 +87,7 @@ packing, writes and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
+[Development context and AVC pitch](../../research/notes/2026-12-30-open-gate-development-context.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 

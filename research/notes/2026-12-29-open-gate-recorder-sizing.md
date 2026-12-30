@@ -48,6 +48,10 @@ at 5184 are extrapolations from stock sample packing and padding.
 | AVC | 5184×3888 | 5 | 30,979,584 | 154,897,920 |
 | HEVC | 5184×3888 | 3 | 41,057,280 | 123,171,840 |
 
+The [development context replay](2026-12-30-open-gate-development-context.md)
+supersedes the 5184×3888 AVC row. It uses the converter's measured pitch
+and fits five 31,352,832-byte slots in 156,764,160 bytes.
+
 Calling the stock slot picker at 0x604706bd with all slots marked held
 returned an already-held address in both controls and all candidates.
 The harness stopped at the allocator result for this case. The record

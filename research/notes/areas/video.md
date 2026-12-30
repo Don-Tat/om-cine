@@ -11,6 +11,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Open-gate recorder sizing](../2026-12-29-open-gate-recorder-sizing.md), emulator. Both 4:3 sizes reach the [native frame worker's processing call](../2026-12-30-open-gate-frame-worker-handoff.md) via a modeled queue transfer. The [full-ring experiment](../2026-12-29-open-gate-full-ring-cleanup.md) rejects an occupied slot and exercises native error cleanup.
 
+- [Open-gate development context](../2026-12-30-open-gate-development-context.md), emulator. Both 4:3 sizes pass the stock software preparation path for both codecs. The 5184×3888 AVC trial now allocates for the converter's rounded 5,376-sample pitch. The isolated context uses backend selector zero.
+
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.
