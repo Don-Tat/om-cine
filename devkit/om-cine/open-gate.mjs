@@ -19,6 +19,7 @@ const flags=0x62f579b8, ringSize=0x62f579dc, ringAddresses=0x62f57928;
 const poolRoot=0x606e21a4;
 const processingStart=0xafd58180, smallPoolStart=0xb3717580;
 const stockProcessingBytes=17971200, stockProcessingCount=4;
+const allocationFailure=40199;
 
 function replaceOperand(rom,address,opcode,oldValue,newValue,bytes) {
   const offset=address-base;
@@ -163,6 +164,29 @@ function check(plan, rejected=false) {
     const fullRingPick=call(0x604706bd,{d0:0},[0x80,8]).d0>>>0;
     assert.ok(slots.includes(fullRingPick));
     assert.ok([...sim.read(flags,count)].every(value=>value===4));
+
+    // Model a guard in the emulator after the stock picker and before
+    // the builder records or marks the returned address.
+    let guarded=0;
+    lab.hook_rt(0x6046d12f,({sim},regs)=>{
+      const index=slots.indexOf(regs.d0>>>0);
+      assert.ok(index>=0);
+      if (sim.read(flags+index,1)[0]===0) {
+        sim.run([],true);
+        return;
+      }
+      const record=sim.u32(regs.sp+24);
+      sim.write(record+160,Buffer.alloc(4));
+      sim.set_registers({...regs,pc:0x6046d3cc,d3:allocationFailure});
+      guarded++;
+    },'occupied recorder frame guard');
+    const full=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16]);
+    assert.equal(full.d0&65535,allocationFailure);
+    assert.equal(guarded,1);
+    assert.equal(sim.u32(rec+160),0);
+    assert.ok(sim.read(rec+1832,76).every(value=>value===0));
+    assert.ok([...sim.read(flags,count)].every(value=>value===4));
+
     const release=address=>call(0x604707e2,{d0:address,d1:4},[0xe0,28]);
     release(slots[1]);
     assert.equal(sim.read(flags+1,1)[0],0);
@@ -207,12 +231,47 @@ function check(plan, rejected=false) {
     call(0x6053ea69,{a0:context,a1:track,d0:track+32},[0xf0,28]);
     assert.deepEqual([sim.u32(track+8),sim.u32(track+12)],encoder);
     assert.deepEqual(sim.read(track+136,148),sim.read(parameters,148));
-    for (let i=0;i<5;i++) {
-      const handle=half(job+10+2*i);
-      if (handle) assert.equal(call(0x60541de6,{d0:handle,a0:0},[0xf0,40]).d0,0);
+    // Enter the native caller at its frame builder call. The job and
+    // output are already allocated. Upstream command handling is absent.
+    for (const address of slots) call(0x6047079f,{d0:address,d1:4},[0xe0,28]);
+    const handles=Array.from({length:5},(_,i)=>half(job+10+2*i)).filter(Boolean);
+    const pools=handles.map(handle=>sim.u32(poolRoot+8*(handle>>>8)));
+    const available=pools.map(pool=>half(pool+20));
+    const callerLocals=Buffer.alloc(8);
+    callerLocals.writeUInt32LE(rec);
+    callerLocals.writeUInt32LE(job,4);
+    lab.hook_rt(0x604829be,({sim},regs)=>{
+      sim.write(regs.sp+12,callerLocals);
+      sim.run([],true);
+    },'seed native frame caller stack');
+    let builderStatus, cleanupAddress;
+    lab.hook_rt(0x604829ce,({sim},regs)=>{
+      builderStatus=regs.d0&65535;
+      sim.run([],true);
+    },'observe rejected frame status',true);
+    lab.hook_rt(0x60482af6,({sim},regs)=>{
+      cleanupAddress=regs.d0>>>0;
+      sim.run([],true);
+    },'observe recorder release address',true);
+    // The diagnostic print reaches an unmapped UART in this isolated lab.
+    lab.hook_rt(0x600213f3,(hle,regs)=>hle.finish(regs,{d0:regs.d0<<24>>24}),
+      'sink diagnostic UART byte');
+    const cleanup=call(0x604829be,{},[0xf0,128],0x60482afd);
+    assert.equal(cleanup.pc,0x60482afd);
+    assert.equal(builderStatus,allocationFailure);
+    assert.equal(guarded,2);
+    assert.equal(cleanupAddress,0);
+    assert.ok([...sim.read(flags,count)].every(value=>value===4));
+    assert.deepEqual(pools.map(pool=>half(pool+20)),available.map(free=>free+1));
+    for (const [index,handle] of handles.entries()) {
+      assert.equal(sim.u32(pools[index]+4)&(1<<((handle&255)-1)),0);
     }
+    for (const address of slots) release(address);
+    assert.ok(sim.read(flags,count).every(value=>value===0));
     return {codec,sizing,pitch,planeOffset,stride,count,frames,ringExtent:stride*count,
-      fullRingReissuesHeldBuffer:true,processingBufferBytes:sim.u32(0xa32de744),
+      fullRingReissuesHeldBuffer:true,guarded,fullRingStatus:builderStatus,
+      cleanupAddress,processingHandlesReleased:handles.length,
+      processingBufferBytes:sim.u32(0xa32de744),
       debugFrameBytes:sim.u32(0xa32de74c),encoder,secondary:[sim.u32(parameters+24),sim.u32(parameters+28)]};
   } finally {
     lab.close();
@@ -259,7 +318,7 @@ function checkProcessingPool(bytes,count) {
     assert.deepEqual(held.map(({address})=>address),
       Array.from({length:count},(_,i)=>processingStart+i*bytes));
     const refused=allocate(count,92);
-    assert.deepEqual([refused.status,refused.address,refused.handle],[40199,0,0]);
+    assert.deepEqual([refused.status,refused.address,refused.handle],[allocationFailure,0,0]);
     assert.equal(half(pool+20),0);
 
     const output=DATA+170000, aux=DATA+175000;
