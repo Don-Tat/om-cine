@@ -75,7 +75,7 @@ function experimentImage(plan) {
   return rom;
 }
 
-function check(plan, rejected=false) {
+function check(plan, {rejected=false, alternateRoute=false}={}) {
   const {width,height,codec,pitch,planeOffset,stride,count,candidate}=plan;
   const lab=new HLE({rom:candidate ? experimentImage(plan) : loadImage(),createHash});
   const {sim}=lab;
@@ -126,11 +126,36 @@ function check(plan, rejected=false) {
     // Supply its separate processing settings after the key lookup.
     sim.write(rec+102,Uint8Array.of(3));
     sim.write(rec+138,Uint8Array.of(candidate || rejected ? 0 : 27));
+    sim.write(job+386,Uint8Array.of(2));
+    if (alternateRoute) {
+      // Drive the stock route selector and let the worker run its stages.
+      sim.write(job+52,Uint8Array.of(1));
+      sim.write(job+672,Uint8Array.of(0));
+    }
 
     call(0x60470661,{d0:8},[0xc0,12]);
     sim.write(flags,Buffer.alloc(36));
     assert.equal(half(ringSize),count);
+    const workspace=DATA+270000, workspaceBytes=177152;
+    const allocatorSemaphores=[0x6047373e,0x60473754];
+    let workspaceAllocations=0;
+    if (alternateRoute) {
+      for (const address of allocatorSemaphores)
+        lab.hook_rt(address,(hle,regs)=>hle.finish(regs,{d0:0}),'model isolated allocator semaphore');
+      lab.hook_rt(0x605434a9,(hle,regs)=>{
+        assert.deepEqual([regs.a1,regs.d0],[5,workspaceBytes]);
+        workspaceAllocations++;
+        hle.finish(regs,{d0:workspace});
+      },'supply isolated route 2 workspace');
+    }
     const built=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16]);
+    if (alternateRoute) {
+      lab.hooks.delete(0x605434a9);
+      for (const address of allocatorSemaphores) lab.hooks.delete(address);
+      assert.equal(workspaceAllocations,1);
+      assert.equal(sim.read(rec+2664,1)[0],2);
+      assert.deepEqual([sim.u32(rec+2712),sim.u32(rec+2716)],[workspace,workspaceBytes]);
+    }
     const sizing=Array.from({length:5},(_,i)=>half(rec+190+2*i));
     if (rejected) {
       assert.equal(built.d0&65535,40197);
@@ -165,6 +190,7 @@ function check(plan, rejected=false) {
     // The stock context initializer can run with an isolated heap.
     const initialization=DATA+254000;
     assert.equal(call(0x6046bce0,{a0:initialization,a1:job},[0xf0,40]).d0,0);
+    assert.equal(half(initialization+10),2);
     lab.hook_rt(0x60023fe6,malloc,'allocate isolated development context');
     const contextInit=call(0x604b374b,{a0:initialization,a1:initialization+64,d0:0},[0xf0,36]);
     lab.hooks.delete(0x60023fe6);
@@ -246,18 +272,44 @@ function check(plan, rejected=false) {
       engineStatus=regs.d0&65535;
       sim.run([],true);
     },'observe native development status before wrapper');
-    const engineReturn=0x6048212e;
-    const developed=call(0x60481ad6,{a0:envelope},[0x20,12],engineReturn);
+    const engineReturn=0x6048212e, clockWrite=0x604a1ab6;
+    const workspaceCommands=[];
+    if (alternateRoute) lab.hook_rt(0x604af7d8,({sim},regs)=>{
+      if (regs.d0===18 || regs.d0===19) {
+        assert.equal(regs.a0,development);
+        assert.equal(sim.u32(regs.a1+4),0);
+        workspaceCommands.push({command:regs.d0,offset:sim.u32(regs.a1)-workspace,bytes:sim.u32(regs.a1+8)});
+      }
+      sim.run([],true);
+    },'observe route 2 buffer command');
+    const developed=call(0x60481ad6,{a0:envelope},[0x20,12],alternateRoute ? clockWrite : engineReturn);
     lab.hooks.delete(processingCall);
     lab.hooks.delete(0x604b3e06);
     lab.hooks.delete(0x6052d50e);
     lab.hooks.delete(0x6047a1c9);
-    assert.equal(engineStatus,0);
-    assert.equal(developed.pc,engineReturn);
-    assert.equal(developed.d0&65535,0);
+    lab.hooks.delete(0x604af7d8);
     assert.equal(regionConversions,2);
+    assert.equal(engineStatus,0);
     const engineState=sim.u32(development+10276);
     const backendRoute=sim.read(engineState+5383,1)[0];
+    if (alternateRoute) {
+      assert.equal(backendRoute,2);
+      assert.equal(developed.pc,clockWrite);
+      assert.equal(developed.d0,0x20000);
+      const stages=half(development+10270);
+      assert.equal(stages,3);
+      const callbacks=Array.from({length:stages},(_,i)=>sim.u32(development+9100+12*i));
+      assert.deepEqual(callbacks,[0x604cb324,0x604cb341,0x604cb3b4]);
+      const firstBytes=candidate ? 3968 : 4224;
+      assert.deepEqual(workspaceCommands,[
+        {command:18,offset:0,bytes:firstBytes},
+        {command:19,offset:firstBytes,bytes:candidate ? 187392 : 17408},
+      ]);
+      const workspaceEnd=workspaceCommands[1].offset+workspaceCommands[1].bytes;
+      return {codec,width,height,pitch,backendRoute,callbacks,workspaceBytes,workspaceCommands,workspaceEnd,clockWrite};
+    }
+    assert.equal(developed.pc,engineReturn);
+    assert.equal(developed.d0&65535,0);
     assert.equal(backendRoute,0);
     const handoff={queue:send.d0,command:16,allocationSize,recordBytes:4096,window,
       processingCall,engineReturn,engineStatus,regionConversions,backendRoute,
@@ -475,11 +527,13 @@ function checkProcessingPool(bytes,count) {
   }
 }
 
-const stock=[],rejected=[],trial=[];
+const stock=[],rejected=[],trial=[],backend=[];
 for (const codec of [0,1]) {
   stock.push(check(framePlan(3840,2160,codec)));
-  rejected.push(check(framePlan(3840,2160,codec),true));
+  rejected.push(check(framePlan(3840,2160,codec),{rejected:true}));
   for (const [width,height] of [[3840,2880],[5184,3888]]) trial.push(check(framePlan(width,height,codec)));
+  for (const [width,height] of [[3840,2160],[3840,2880],[5184,3888]])
+    backend.push(check(framePlan(width,height,codec),{alternateRoute:true}));
 }
 // A sample-count estimate for geometry row 0. Final packing is unknown.
 const sampleCount=5360*3912;
@@ -489,4 +543,4 @@ const processing=[
   checkProcessingPool(sampleCount,Math.floor((smallPoolStart-processingStart)/sampleCount)),
   checkProcessingPool(2*sampleCount,Math.floor((smallPoolStart-processingStart)/(2*sampleCount))),
 ];
-console.log(JSON.stringify({stock,rejected,trial,processing},null,2));
+console.log(JSON.stringify({stock,rejected,trial,backend,processing},null,2));

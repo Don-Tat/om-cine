@@ -82,12 +82,16 @@ frame, and the stock error path frees its processing handles while
 preserving the occupied recorder slots. The upstream processing pool can
 use larger slots in a separate emulator test. It normally shares part of
 its address span with pool 7. Keeping clear of pool 7 leaves two trial
-slots at one byte per input sample or one at two bytes. Actual buffer
-packing, writes and full-height capture remain unverified.
+slots at one byte per input sample or one at two bytes. The alternate
+development path requests a separate 177,152-byte workspace. Its two
+commands for either 4:3 size span 191,360 bytes in the emulator. The
+replay stops at the clock register boundary. Actual buffer packing,
+writes and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
 [Development context and AVC pitch](../../research/notes/2026-12-30-open-gate-development-context.md)
+[Alternate development workspace](../../research/notes/2026-12-30-open-gate-route-two-workspace.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 
