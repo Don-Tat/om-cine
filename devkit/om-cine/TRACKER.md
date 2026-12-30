@@ -17,7 +17,7 @@
 | Camera codec selection | Estimate verified | 100 Mbps AVC and 75 Mbps HEVC at choice 9. Hardware encoder output remains unverified. |
 | Noise Filter during REC | Emulator setting verified | [Off and High reached a signed field on AVC and HEVC](DETAIL.md). Pixel impact unproven. |
 | 8-bit softness | Camera originals and emulator controls | Six OM-Log400 takes show narrower 8-bit edges and generally lower normalized texture. Sharp Off and +2 produced identical start payloads within each codec. [Measurements](DETAIL.md) |
-| Open gate | Research only | [48 geometry records](CAMERA-MODES.md) examined. The [recorder descriptor replay](../../research/notes/2026-12-28-movie-job-frame-descriptors.md) identifies the codec-specific buffer formats and the fallback for an unsupported 4:3 size. Full-height sensor capture remains unverified. |
+| Open gate | Isolated sizing and allocation | [3840×2880 and 5184×3888](CAMERA-MODES.md) passed the modified processing and recorder descriptor chain in both codecs. Processing buffer capacity, full-ring handling and sensor capture remain open. |
 
 See also [OM-3 originals, native mode trials and 16-bit rendering](MOVIE-RESULTS.md).
 

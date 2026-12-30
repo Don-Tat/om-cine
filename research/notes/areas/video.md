@@ -9,6 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
+- [Open-gate recorder sizing](../2026-12-29-open-gate-recorder-sizing.md), emulator. The native builder carried two 4:3 sizes through processing and frame descriptor setup. The stock allocator reissues a held address on a full ring. Processing capacity and sensor delivery remain open.
+
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.
 
 - [Movie Sharpness controls](../2026-12-29-movie-sharpness-path.md), emulator and original footage. Sharp Off and +2 reached the film slot; the observed REC request stayed identical within each codec. The isolated stock dispatcher selects an edge-gain path by request class. Six OM-Log400 originals show narrower 8-bit rail edges and generally lower texture contrast.

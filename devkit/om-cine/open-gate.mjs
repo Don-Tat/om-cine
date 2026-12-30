@@ -1,0 +1,219 @@
+// E147: exercise 4:3 movie sizing in a private emulator image.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const [dir]=process.argv.slice(2);
+if (!dir) throw Error('Expected the pinned om-emu emu directory');
+process.env.OM_EMU_MODEL='E147';
+const root=pathToFileURL(resolve(dir)+'/');
+const {loadImage,ORIGINAL}=await import(new URL('checks/lib/env.mjs',root));
+const {HLE,DATA,CALLER}=await import(new URL('src/lab/hle.mjs',root));
+const lock=JSON.parse(readFileSync(new URL('UPSTREAM.lock.json',import.meta.url)));
+assert.equal(createHash('sha256').update(readFileSync(ORIGINAL)).digest('hex'),lock.firmware.MAIN_SHA);
+
+const base=0x60021020, ringStart=0xd6c17800, ringEnd=0xe0527400;
+const flags=0x62f579b8, ringSize=0x62f579dc, ringAddresses=0x62f57928;
+
+function framePlan(width,height,codec) {
+  // Use stock UHD padding at 3840. For 5184, carry the AVC padding
+  // forward and round the HEVC pitch up to the next 96-sample unit.
+  const pitch=width===3840 ? [3968,3936][codec] : [5312,5280][codec];
+  const planeOffset=pitch*height*(codec ? 4/3 : 1);
+  const candidate=height!==2160;
+  const stride=candidate ? planeOffset*1.5 : 17003520;
+  const count=candidate ? Math.floor((ringEnd-ringStart)/stride) : 9;
+  return {width,height,codec,pitch,planeOffset,stride,count,candidate};
+}
+
+function experimentImage(plan) {
+  const {width,height,codec,pitch,planeOffset,stride,count}=plan;
+  const rom=Buffer.from(loadImage());
+  function replace(address,opcode,oldValue,newValue,bytes) {
+    const offset=address-base;
+    assert.deepEqual(rom.subarray(offset,offset+opcode.length),Buffer.from(opcode));
+    const operand=offset+opcode.length;
+    assert.equal(rom.readUIntLE(operand,bytes),oldValue);
+    rom.writeUIntLE(newValue,operand,bytes);
+  }
+
+  // Format 1 has no stock size entry. Use its full-height input and
+  // populate only the processing column exercised by this job.
+  for (const [address,value] of [[0x606572c6,5184],[0x606572c8,3888],
+                               [0x60657c92,width],[0x60657d82,height]])
+    replace(address,[],0,value,2);
+
+  // Carry the new size in the UHD descriptor family in this emulator copy.
+  replace(0x60488fc9,[0xfa,0xc8],3840,width,2);
+  replace(0x60488fd2,[0xfa,0xc8],2160,height,2);
+  replace(0x6046d280,[0x2c],3840,width,2);
+  replace(0x6046d30a,[0x2d],2160,height,2);
+  if (codec===0) {
+    replace(0x6046d212,[0xfc,0xc3],8570880,planeOffset,4);
+    replace(0x6046d22a,[0x2c],3968,pitch,2);
+  } else {
+    replace(0x6046d235,[0xfc,0xc3],11335680,planeOffset,4);
+    replace(0x6046d24d,[0x2c],3936,pitch,2);
+  }
+  replace(0x60470673,[0xfc,0xcf],17003520,stride,4);
+  replace(0x604706ad,[0x80],9,count,1);
+  replace(0x6053e7bd,[0x2c],3840,width,2);
+  replace(0x6053e7c3,[0x2c],2160,height,2);
+  return rom;
+}
+
+function check(plan, rejected=false) {
+  const {width,height,codec,pitch,planeOffset,stride,count,candidate}=plan;
+  const lab=new HLE({rom:candidate ? experimentImage(plan) : loadImage(),createHash});
+  const {sim}=lab;
+  lab.install_base_stubs();
+  const call=(pc,regs,frame,stop)=>lab.call(pc-base+0x50000000,regs,null,frame,
+    50000,stop===undefined ? null : new Set([stop]));
+  const half=address=>Buffer.from(sim.read(address,2)).readUInt16LE();
+  try {
+    for (let i=0;i<8;i++) call(sim.u32(0x60718770+4*i),{},[0,0]);
+    const controls=DATA+150000, job=controls+56, rec=job+800, aux=DATA+158000;
+    const seed=Buffer.alloc(5100);
+    // Synthetic nonzero scale input to pass the outer builder's early gate.
+    seed.writeUInt16LE(1,56+236);
+    seed.writeUInt32LE(1,56+364);
+    seed[56+718]=candidate || rejected ? 1 : 13;
+    sim.write(controls,seed);
+    const settings=Buffer.alloc(200);
+    settings[11]=1;
+    sim.write(aux,settings);
+    assert.equal(call(0x6070b65e,{a0:controls,d0:0},[0x30,24]).d0,0);
+    const processingHandle=half(job+10);
+    assert.equal(processingHandle>>>8,92);
+    const processingBuffer=sim.u32(controls+28);
+    assert.notEqual(processingBuffer,0);
+
+    // Supply the recorder context after the processing allocation, as
+    // the stock job initializer fills its own defaults for these fields.
+    sim.write(job+712,Uint8Array.of(codec));
+    sim.write(job+751,Uint8Array.of(1,24));
+    sim.write(job+830,Uint8Array.of(1));
+    sim.write(job+902,Uint8Array.of(8));
+    sim.write(job+908,Uint8Array.of(4,0,0,0));
+    const output=Buffer.alloc(4);
+    output.writeUInt16LE(width);
+    output.writeUInt16LE(height,2);
+    sim.write(job+872,output);
+
+    const stack=DATA+248000, key=stack+36;
+    sim.write(key,Buffer.alloc(9));
+    const lookup=lab.call(0x60487383-base+0x50000000,{a2:key,a3:job},null,[0,0],
+      10000,new Set([0x604873ae]),[CALLER,stack]);
+    assert.equal(lookup.pc,0x604873ae);
+    assert.equal(lookup.d2&65535,0);
+    assert.equal(sim.read(key+5,1)[0],4);
+    assert.deepEqual([...sim.read(sim.u32(rec+3264)+12,2)],[9,codec]);
+
+    // The test places the output at job+800 to retain the descriptor.
+    // Supply its separate processing settings after the key lookup.
+    sim.write(rec+102,Uint8Array.of(3));
+    sim.write(rec+138,Uint8Array.of(candidate || rejected ? 0 : 27));
+
+    call(0x60470661,{d0:8},[0xc0,12]);
+    sim.write(flags,Buffer.alloc(36));
+    assert.equal(half(ringSize),count);
+    const built=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16],0x6046c3ed);
+    const sizing=Array.from({length:5},(_,i)=>half(rec+190+2*i));
+    if (rejected) {
+      assert.equal(built.d0&65535,40197);
+      assert.equal(sim.u32(rec+160),0);
+      assert.deepEqual(sizing,[5360,5208,3912,5184,3888]);
+      return {codec,status:built.d0&65535,output:sizing.slice(3)};
+    }
+    assert.equal(built.pc,0x6046c3ed);
+    assert.equal(built.d0&65535,0);
+    assert.deepEqual(sizing.slice(3),[width,height]);
+    if (candidate) {
+      assert.deepEqual(sizing.slice(0,3),[5360,5208,3912]);
+      assert.deepEqual([half(rec+204),half(rec+206)],[2592,1944]);
+    }
+    assert.equal(sim.u32(rec+180),processingBuffer);
+
+    function frameAt(index) {
+      const start=ringStart+index*stride;
+      assert.equal(sim.u32(ringAddresses+4*index),start);
+      assert.equal(sim.u32(rec+160),start);
+      assert.deepEqual([sim.u32(rec+1832),sim.u32(rec+1836)],[start,start+planeOffset]);
+      assert.deepEqual([1842,1844,1846].map(n=>half(rec+n)),[pitch,width,height]);
+      assert.equal(sim.read(flags+index,1)[0],4);
+      assert.ok(start+stride<=ringEnd);
+      return start;
+    }
+    const slots=[frameAt(0)];
+    for (let i=1;i<count;i++) {
+      assert.equal(call(0x6046d0e3,{a0:job,a1:aux,d0:rec},[0xf0,88]).d0&65535,0);
+      slots.push(frameAt(i));
+    }
+    const fullRingPick=call(0x604706bd,{d0:0},[0x80,8]).d0>>>0;
+    assert.ok(slots.includes(fullRingPick));
+    assert.ok([...sim.read(flags,count)].every(value=>value===4));
+    const release=address=>call(0x604707e2,{d0:address,d1:4},[0xe0,28]);
+    release(slots[1]);
+    assert.equal(sim.read(flags+1,1)[0],0);
+    assert.equal(call(0x6046d0e3,{a0:job,a1:aux,d0:rec},[0xf0,88]).d0&65535,0);
+    frameAt(1);
+    for (const address of slots) release(address);
+    assert.ok([...sim.read(flags,count)].every(value=>value===0));
+
+    // Reuse the same processing request for one minute's worth of
+    // descriptors. Model completions before the ring becomes full.
+    const frames=candidate ? 1440 : 0;
+    const retained=[];
+    for (let i=0;i<frames;i++) {
+      if (retained.length===count-1) release(retained.shift());
+      const next=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16],0x6046c3ed);
+      assert.equal(next.pc,0x6046c3ed);
+      assert.equal(next.d0&65535,0);
+      assert.deepEqual([half(rec+196),half(rec+198)],[width,height]);
+      const address=sim.u32(rec+160);
+      assert.ok(!retained.includes(address));
+      frameAt(slots.indexOf(address));
+      retained.push(address);
+    }
+    for (const address of retained) release(address);
+    assert.ok([...sim.read(flags,count)].every(value=>value===0));
+
+    const context=DATA+240000, parameters=context+512, track=parameters+192;
+    const settingsBlock=Buffer.alloc(192);
+    settingsBlock.writeUInt32LE(6,36);
+    settingsBlock.writeUInt32LE(2398,40);
+    settingsBlock.writeUInt32LE(24,44);
+    settingsBlock[65]=1;
+    settingsBlock[71]=codec;
+    settingsBlock[74]=4;
+    settingsBlock.writeUInt32LE(width,92);
+    settingsBlock.writeUInt32LE(height,96);
+    sim.write(context,settingsBlock);
+    call(0x6053e5a7,{a0:context,a1:parameters},[0xf0,40]);
+    const encoder=[sim.u32(parameters+16),sim.u32(parameters+20)];
+    assert.deepEqual(encoder,[width,height]);
+    sim.write(track,Buffer.alloc(352));
+    call(0x6053ea69,{a0:context,a1:track,d0:track+32},[0xf0,28]);
+    assert.deepEqual([sim.u32(track+8),sim.u32(track+12)],encoder);
+    assert.deepEqual(sim.read(track+136,148),sim.read(parameters,148));
+    for (let i=0;i<5;i++) {
+      const handle=half(job+10+2*i);
+      if (handle) assert.equal(call(0x60541de6,{d0:handle,a0:0},[0xf0,40]).d0,0);
+    }
+    return {codec,sizing,pitch,planeOffset,stride,count,frames,ringExtent:stride*count,
+      fullRingReissuesHeldBuffer:true,processingBufferBytes:sim.u32(0xa32de744),
+      debugFrameBytes:sim.u32(0xa32de74c),encoder,secondary:[sim.u32(parameters+24),sim.u32(parameters+28)]};
+  } finally {
+    lab.close();
+  }
+}
+
+const stock=[],rejected=[],trial=[];
+for (const codec of [0,1]) {
+  stock.push(check(framePlan(3840,2160,codec)));
+  rejected.push(check(framePlan(3840,2160,codec),true));
+  for (const [width,height] of [[3840,2880],[5184,3888]]) trial.push(check(framePlan(width,height,codec)));
+}
+console.log(JSON.stringify({stock,rejected,trial},null,2));

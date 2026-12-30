@@ -62,6 +62,23 @@ limits and vertical field of view still need camera validation.
 
 [Output buffer replay results](../../research/notes/2026-12-28-movie-output-buffer.md)
 
+### Full-height sizing through the isolated recorder chain
+
+`node open-gate.mjs "$EMU"` compares stock UHD, stock format 1, and two
+4:3 candidates on both codecs. The candidate copies carry 3840×2880 and
+5184×3888 from the native processing builder to its recorder frame
+builder. The separate encoder parameter and track builders agree on the
+primary dimensions. Each case passes 1,440 descriptor builds with
+modeled buffer completions. These are sizing and allocation tests.
+
+The longer recorder slots fit in the stock DCI address span. Full-size
+HEVC has three candidate slots. The stock allocator returns an occupied
+address when the test holds every slot. The upstream processing pool
+still uses its stock 17,971,200-byte slots. Actual buffer writes and
+full-height sensor capture remain unverified.
+
+[Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
+
 The supplied IMG_1638.ORF reports a 5220×3912 raw array with a 5184×3888
 crop at (12,12) in LibRaw. The supplied OM-3 JPEG is also 5184×3888.
 This corroborates the still output size of rows 0, 10 and 13 only. The raw
