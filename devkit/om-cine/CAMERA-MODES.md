@@ -86,15 +86,18 @@ slots at one byte per input sample or one at two bytes. The alternate
 development path requests a separate 177,152-byte workspace. Its two
 commands for either 4:3 size span 191,360 bytes in the emulator.
 With that larger request the native pool reserves 283,392 bytes per
-workspace and keeps them clear of the recorder ring. The replay stops
-at the clock register boundary. Actual buffer packing, writes and
-full-height capture remain unverified.
+workspace and keeps them clear of the recorder ring. For the resized
+cases, the emulator captures the auxiliary image processor's register
+image and start command. The register image matches across both 4:3
+sizes and codecs. Actual buffer packing, image output and full-height
+capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
 [Development context and AVC pitch](../../research/notes/2026-12-30-open-gate-development-context.md)
 [Alternate development workspace](../../research/notes/2026-12-30-open-gate-route-two-workspace.md)
 [Native workspace pool and resize](../../research/notes/2026-12-30-open-gate-workspace-pool.md)
+[Imaging register transfer](../../research/notes/2026-12-30-open-gate-imaging-register-transfer.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 

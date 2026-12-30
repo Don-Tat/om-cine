@@ -22,6 +22,8 @@ const stockProcessingBytes=17971200, stockProcessingCount=4;
 const allocationFailure=40199;
 const workspacePool=0xa31f95e8, workspaceStart=0xbfb00000;
 const stockWorkspaceBytes=177152, trialWorkspaceBytes=191360;
+const processorBase=0x9c500000, labStub=0x89900000;
+const clockWrite=0x604a1ab6, processorStop=0x6053024a;
 
 function replaceOperand(rom,address,opcode,oldValue,newValue,bytes) {
   const offset=address-base;
@@ -79,6 +81,63 @@ function checkWorkspaceReuse(call,sim,first,count,bytes,poolEnd) {
   assert.equal(allocate(),held[1]);
   for (const address of held.reverse()) release(address);
   return reservedBytes;
+}
+
+function observeProcessor(lab) {
+  const {sim}=lab;
+  assert.equal(sim.u32(labStub),0x42555453);
+  const registers=[0x98800344,0x98800364,0x9c500004,0x9c50000c,0x9c500018,0x9c50002c,
+    0x9c500040,0x9c500048,0x9c500074].map(address=>[address,4]);
+  registers.push([processorBase+0x400,4],[processorBase+0x418,852],[processorBase+0x3000,4096]);
+  const entries=Buffer.alloc(registers.length*12);
+  for (const [i,[address,size]] of registers.entries()) {
+    entries.writeUInt32LE(address,i*12);
+    entries.writeUInt32LE(size,i*12+4);
+    entries.writeUInt32LE(1,i*12+8);
+  }
+  const allowTable=labStub+0x100;
+  assert.ok(sim.read(allowTable,entries.length).every(byte=>byte===0));
+  sim.write(allowTable,entries);
+
+  const writes=new Set();
+  sim.m.setMmioTrace((write,address,_value,size,_device,cpu,error)=>{
+    if (write && size===4 && cpu===0 && !error) writes.add(address>>>0);
+  });
+  const transfers=[];
+  lab.hook_rt(0x605302d5,({sim},regs)=>{
+    assert.equal(regs.a0>>>0,processorBase);
+    transfers.push([
+      Buffer.from(sim.read(regs.a1,4)),
+      Buffer.from(sim.read(regs.a1+4,852)),
+      Buffer.from(sim.read(sim.u32(regs.a1+2788),4096)),
+    ]);
+    sim.run([],true);
+  },'observe native processor register transfer');
+
+  return regions=>{
+    assert.equal(transfers.length,1);
+    const [mode,parameters,table]=transfers[0];
+    assert.equal(mode.readUInt32LE(0),1);
+    assert.ok(parameters.readUInt32LE(24)&0x1000);
+    const firstRegion=[parameters.readUInt16LE(0),parameters.readUInt16LE(2)];
+    assert.deepEqual(firstRegion,regions[0]);
+    for (const [offset,expected] of [[0x400,mode],[0x418,parameters],[0x3000,table]]) {
+      const address=processorBase+offset;
+      assert.deepEqual(sim.read(address,expected.length),new Uint8Array(expected));
+      for (let i=0;i<expected.length;i+=4) assert.ok(writes.has(address+i));
+    }
+    assert.equal(sim.u32(0x98800344),0x20000);
+    assert.equal(sim.u32(0x98800364),8);
+    assert.equal(sim.u32(processorBase+0x18),1);
+    assert.ok(writes.has(processorBase+0x18));
+    assert.ok(!writes.has(processorBase+0x20));
+    lab.hooks.delete(0x605302d5);
+    sim.m.setMmioTrace(null);
+    sim.write(allowTable,Buffer.alloc(entries.length));
+    const registerHash=createHash('sha256').update(mode).update(parameters).update(table).digest('hex');
+    return {configurationWords:(mode.length+parameters.length)/4,tableWords:table.length/4,firstRegion,
+      startRegister:processorBase+0x18,registerHash};
+  };
 }
 
 function framePlan(width,height,codec) {
@@ -324,7 +383,7 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
       engineStatus=regs.d0&65535;
       sim.run([],true);
     },'observe native development status before wrapper');
-    const engineReturn=0x6048212e, clockWrite=0x604a1ab6;
+    const engineReturn=0x6048212e;
     const workspaceCommands=[];
     if (alternateRoute) lab.hook_rt(0x604af7d8,({sim},regs)=>{
       if (regs.d0===18 || regs.d0===19) {
@@ -334,7 +393,10 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
       }
       sim.run([],true);
     },'observe route 2 buffer command');
-    const developed=call(0x60481ad6,{a0:envelope},[0x20,12],alternateRoute ? clockWrite : engineReturn);
+    const finishProcessor=alternateRoute && (!candidate || resizeWorkspace) ? observeProcessor(lab) : null;
+    const stop=alternateRoute ? (finishProcessor ? processorStop : clockWrite) : engineReturn;
+    const developed=call(0x60481ad6,{a0:envelope},[0x20,12],stop);
+    assert.equal(developed.pc,stop);
     lab.hooks.delete(processingCall);
     lab.hooks.delete(0x604b3e06);
     lab.hooks.delete(0x6052d50e);
@@ -346,8 +408,7 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
     const backendRoute=sim.read(engineState+5383,1)[0];
     if (alternateRoute) {
       assert.equal(backendRoute,2);
-      assert.equal(developed.pc,clockWrite);
-      assert.equal(developed.d0,0x20000);
+      if (!finishProcessor) assert.equal(developed.d0,0x20000);
       const stages=half(development+10270);
       assert.equal(stages,3);
       const callbacks=Array.from({length:stages},(_,i)=>sim.u32(development+9100+12*i));
@@ -356,6 +417,7 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
       const sourceRegions=[476,560].map(offset=>[16,18].map(field=>half(copy+800+offset+field)));
       assert.deepEqual(regions,sourceRegions);
       assert.deepEqual(regions,candidate ? [[43,31],[324,244]] : [[43,33],[123,68]]);
+      const processor=finishProcessor?.(regions);
       const [firstBytes,secondBytes]=regions.map(([columns,rows])=>Math.ceil(columns/64)*64*rows*2);
       assert.deepEqual(workspaceCommands,[
         {command:18,offset:0,bytes:firstBytes},
@@ -367,9 +429,8 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
       assert.equal(workspaceEnd<=workspaceBytes,!candidate || resizeWorkspace);
       assert.equal(workspaceEnd<=reservedBytes,!candidate || resizeWorkspace);
       return {codec,width,height,pitch,backendRoute,callbacks,regions,workspaceBytes,reservedBytes,heldWorkspaces:count,
-        workspaceCommands,workspaceEnd,clockWrite};
+        workspaceCommands,workspaceEnd,stop,processor};
     }
-    assert.equal(developed.pc,engineReturn);
     assert.equal(developed.d0&65535,0);
     assert.equal(backendRoute,0);
     const handoff={queue:send.d0,command:16,allocationSize,recordBytes:4096,window,
@@ -598,6 +659,11 @@ for (const codec of [0,1]) {
   for (const [width,height] of [[3840,2880],[5184,3888]])
     resizedBackend.push(check(framePlan(width,height,codec),{alternateRoute:true,resizeWorkspace:true}));
 }
+const uhdProcessor=backend.filter(row=>row.height===2160).map(row=>row.processor.registerHash);
+const trialProcessor=resizedBackend.map(row=>row.processor.registerHash);
+assert.equal(new Set(uhdProcessor).size,1);
+assert.equal(new Set(trialProcessor).size,1);
+assert.notEqual(uhdProcessor[0],trialProcessor[0]);
 // A sample-count estimate for geometry row 0. Final packing is unknown.
 const sampleCount=5360*3912;
 const processing=[

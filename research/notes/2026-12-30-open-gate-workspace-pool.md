@@ -50,3 +50,7 @@ Treat d0/d1/a0/a1, MDR and flags as volatile on complete calls and
 all registers as volatile at fragment stops. Each frame replay still
 stops before the native clock register write. Sensor timing, the
 hardware's buffer writes and actual recording remain unverified.
+
+The [register-transfer follow-up](2026-12-30-open-gate-imaging-register-transfer.md)
+runs the UHD controls and the resized 4:3 cases past this clock write
+to check the first auxiliary request.

@@ -17,6 +17,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Native workspace pool](../2026-12-30-open-gate-workspace-pool.md), emulator. The 4:3 command span comes from two format-specific regions. The test expands the workspace request to fit and verifies disjoint native allocations and reuse while all recorder slots have workspaces held.
 
+- [Imaging register transfer](../2026-12-30-open-gate-imaging-register-transfer.md), emulator. UHD and both resized 4:3 layouts write the auxiliary configuration and start register with both codecs. The first region differs between UHD and 4:3, and the 4:3 writes match across the two sizes. Device completion and pixel output remain open.
+
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.
