@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-29
+through: 2026-12-30
 ---
 
 # Stock routines and assets we can reuse
@@ -245,6 +245,8 @@ E147 emulator 0x6046d13d uses d3 base address, a3 row index pointer, record at S
 E147 emulator 0x60488dd0 builds an a1 key from a0 job, 0x6045d8e5 and 0x6045daaa take a0 key and return a0 descriptor via bank table 0x606553c4, and 0x6046d0e3 takes a0 job a1 auxiliary d0 record and returns low d0 status. 0x6047079f and 0x604707e2 mark and clear a d1 mask on the d0 ring address. Treat d0/d1/a0/a1/MDR as volatile. See the [movie descriptor replay](../2026-12-28-movie-job-frame-descriptors.md) for frames, call sites and secondary size latch.
 
 E147 open-gate sizing (isolated emulator). 0x6046c1f8 takes a0 job, a1 auxiliary and d0 record with `[d2,d3,a2,a3],16`; stop at 0x6046c3ed to read low d0 status after native processing and frame record setup. The UHD size check is at 0x60488fc9 and 0x60488fd2; the frame writes use 0x6046d280 and 0x6046d30a. Treat all registers as volatile at the stop. [Isolated resize and allocation](../2026-12-29-open-gate-recorder-sizing.md)
+
+E147 frame handoff (isolated emulator). 0x6046dd87 takes a0 job, a1 output and uses 0x6047d58d, 0x603efa5b and 0x607118c9 to read the fallback rectangle at state 0xa33f3640. 0x6048254f takes a0 envelope and d0 route, allocates with 0x60023fe6, and sends via 0x60473650 and 0x6004d171. Receive table 0x6065a784 routes to 0x60481ad1. Fragment 0x60481ad6 takes a0 receive record, runs 0x60481d33, and stops at 0x604820cd before 0x6047a023. Worker state is at 0x62f5624c. See [argument layouts, frames and clobbers](../2026-12-30-open-gate-frame-worker-handoff.md).
 
 E147 full-ring cleanup (isolated emulator). At 0x6046d12f the picker returns d0 address before the record write. The harness can take the error path at 0x6046d3cc with d3 status. The caller fragment starts at 0x604829be, status is visible at 0x604829ce, and 0x6047e519 takes a0 job and returns cleanup status. The ring release call is at 0x60482af6, and stop is 0x60482afd. 0x600213f3 takes a diagnostic byte in d0. [Guard, frames and clobbers](../2026-12-29-open-gate-full-ring-cleanup.md)
 

@@ -67,9 +67,11 @@ limits and vertical field of view still need camera validation.
 `node open-gate.mjs "$EMU"` compares stock UHD, stock format 1, and two
 4:3 candidates on both codecs. The candidate copies carry 3840×2880 and
 5184×3888 from the native processing builder to its recorder frame
-builder. The separate encoder parameter and track builders agree on the
-primary dimensions. Each case passes 1,440 descriptor builds with
-modeled buffer completions. These are sizing and allocation tests.
+builder. Each case passes 1,440 complete descriptor builds with
+modeled buffer completions. One record per case reaches the native
+frame worker's processing call through a modeled queue transfer. The
+separate encoder parameter and track builders agree on the primary
+dimensions.
 
 The longer recorder slots fit in the stock DCI address span. Full-size
 HEVC has three candidate slots. The stock allocator returns an occupied
@@ -82,6 +84,7 @@ slots at one byte per input sample or one at two bytes. Actual buffer
 packing, writes and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
+[Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 

@@ -129,7 +129,7 @@ function check(plan, rejected=false) {
     call(0x60470661,{d0:8},[0xc0,12]);
     sim.write(flags,Buffer.alloc(36));
     assert.equal(half(ringSize),count);
-    const built=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16],0x6046c3ed);
+    const built=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16]);
     const sizing=Array.from({length:5},(_,i)=>half(rec+190+2*i));
     if (rejected) {
       assert.equal(built.d0&65535,40197);
@@ -137,7 +137,7 @@ function check(plan, rejected=false) {
       assert.deepEqual(sizing,[5360,5208,3912,5184,3888]);
       return {codec,status:built.d0&65535,output:sizing.slice(3)};
     }
-    assert.equal(built.pc,0x6046c3ed);
+    assert.equal(built.pc,CALLER+7);
     assert.equal(built.d0&65535,0);
     assert.deepEqual(sizing.slice(3),[width,height]);
     if (candidate) {
@@ -145,6 +145,10 @@ function check(plan, rejected=false) {
       assert.deepEqual([half(rec+204),half(rec+206)],[2592,1944]);
     }
     assert.equal(sim.u32(rec+180),processingBuffer);
+    assert.equal(sim.read(0xa33f3640,1)[0],0);
+    const window=Array.from({length:4},(_,i)=>half(rec+2848+2*i));
+    assert.deepEqual(window,[2591,5183,1943,3887]);
+    assert.equal(sim.read(rec+3121,1)[0],codec+1);
 
     function frameAt(index) {
       const start=ringStart+index*stride;
@@ -157,6 +161,60 @@ function check(plan, rejected=false) {
       return start;
     }
     const slots=[frameAt(0)];
+    const envelope=DATA+255000, copy=DATA+256000;
+    const jobPointer=Buffer.alloc(16);
+    jobPointer.writeUInt32LE(job,12);
+    sim.write(envelope,jobPointer);
+    sim.write(copy,Buffer.alloc(4124));
+    let allocationSize;
+    lab.hook_rt(0x60023fe6,(hle,regs)=>{
+      allocationSize=regs.d0;
+      hle.finish(regs,{a0:copy});
+    },'supply isolated recorder handoff buffer');
+    // Keep the real frame serialization and stop at the kernel send.
+    const send=call(0x6048254f,{a0:envelope,d0:1},[0xf0,96],0x6004d171);
+    lab.hooks.delete(0x60023fe6);
+    assert.equal(send.pc,0x6004d171);
+    assert.equal(allocationSize,4124);
+    assert.equal(send.d0,0x2017);
+    assert.equal(send.d1>>>0,0xffffffff);
+    const message=sim.u32(send.a0);
+    assert.equal(sim.u32(send.a0+4),16);
+    assert.equal(sim.u32(message+8),1);
+    assert.equal(sim.u32(message+12),copy);
+    assert.deepEqual(sim.read(copy,4096),sim.read(job,4096));
+    assert.equal(sim.u32(copy+800+160),slots[0]);
+    assert.equal(sim.u32(copy+800+180),processingBuffer);
+    assert.deepEqual([half(copy+800+1844),half(copy+800+1846)],[width,height]);
+
+    // Deliver the captured message to the stock worker dispatcher on
+    // the same emulator instance. The task envelope normally comes
+    // from the kernel receive wrapper.
+    const workerMessage=envelope+32, receiveBuffer=envelope+64;
+    sim.write(workerMessage,sim.read(message,16));
+    const receivePointer=Buffer.alloc(8);
+    receivePointer.writeUInt32LE(workerMessage,4);
+    sim.write(receiveBuffer,receivePointer);
+    const delivery=Buffer.alloc(20);
+    delivery.writeUInt16LE(send.d0);
+    delivery.writeUInt32LE(sim.u32(workerMessage+8),4);
+    delivery.writeUInt32LE(receiveBuffer,12);
+    sim.write(envelope,delivery);
+    assert.equal(sim.u32(0x6065a784+8*4),0x60481ad1);
+    const received=call(0x60481ad6,{a0:envelope},[0x20,12],0x604820cd);
+    assert.equal(received.pc,0x604820cd);
+    assert.equal(sim.u32(received.sp+28),copy);
+    assert.equal(sim.u32(received.sp+32),copy+800);
+    assert.equal(sim.u32(received.a0+4),copy+800+180);
+    assert.equal(sim.u32(copy+800+180),processingBuffer);
+    assert.deepEqual([half(copy+800+196),half(copy+800+198)],[width,height]);
+    const worker=0x62f5624c;
+    assert.equal(sim.u32(worker+128),slots[0]);
+    assert.deepEqual(sim.read(worker+132,108),sim.read(copy+800+3152,108));
+    assert.equal(sim.u32(worker+256),sim.u32(rec+3264));
+    const handoff={queue:send.d0,command:16,allocationSize,recordBytes:4096,window,
+      processingCall:received.pc,workerCodec:sim.read(sim.u32(worker+256)+13,1)[0]};
+    assert.equal(handoff.workerCodec,codec);
     for (let i=1;i<count;i++) {
       assert.equal(call(0x6046d0e3,{a0:job,a1:aux,d0:rec},[0xf0,88]).d0&65535,0);
       slots.push(frameAt(i));
@@ -201,8 +259,8 @@ function check(plan, rejected=false) {
     const retained=[];
     for (let i=0;i<frames;i++) {
       if (retained.length===count-1) release(retained.shift());
-      const next=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16],0x6046c3ed);
-      assert.equal(next.pc,0x6046c3ed);
+      const next=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16]);
+      assert.equal(next.pc,CALLER+7);
       assert.equal(next.d0&65535,0);
       assert.deepEqual([half(rec+196),half(rec+198)],[width,height]);
       const address=sim.u32(rec+160);
@@ -268,7 +326,7 @@ function check(plan, rejected=false) {
     }
     for (const address of slots) release(address);
     assert.ok(sim.read(flags,count).every(value=>value===0));
-    return {codec,sizing,pitch,planeOffset,stride,count,frames,ringExtent:stride*count,
+    return {codec,sizing,pitch,planeOffset,stride,count,frames,handoff,ringExtent:stride*count,
       fullRingReissuesHeldBuffer:true,guarded,fullRingStatus:builderStatus,
       cleanupAddress,processingHandlesReleased:handles.length,
       processingBufferBytes:sim.u32(0xa32de744),

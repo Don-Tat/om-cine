@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-29
+through: 2026-12-30
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -9,7 +9,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 
-- [Open-gate recorder sizing](../2026-12-29-open-gate-recorder-sizing.md), emulator. The native builder carried two 4:3 sizes through processing and frame descriptor setup. The [full-ring experiment](../2026-12-29-open-gate-full-ring-cleanup.md) rejects an occupied slot and exercises native error cleanup.
+- [Open-gate recorder sizing](../2026-12-29-open-gate-recorder-sizing.md), emulator. Both 4:3 sizes reach the [native frame worker's processing call](../2026-12-30-open-gate-frame-worker-handoff.md) via a modeled queue transfer. The [full-ring experiment](../2026-12-29-open-gate-full-ring-cleanup.md) rejects an occupied slot and exercises native error cleanup.
 
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
