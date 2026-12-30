@@ -158,10 +158,12 @@ input for all four plans, with output directories `sharpness-0-off`,
 
 `verify_noise.py --sharpness` checks that the active value holds through
 standby and compares both start payloads and all 30 display-center digests
-within each codec. All four passed. The [stock dispatch replay](../../research/notes/2026-12-29-movie-sharpness-path.md)
-separately shows the request class that writes the edge gain and the one
-that leaves it alone. The captured recorder path has yet to reach either
-class in the lab.
+within each codec. All four passed. The
+[stock dispatch replay](../../research/notes/2026-12-29-movie-development-gates-and-gain.md)
+checks both caller paths through development setup. An outer descriptor
+determines admission, and a separate request field determines whether
+the gain is written. The live AVC and HEVC probes reached neither
+decision during the packaged takes.
 
 ## Codec-dependent geometry candidate
 

@@ -725,36 +725,56 @@ function gammaProbe(mode,range,variant,jobKey=rangeJob(mode,range,1,1,0,0),readT
   return {mode,range,variant,key,objects,curves,color,luma:createHash('sha256').update(luma).digest('hex')};
 }
 
-// Stop at the shared development entry. The earlier branch can populate
-// an edge-gain word before that entry or leave the previous word intact.
+// Replay both stock call sites. The outer descriptor admits development
+// independently of the format class inside the request.
 function sharpnessDispatch() {
   const scratch=DATA+180000, req=scratch+4096, out=scratch+16384;
+  const descriptor=scratch+512;
+  const routes=[
+    {entry:0x60495013,skip:0x60495038,developed:0x60495030,registers:{d2:scratch}},
+    {entry:0x60495368,skip:0x6049538a,developed:0x60495382,registers:{a3:scratch}},
+  ];
+  let sharedCaller;
+  lab.hook_rt(0x605196b4,({sim},regs)=>{
+    sharedCaller=regs.mdr;
+    sim.run([],true);
+  },'observe development routine caller',true);
   const rows=[];
-  for (const requestType of [0,15]) for (const formatClass of [1,2]) {
-    for (const [key,expected] of [[11,[0,115,115]],[2000,[0,82,115]]]) {
-      const gains=[];
-      for (const sharp of [-7,0,2]) {
+  for (const {entry,skip,developed,registers} of routes) {
+    for (const outerClass of [0,1,2]) for (const requestType of [0,15]) for (const formatClass of [1,2]) {
+      const expectedCaller=outerClass ? (formatClass===1 ? 0x60519e4e : 0x60519e69) : undefined;
+      const writesGain=outerClass!==0 && formatClass===1;
+      const setsClassTwoFlags=outerClass!==0 && formatClass===2;
+      for (const [key,expected] of [[11,[0,115,115]],[2000,[0,82,115]]]) {
         const job=Buffer.alloc(32768);
         job.writeUInt32LE(req,4);
         job.writeUInt32LE(out,12);
+        job.writeUInt32LE(descriptor,20);
         job.writeUInt32LE(key,48);
+        job.writeUInt16LE(outerClass<<10,512+16);
         job.writeUInt32LE(key<<16,4096+8);
         job.writeUInt16LE(48,4096+14);
         job[4096+16]=requestType;
         job.writeUInt16LE(formatClass<<10,4096+36);
-        job.writeInt8(sharp,4096+1624+100);
         job.writeUInt32LE(0xfffe0000,16384+8);
-        lab.sim.write(scratch,job);
-        const result=lab.call(0x60513115-base+0x50000000,{a0:scratch},null,[0x20,8],
-          100000,new Set([0x605196b4]));
-        assert.equal(result.pc,0x605196b4);
-        assert.equal(result.mdr,formatClass===1 ? 0x60519e4e : 0x60519e69);
-        const word=lab.sim.u32(out+8);
-        if (formatClass===2) assert.equal(word,0xfffe0000);
-        gains.push(formatClass===1 ? word>>>16 : null);
+        const sharpness=[-7,0,2];
+        const gains=sharpness.map(sharp=>{
+          job.writeInt8(sharp,4096+1624+100);
+          lab.sim.write(scratch,job);
+          sharedCaller=undefined;
+          const result=lab.call(entry-base+0x50000000,registers,null,[0,0],
+            100000,new Set([skip,developed]));
+          assert.equal(result.pc,outerClass ? developed : skip);
+          assert.equal(sharedCaller,expectedCaller);
+          assert.equal(lab.sim.u32(out)&7,setsClassTwoFlags ? 3 : 0);
+          assert.equal((lab.sim.u32(out+1188)>>>16)&127,setsClassTwoFlags ? 127 : 0);
+          const word=lab.sim.u32(out+8);
+          if (!writesGain) assert.equal(word,0xfffe0000);
+          return writesGain ? word>>>16 : null;
+        });
+        assert.deepEqual(gains,writesGain ? expected : [null,null,null]);
+        rows.push({entry,outerClass,requestType,formatClass,key,sharpness,gains,setsClassTwoFlags});
       }
-      assert.deepEqual(gains,formatClass===1 ? expected : [null,null,null]);
-      rows.push({requestType,formatClass,key,sharpness:[-7,0,2],gains});
     }
   }
   return rows;

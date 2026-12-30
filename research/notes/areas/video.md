@@ -15,7 +15,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.
 
-- [Movie Sharpness controls](../2026-12-29-movie-sharpness-path.md), emulator and original footage. Sharp Off and +2 reached the film slot; the observed REC request stayed identical within each codec. The isolated stock dispatcher selects an edge-gain path by request class. Six OM-Log400 originals show narrower 8-bit rail edges and generally lower texture contrast.
+- [Movie Sharpness controls](../2026-12-29-movie-sharpness-path.md), emulator and original footage. Sharp Off and +2 reached the film slot, and the observed REC request stayed identical within each codec. The [stock development replay](../2026-12-29-movie-development-gates-and-gain.md) separates the entry gate from request-class gain selection. Six OM-Log400 originals show narrower 8-bit rail edges and generally lower texture contrast.
 
 - [Movie writes at the same Creative Dial position](../2026-12-29-movie-dial-same-position.md), emulator. The compiled guard stopped Muted H.265 and film takes with both codecs while preserving distinct ART and COLOR assignments.
 

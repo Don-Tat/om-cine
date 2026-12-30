@@ -88,7 +88,8 @@ def compare_sharpness(root):
                     or [row['command'] for row in requests if row['phase'] in ('record','stop')]!=[16,26,17,23]):
                 raise ValueError('Unexpected movie start or stop request')
             events = json.loads((directory/'modes.json').read_text())
-            sharpness_sites = ('captureSharpness','developSharpness','sharpnessGain')
+            sharpness_sites = ('captureSharpness','developSharpness','sharpnessGain',
+                               'developmentGate','developmentDispatch')
             if any(event['site'] in sharpness_sites or event.get('property')==0x8119 for event in events):
                 raise ValueError('Trace reached a native Sharpness site')
             frames = report['log'][1:-1]

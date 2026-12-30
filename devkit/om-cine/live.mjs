@@ -162,6 +162,7 @@ try {
           [0x603c8044,'noiseStore'],[0x603c8050,'noiseRange'],
           [0x603c808f,'noiseDispatch'],[0x603c8096,'noiseReturn'],
           [0x603e767f,'captureSharpness'],[0x618e4a8f,'developSharpness'],
+          [0x60495440,'developmentGate'],
           [0x60513d28,'sharpnessGain'],[0x60513115,'developmentDispatch'],[0x607187cf,'profileProperty'],
           [0x605147a2,'matrixBuilder'],[0x60514290,'matrixMultiply'],[0x605144ef,'matrixScale'],
           [0x60702f9c,'formatPrepare'],[0x604594b2,'formatSelect'],[0x60703241,'formatStore'],
@@ -220,6 +221,11 @@ try {
         if (site==='gammaKeyResult') sample.key=lab.sim.u32(r.sp+48);
         if (site==='gammaSelectResult') sample.objects=[12,16,20].map(x=>lab.sim.u32(r.sp+x));
         if (site==='gammaKey') sample.fields=Array.from(lab.sim.read(r.a1,8));
+        if (site==='developmentGate') {
+          const descriptor=lab.sim.u32(r.a0+20), request=lab.sim.u32(r.a0+4);
+          sample.descriptorFormat=Buffer.from(lab.sim.read(descriptor+16,2)).readUInt16LE();
+          sample.requestFormat=Buffer.from(lab.sim.read(request+36,2)).readUInt16LE();
+        }
         if (site==='gammaSelect' || site==='developmentDispatch') {
           const request=site==='gammaSelect' ? r.a0 : lab.sim.u32(r.a0+4);
           sample.fields=Array.from(lab.sim.read(request+8,8));
