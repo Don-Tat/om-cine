@@ -244,6 +244,8 @@ E147 emulator 0x60488dd0 builds an a1 key from a0 job, 0x6045d8e5 and 0x6045daaa
 
 E147 open-gate sizing (isolated emulator). 0x6046c1f8 takes a0 job, a1 auxiliary and d0 record with `[d2,d3,a2,a3],16`; stop at 0x6046c3ed to read low d0 status after native processing and frame record setup. The UHD size check is at 0x60488fc9 and 0x60488fd2; the frame writes use 0x6046d280 and 0x6046d30a. Treat all registers as volatile at the stop. [Isolated resize and allocation](../2026-12-29-open-gate-recorder-sizing.md)
 
+E147 processing pool sizing (isolated emulator). Count 0x60540fc0 and bytes 0x60540fdf feed 0x60543a54 at 0x60540fe8. 0x6046163c takes a0 handle output and d0 shifted pool ID, returns status. Its stock caller is 0x60460a34. 0x60458f3c takes d0 handle and returns d0 address. 0x6046cb9e takes a0 job, a1 auxiliary settings and d0 record, returns low d0 status. 0x6046cbfa supplies the debug range byte count. Treat d0/d1/a0/a1/MDR and flags as volatile. [Pool layouts, frames and allocation tests](../2026-12-29-open-gate-processing-pool-bounds.md)
+
 E147 emulator selector 0x6046f94a takes a0 packet and returns low d0 status at 0x60489adc. Separate stop at 0x608be278 checks d0,d1,a0,a1. Assume all registers clobbered at early stop. [Movie selector replay](../2026-12-25-movie-selector-replay-after-packet-copy.md)
 
 E147 emulator 0x60487516 takes a0 input and a1 output. Clock signature helper 0x60070b4c takes d0 42. Returns unused, assume volatile registers clobbered. Wrapper 0x6048981e returned low d0 zero with the observed header. [Movie header](../2026-12-25-movie-mode-and-codec-header.md)

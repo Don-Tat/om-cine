@@ -73,11 +73,14 @@ modeled buffer completions. These are sizing and allocation tests.
 
 The longer recorder slots fit in the stock DCI address span. Full-size
 HEVC has three candidate slots. The stock allocator returns an occupied
-address when the test holds every slot. The upstream processing pool
-still uses its stock 17,971,200-byte slots. Actual buffer writes and
-full-height sensor capture remain unverified.
+address when the test holds every slot. The upstream processing pool can
+use larger slots in a separate emulator test. It normally shares part of
+its address span with pool 7. Keeping clear of pool 7 leaves two trial
+slots at one byte per input sample or one at two bytes. Actual buffer
+packing, writes and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
+[Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 
 The supplied IMG_1638.ORF reports a 5220×3912 raw array with a 5184×3888
 crop at (12,12) in LibRaw. The supplied OM-3 JPEG is also 5184×3888.

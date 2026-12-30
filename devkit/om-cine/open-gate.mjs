@@ -16,6 +16,21 @@ assert.equal(createHash('sha256').update(readFileSync(ORIGINAL)).digest('hex'),l
 
 const base=0x60021020, ringStart=0xd6c17800, ringEnd=0xe0527400;
 const flags=0x62f579b8, ringSize=0x62f579dc, ringAddresses=0x62f57928;
+const poolRoot=0x606e21a4;
+const processingStart=0xafd58180, smallPoolStart=0xb3717580;
+const stockProcessingBytes=17971200, stockProcessingCount=4;
+
+function replaceOperand(rom,address,opcode,oldValue,newValue,bytes) {
+  const offset=address-base;
+  assert.deepEqual(rom.subarray(offset,offset+opcode.length),Buffer.from(opcode));
+  const operand=offset+opcode.length;
+  assert.equal(rom.readUIntLE(operand,bytes),oldValue);
+  rom.writeUIntLE(newValue,operand,bytes);
+}
+
+function initializePools(sim,call) {
+  for (let i=0;i<8;i++) call(sim.u32(0x60718770+4*i),{},[0,0]);
+}
 
 function framePlan(width,height,codec) {
   // Use stock UHD padding at 3840. For 5184, carry the AVC padding
@@ -31,13 +46,7 @@ function framePlan(width,height,codec) {
 function experimentImage(plan) {
   const {width,height,codec,pitch,planeOffset,stride,count}=plan;
   const rom=Buffer.from(loadImage());
-  function replace(address,opcode,oldValue,newValue,bytes) {
-    const offset=address-base;
-    assert.deepEqual(rom.subarray(offset,offset+opcode.length),Buffer.from(opcode));
-    const operand=offset+opcode.length;
-    assert.equal(rom.readUIntLE(operand,bytes),oldValue);
-    rom.writeUIntLE(newValue,operand,bytes);
-  }
+  const replace=(...args)=>replaceOperand(rom,...args);
 
   // Format 1 has no stock size entry. Use its full-height input and
   // populate only the processing column exercised by this job.
@@ -73,7 +82,7 @@ function check(plan, rejected=false) {
     50000,stop===undefined ? null : new Set([stop]));
   const half=address=>Buffer.from(sim.read(address,2)).readUInt16LE();
   try {
-    for (let i=0;i<8;i++) call(sim.u32(0x60718770+4*i),{},[0,0]);
+    initializePools(sim,call);
     const controls=DATA+150000, job=controls+56, rec=job+800, aux=DATA+158000;
     const seed=Buffer.alloc(5100);
     // Synthetic nonzero scale input to pass the outer builder's early gate.
@@ -210,10 +219,99 @@ function check(plan, rejected=false) {
   }
 }
 
+function checkProcessingPool(bytes,count) {
+  const rom=Buffer.from(loadImage());
+  replaceOperand(rom,0x60540fc0,[0x80],stockProcessingCount,count,1);
+  replaceOperand(rom,0x60540fdf,[0xfc,0xcd],stockProcessingBytes,bytes,4);
+  replaceOperand(rom,0x6046cbfa,[0xfc,0xcd],stockProcessingBytes,bytes,4);
+  const lab=new HLE({rom,createHash});
+  const {sim}=lab;
+  lab.install_base_stubs();
+  const call=(pc,regs,frame)=>lab.call(pc-base+0x50000000,regs,null,frame,50000);
+  const half=address=>Buffer.from(sim.read(address,2)).readUInt16LE();
+  try {
+    initializePools(sim,call);
+    const pool=sim.u32(poolRoot+8*92);
+    const smallPool=sim.u32(poolRoot+8*7);
+    assert.deepEqual([half(pool+24),sim.u32(pool+12)],[count,bytes]);
+    assert.deepEqual([half(smallPool+24),sim.u32(smallPool+12)],[4,2833152]);
+
+    function allocate(index,poolId) {
+      const job=DATA+150000+2048*index;
+      const seed=Buffer.alloc(1024);
+      seed[718]=13;
+      sim.write(job,seed);
+      const status=call(0x6046163c,{a0:job+10,d0:poolId<<8},[0xf0,72]).d0;
+      const handle=half(job+10);
+      const address=handle ? call(0x60458f3c,{d0:handle},[0xc0,52]).d0>>>0 : 0;
+      return {status,address,handle,job};
+    }
+    function release({status,handle}) {
+      assert.equal(status,0);
+      assert.equal(call(0x60541de6,{d0:handle,a0:0},[0xf0,40]).d0,0);
+    }
+
+    const held=Array.from({length:count},(_,i)=>allocate(i,92));
+    for (const {status,handle} of held) {
+      assert.equal(status,0);
+      assert.equal(handle>>>8,92);
+    }
+    assert.deepEqual(held.map(({address})=>address),
+      Array.from({length:count},(_,i)=>processingStart+i*bytes));
+    const refused=allocate(count,92);
+    assert.deepEqual([refused.status,refused.address,refused.handle],[40199,0,0]);
+    assert.equal(half(pool+20),0);
+
+    const output=DATA+170000, aux=DATA+175000;
+    sim.write(output,Buffer.alloc(4096));
+    sim.write(output+102,Uint8Array.of(3));
+    sim.write(output+138,Uint8Array.of(27));
+    sim.write(aux,Buffer.alloc(256));
+    assert.equal(call(0x6046cb9e,{a0:held[0].job,a1:aux,d0:output},[0xf0,36]).d0,0);
+    assert.equal(sim.u32(output+180),processingStart);
+    assert.equal(sim.u32(0xa32de700),processingStart);
+    assert.equal(sim.u32(0xa32de744),bytes);
+
+    const smallBytes=sim.u32(smallPool+12);
+    const small=Array.from({length:4},(_,i)=>allocate(count+1+i,7));
+    for (const {status,handle} of small) {
+      assert.equal(status,0);
+      assert.equal(handle>>>8,7);
+    }
+    assert.deepEqual(small.map(({address})=>address),
+      Array.from({length:4},(_,i)=>smallPoolStart+i*smallBytes));
+    const overlapWithSmallPool=Math.max(0,
+      Math.min(processingStart+count*bytes,smallPoolStart+small.length*smallBytes)-smallPoolStart);
+    for (const item of small) release(item);
+
+    const freed=held.pop();
+    release(freed);
+    assert.equal(half(pool+20),1);
+    const reused=allocate(count,92);
+    assert.deepEqual([reused.address,reused.handle],[freed.address,freed.handle]);
+    release(reused);
+    for (const item of held) release(item);
+    assert.equal(half(pool+20),count);
+    assert.equal(sim.u32(pool+4),0);
+    return {bytes,count,extent:bytes*count,overlapWithSmallPool,
+      exhaustedStatus:refused.status,releasedSlotReused:true};
+  } finally {
+    lab.close();
+  }
+}
+
 const stock=[],rejected=[],trial=[];
 for (const codec of [0,1]) {
   stock.push(check(framePlan(3840,2160,codec)));
   rejected.push(check(framePlan(3840,2160,codec),true));
   for (const [width,height] of [[3840,2880],[5184,3888]]) trial.push(check(framePlan(width,height,codec)));
 }
-console.log(JSON.stringify({stock,rejected,trial},null,2));
+// A sample-count estimate for geometry row 0. Final packing is unknown.
+const sampleCount=5360*3912;
+const processing=[
+  checkProcessingPool(stockProcessingBytes,stockProcessingCount),
+  checkProcessingPool(sampleCount,Math.floor(stockProcessingBytes*stockProcessingCount/sampleCount)),
+  checkProcessingPool(sampleCount,Math.floor((smallPoolStart-processingStart)/sampleCount)),
+  checkProcessingPool(2*sampleCount,Math.floor((smallPoolStart-processingStart)/(2*sampleCount))),
+];
+console.log(JSON.stringify({stock,rejected,trial,processing},null,2));
