@@ -20,6 +20,8 @@ const poolRoot=0x606e21a4;
 const processingStart=0xafd58180, smallPoolStart=0xb3717580;
 const stockProcessingBytes=17971200, stockProcessingCount=4;
 const allocationFailure=40199;
+const workspacePool=0xa31f95e8, workspaceStart=0xbfb00000;
+const stockWorkspaceBytes=177152, trialWorkspaceBytes=191360;
 
 function replaceOperand(rom,address,opcode,oldValue,newValue,bytes) {
   const offset=address-base;
@@ -31,6 +33,52 @@ function replaceOperand(rom,address,opcode,oldValue,newValue,bytes) {
 
 function initializePools(sim,call) {
   for (let i=0;i<8;i++) call(sim.u32(0x60718770+4*i),{},[0,0]);
+}
+
+function initializeWorkspacePool(lab,call) {
+  const {sim}=lab;
+  const initialized=call(0x60543162,{},[0,0],0x60543181);
+  assert.equal(initialized.pc,0x60543181);
+  assert.equal(sim.u32(workspacePool),workspaceStart);
+  const pageBytes=sim.u32(workspacePool+8);
+  const pages=sim.u32(workspacePool+16)&65535;
+  const end=sim.u32(workspacePool+4)+pageBytes;
+  assert.equal(pageBytes,94464);
+  assert.equal(pages,4096);
+  assert.equal(end,workspaceStart+pages*pageBytes);
+  assert.ok(end<=ringStart);
+  assert.ok(processingStart+stockProcessingBytes*stockProcessingCount<=workspaceStart);
+
+  // Run native pool bookkeeping with isolated heap and synchronization.
+  for (const address of [0x6047373e,0x60473754,0x605438a5,0x605438c6,0x6004d705])
+    lab.hook_rt(address,(hle,regs)=>hle.finish(regs,{d0:0}),'model isolated pool synchronization');
+  lab.hook_rt(0x60024068,malloc,'allocate isolated pool bookkeeping');
+  lab.hook_rt(0x6002409a,(hle,regs)=>hle.finish(regs),'release isolated pool bookkeeping');
+  return {pageBytes,end};
+}
+
+function checkWorkspaceReuse(call,sim,first,count,bytes,poolEnd) {
+  const pointer=DATA+270000;
+  const allocate=()=>{
+    const result=call(0x60465a73,{a0:pointer,d0:1},[0xe0,56]);
+    assert.equal(result.pc,CALLER+7);
+    assert.equal(result.d0&65535,0);
+    return sim.u32(pointer);
+  };
+  const release=address=>{
+    const result=call(0x60465ad2,{d0:1,d1:address},[0xc0,52]);
+    assert.equal(result.pc,CALLER+7);
+    assert.equal(result.d0&65535,0);
+  };
+  const held=[first,...Array.from({length:count-1},allocate)];
+  const reservedBytes=held[1]-first;
+  assert.ok(reservedBytes>=bytes);
+  assert.deepEqual(held,Array.from({length:count},(_,i)=>first+i*reservedBytes));
+  assert.ok(held.at(-1)+reservedBytes<=poolEnd);
+  release(held[1]);
+  assert.equal(allocate(),held[1]);
+  for (const address of held.reverse()) release(address);
+  return reservedBytes;
 }
 
 function framePlan(width,height,codec) {
@@ -45,7 +93,7 @@ function framePlan(width,height,codec) {
   return {width,height,codec,pitch,planeOffset,stride,count,candidate};
 }
 
-function experimentImage(plan) {
+function experimentImage(plan, resizeWorkspace) {
   const {width,height,codec,pitch,planeOffset,stride,count}=plan;
   const rom=Buffer.from(loadImage());
   const replace=(...args)=>replaceOperand(rom,...args);
@@ -72,12 +120,17 @@ function experimentImage(plan) {
   replace(0x604706ad,[0x80],9,count,1);
   replace(0x6053e7bd,[0x2c],3840,width,2);
   replace(0x6053e7c3,[0x2c],2160,height,2);
+  if (resizeWorkspace) {
+    // Keep the requested size and the size recorded for the worker aligned.
+    replace(0x60465a89,[0xfc,0xcd],stockWorkspaceBytes,trialWorkspaceBytes,4);
+    replace(0x6046ad1c,[0xfc,0xcc],stockWorkspaceBytes,trialWorkspaceBytes,4);
+  }
   return rom;
 }
 
-function check(plan, {rejected=false, alternateRoute=false}={}) {
+function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=false}={}) {
   const {width,height,codec,pitch,planeOffset,stride,count,candidate}=plan;
-  const lab=new HLE({rom:candidate ? experimentImage(plan) : loadImage(),createHash});
+  const lab=new HLE({rom:candidate ? experimentImage(plan,resizeWorkspace) : loadImage(),createHash});
   const {sim}=lab;
   lab.install_base_stubs();
   const call=(pc,regs,frame,stop)=>lab.call(pc-base+0x50000000,regs,null,frame,
@@ -85,6 +138,7 @@ function check(plan, {rejected=false, alternateRoute=false}={}) {
   const half=address=>Buffer.from(sim.read(address,2)).readUInt16LE();
   try {
     initializePools(sim,call);
+    const pool=alternateRoute ? initializeWorkspacePool(lab,call) : null;
     const controls=DATA+150000, job=controls+56, rec=job+800, aux=DATA+158000;
     const seed=Buffer.alloc(5100);
     // Synthetic nonzero scale input to pass the outer builder's early gate.
@@ -136,25 +190,23 @@ function check(plan, {rejected=false, alternateRoute=false}={}) {
     call(0x60470661,{d0:8},[0xc0,12]);
     sim.write(flags,Buffer.alloc(36));
     assert.equal(half(ringSize),count);
-    const workspace=DATA+270000, workspaceBytes=177152;
-    const allocatorSemaphores=[0x6047373e,0x60473754];
+    const workspaceBytes=resizeWorkspace ? trialWorkspaceBytes : stockWorkspaceBytes;
     let workspaceAllocations=0;
     if (alternateRoute) {
-      for (const address of allocatorSemaphores)
-        lab.hook_rt(address,(hle,regs)=>hle.finish(regs,{d0:0}),'model isolated allocator semaphore');
-      lab.hook_rt(0x605434a9,(hle,regs)=>{
+      lab.hook_rt(0x605434a9,({sim},regs)=>{
         assert.deepEqual([regs.a1,regs.d0],[5,workspaceBytes]);
         workspaceAllocations++;
-        hle.finish(regs,{d0:workspace});
-      },'supply isolated route 2 workspace');
+        sim.run([],true);
+      },'observe native route 2 allocation');
     }
     const built=call(0x6046c1f8,{a0:job,a1:aux,d0:rec},[0xf0,16]);
+    const workspace=sim.u32(rec+2712);
     if (alternateRoute) {
       lab.hooks.delete(0x605434a9);
-      for (const address of allocatorSemaphores) lab.hooks.delete(address);
       assert.equal(workspaceAllocations,1);
       assert.equal(sim.read(rec+2664,1)[0],2);
-      assert.deepEqual([sim.u32(rec+2712),sim.u32(rec+2716)],[workspace,workspaceBytes]);
+      assert.equal(workspace,workspaceStart);
+      assert.equal(sim.u32(rec+2716),workspaceBytes);
     }
     const sizing=Array.from({length:5},(_,i)=>half(rec+190+2*i));
     if (rejected) {
@@ -300,13 +352,22 @@ function check(plan, {rejected=false, alternateRoute=false}={}) {
       assert.equal(stages,3);
       const callbacks=Array.from({length:stages},(_,i)=>sim.u32(development+9100+12*i));
       assert.deepEqual(callbacks,[0x604cb324,0x604cb341,0x604cb3b4]);
-      const firstBytes=candidate ? 3968 : 4224;
+      const regions=[152,228].map(offset=>[24,26].map(field=>half(development+64+offset+field)));
+      const sourceRegions=[476,560].map(offset=>[16,18].map(field=>half(copy+800+offset+field)));
+      assert.deepEqual(regions,sourceRegions);
+      assert.deepEqual(regions,candidate ? [[43,31],[324,244]] : [[43,33],[123,68]]);
+      const [firstBytes,secondBytes]=regions.map(([columns,rows])=>Math.ceil(columns/64)*64*rows*2);
       assert.deepEqual(workspaceCommands,[
         {command:18,offset:0,bytes:firstBytes},
-        {command:19,offset:firstBytes,bytes:candidate ? 187392 : 17408},
+        {command:19,offset:firstBytes,bytes:secondBytes},
       ]);
       const workspaceEnd=workspaceCommands[1].offset+workspaceCommands[1].bytes;
-      return {codec,width,height,pitch,backendRoute,callbacks,workspaceBytes,workspaceCommands,workspaceEnd,clockWrite};
+      const reservedBytes=checkWorkspaceReuse(call,sim,workspace,count,workspaceBytes,pool.end);
+      assert.equal(reservedBytes,Math.ceil(workspaceBytes/pool.pageBytes)*pool.pageBytes);
+      assert.equal(workspaceEnd<=workspaceBytes,!candidate || resizeWorkspace);
+      assert.equal(workspaceEnd<=reservedBytes,!candidate || resizeWorkspace);
+      return {codec,width,height,pitch,backendRoute,callbacks,regions,workspaceBytes,reservedBytes,heldWorkspaces:count,
+        workspaceCommands,workspaceEnd,clockWrite};
     }
     assert.equal(developed.pc,engineReturn);
     assert.equal(developed.d0&65535,0);
@@ -527,13 +588,15 @@ function checkProcessingPool(bytes,count) {
   }
 }
 
-const stock=[],rejected=[],trial=[],backend=[];
+const stock=[],rejected=[],trial=[],backend=[],resizedBackend=[];
 for (const codec of [0,1]) {
   stock.push(check(framePlan(3840,2160,codec)));
   rejected.push(check(framePlan(3840,2160,codec),{rejected:true}));
   for (const [width,height] of [[3840,2880],[5184,3888]]) trial.push(check(framePlan(width,height,codec)));
   for (const [width,height] of [[3840,2160],[3840,2880],[5184,3888]])
     backend.push(check(framePlan(width,height,codec),{alternateRoute:true}));
+  for (const [width,height] of [[3840,2880],[5184,3888]])
+    resizedBackend.push(check(framePlan(width,height,codec),{alternateRoute:true,resizeWorkspace:true}));
 }
 // A sample-count estimate for geometry row 0. Final packing is unknown.
 const sampleCount=5360*3912;
@@ -543,4 +606,4 @@ const processing=[
   checkProcessingPool(sampleCount,Math.floor((smallPoolStart-processingStart)/sampleCount)),
   checkProcessingPool(2*sampleCount,Math.floor((smallPoolStart-processingStart)/(2*sampleCount))),
 ];
-console.log(JSON.stringify({stock,rejected,trial,backend,processing},null,2));
+console.log(JSON.stringify({stock,rejected,trial,backend,resizedBackend,processing},null,2));

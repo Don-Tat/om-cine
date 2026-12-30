@@ -84,14 +84,17 @@ use larger slots in a separate emulator test. It normally shares part of
 its address span with pool 7. Keeping clear of pool 7 leaves two trial
 slots at one byte per input sample or one at two bytes. The alternate
 development path requests a separate 177,152-byte workspace. Its two
-commands for either 4:3 size span 191,360 bytes in the emulator. The
-replay stops at the clock register boundary. Actual buffer packing,
-writes and full-height capture remain unverified.
+commands for either 4:3 size span 191,360 bytes in the emulator.
+With that larger request the native pool reserves 283,392 bytes per
+workspace and keeps them clear of the recorder ring. The replay stops
+at the clock register boundary. Actual buffer packing, writes and
+full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
 [Development context and AVC pitch](../../research/notes/2026-12-30-open-gate-development-context.md)
 [Alternate development workspace](../../research/notes/2026-12-30-open-gate-route-two-workspace.md)
+[Native workspace pool and resize](../../research/notes/2026-12-30-open-gate-workspace-pool.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 

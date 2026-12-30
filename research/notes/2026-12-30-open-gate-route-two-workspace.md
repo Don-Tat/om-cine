@@ -58,3 +58,6 @@ It records the argument mismatch without running hardware or assuming
 that hardware writes the full span. The 4:3 route needs workspace and
 device validation before camera use. Treat d0/d1/a0/a1, flags and MDR
 as volatile on complete calls, and all registers as volatile at stops.
+
+The [native allocator follow-up](2026-12-30-open-gate-workspace-pool.md)
+measures the rounded extent and verifies a larger request in the emulator.
