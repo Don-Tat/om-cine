@@ -475,7 +475,100 @@ function framePlan(width,height,codec) {
   return {width,height,codec,pitch,planeOffset,stride,count,candidate};
 }
 
-function checkVideoSubmission(lab,call,layout,address,codecDescriptor) {
+function checkEncoderReceiver(lab,call,mailbox,signalId,planes,codec,encoderHeight) {
+  const {sim}=lab;
+  const setup=DATA+276000, settings=setup+48, track=settings+160, config=track+32;
+  const handle=config+304, pending=handle+96;
+  const input=pending+512, command=input+32;
+  sim.write(setup,Buffer.alloc(command+48-setup));
+  const setupRequest=Buffer.alloc(36);
+  setupRequest[1]=1;
+  setupRequest[2]=8;
+  setupRequest.writeUInt32LE(24,4);
+  setupRequest.writeUInt16LE(23,8);
+  setupRequest.writeUInt16LE(24,10);
+  setupRequest[21]=4;
+  setupRequest[22]=6;
+  setupRequest[30]=codec;
+  sim.write(setup,setupRequest);
+  lab.hook_rt(0x600240ea,(hle,regs)=>{
+    assert.deepEqual([regs.mdr,regs.d0],[0x6053a08e,148]);
+    hle.finish(regs,{a0:settings});
+  },'supply isolated encoder settings allocation');
+  const initialized=call(0x6053a083,{a0:setup},[0xf0,20]);
+  lab.hooks.delete(0x600240ea);
+  assert.equal(initialized.pc,CALLER+7);
+  assert.equal(sim.u32(0xa32ee780),settings);
+  assert.equal(call(0x6053ea69,{a0:settings,a1:track,d0:config},[0xf0,28]).pc,CALLER+7);
+  const dimensions=[sim.u32(config+120),sim.u32(config+124)];
+  const memoryBytes=sim.u32(track+12), streamBufferBytes=sim.u32(config+32);
+  assert.deepEqual(dimensions,[3840,encoderHeight]);
+  assert.deepEqual([memoryBytes,streamBufferBytes],[127926272,67108864]);
+  assert.equal(sim.u32(config+112),2397);
+
+  // Replay the receiver with an isolated, already opened driver handle.
+  const handleState=Buffer.alloc(64);
+  handleState.writeUInt32LE(config,12);
+  handleState.writeUInt32LE(1<<12,44);
+  handleState.writeUInt32LE(pending,52);
+  sim.write(handle,handleState);
+  const pointer=Buffer.alloc(4);
+  pointer.writeUInt32LE(handle);
+  sim.write(0xa32ee6b4,pointer);
+
+  const {id,bytes}=mailbox;
+  lab.hook_rt(0x6053fe29,(hle,regs)=>{
+    assert.deepEqual([regs.d0&65535,regs.d1,regs.a1],[signalId,0,3]);
+    sim.write(regs.a0,Uint8Array.of(1,0,0,0));
+    hle.finish(regs,{d0:0});
+  },'deliver modeled video mailbox signal');
+  let received;
+  lab.hook_rt(0x6053fdf5,(hle,regs)=>{
+    assert.equal(received,undefined);
+    assert.deepEqual([regs.d0&65535,regs.d1,regs.a1],[id,bytes.length,0]);
+    received=regs.a0;
+    sim.write(received,bytes);
+    hle.finish(regs,{d0:0});
+  },'deliver captured video envelope');
+  const locks=[];
+  for (const address of [0x6053fe5a,0x6053fe77]) lab.hook_rt(address,(hle,regs)=>{
+    locks.push([address,regs.d0&65535]);
+    hle.finish(regs,{d0:0});
+  },'model isolated encoder queue lock');
+  const allocations=[];
+  lab.hook_rt(0x600240ea,(hle,regs)=>{
+    allocations.push([regs.mdr,regs.d0]);
+    assert.ok(allocations.length<=2);
+    hle.finish(regs,{a0:allocations.length===1 ? input : command});
+  },'supply isolated driver input and command');
+  lab.hook_rt(0x6053c634,(hle,regs)=>hle.finish(regs),'skip encoder diagnostics');
+  lab.hook_rt(0x6004c404,(hle,regs)=>hle.finish(regs,{d0:3753,d1:0}),
+    'supply encoder clock sample');
+  for (const address of [0x60023f80,0x60535fc6]) lab.hook_rt(address,(_hle,regs)=>{
+    throw Error(`Unexpected encoder diagnostic at ${regs.mdr.toString(16)} for ${regs.a0.toString(16)} (${regs.d0})`);
+  },'fail on encoder diagnostic');
+  const send=call(0x6053ad55,{},[0,0],0x6053fc5b);
+  for (const address of [0x6053fe29,0x6053fdf5,0x6053fe5a,0x6053fe77,0x600240ea,0x6053c634,0x6004c404,
+    0x60023f80,0x60535fc6])
+    lab.hooks.delete(address);
+  assert.equal(send.pc,0x6053fc5b);
+  assert.equal(received,0xa32ed59c);
+  assert.deepEqual(sim.read(0xa32ed5f0,16),sim.read(received,16));
+  assert.deepEqual(locks.map(([routine])=>routine),[0x6053fe5a,0x6053fe77,0x6053fe5a,0x6053fe77]);
+  assert.deepEqual(locks.slice(0,2).map(([,lock])=>lock),[0xa00d,0xa00d]);
+  assert.equal(locks[2][1],locks[3][1]);
+  assert.deepEqual(allocations,[[0x60535022,28],[0x6053503d,48]]);
+  assert.deepEqual([0,4,8,12,16,20,24].map(offset=>sim.u32(input+offset)),
+    [0,planes[0],planes[2],0,planes[1],planes[2],0]);
+  assert.deepEqual([sim.u32(pending),sim.u32(pending+128)],[command,1]);
+  assert.deepEqual([sim.u32(command),sim.u32(command+28),sim.u32(command+40)],[input,1,4]);
+  assert.deepEqual([send.d0&65535,send.d1&65535,send.a1],[0x901c,0x9022,1]);
+  assert.deepEqual([0,4,8,12].map(offset=>sim.u32(send.a0+offset)),[handle,4,command,0]);
+  return {command:4,queue:send.d0&65535,signal:send.d1&65535,inputPlanes:planes,dimensions,
+    memoryBytes,streamBufferBytes};
+}
+
+function checkVideoSubmission(lab,call,plan,layout,address,codecDescriptor,encoderHeight) {
   const {sim}=lab;
   const input=DATA+275000, controls=input+336, frame=controls+64;
   const request=frame+64, envelope=request+32;
@@ -503,11 +596,11 @@ function checkVideoSubmission(lab,call,layout,address,codecDescriptor) {
     assert.ok(allocations.length<=2);
     hle.finish(regs,{a0:allocations.length===1 ? request : envelope});
   },'supply isolated video frame request and envelope');
-  let channel;
+  let mailbox;
   lab.hook_rt(0x60033c7b,(hle,regs)=>{
-    assert.equal(channel,undefined);
+    assert.equal(mailbox,undefined);
     assert.deepEqual([regs.d0&65535,regs.d1,regs.a0],[0xa01b,16,envelope]);
-    channel=regs.d0&65535;
+    mailbox={id:regs.d0&65535,bytes:sim.read(regs.a0,16)};
     hle.finish(regs,{d0:0});
   },'accept native video mailbox copy');
   const signal=call(0x6046f60c,{a0:frame,d0:0,d1:0},[0xf0,84],0x60035ee7);
@@ -522,12 +615,15 @@ function checkVideoSubmission(lab,call,layout,address,codecDescriptor) {
   assert.deepEqual([luma,chroma,pitchBytes],[address,address+layout.planeOffset,
     layout.pitch*(layout.codec ? 4/3 : 1)]);
   assert.equal(sim.read(flags,1)[0],6);
+  const encoder=plan.height<=2880
+    ? checkEncoderReceiver(lab,call,mailbox,signal.d0&65535,[luma,chroma,pitchBytes],plan.codec,encoderHeight)
+    : undefined;
   call(0x604707e2,{d0:address,d1:2},[0xe0,28]);
   assert.equal(sim.read(flags,1)[0],4);
-  return {channel,signal:signal.d0&65535,packet:0x1005,pitchBytes,luma,chroma};
+  return {channel:mailbox.id,signal:signal.d0&65535,packet:0x1005,pitchBytes,luma,chroma,encoder};
 }
 
-function experimentImage(plan, resizeWorkspace, stockVideoLayout) {
+function experimentImage(plan, resizeWorkspace, stockVideoLayout, stockEncoderGeometry) {
   const {width,height,codec,pitch,planeOffset,stride,count}=plan;
   const rom=Buffer.from(loadImage());
   const replace=(...args)=>replaceOperand(rom,...args);
@@ -561,8 +657,10 @@ function experimentImage(plan, resizeWorkspace, stockVideoLayout) {
   }
   replace(0x60470673,[0xfc,0xcf],17003520,stride,4);
   replace(0x604706ad,[0x80],9,count,1);
-  replace(0x6053e7bd,[0x2c],3840,width,2);
-  replace(0x6053e7c3,[0x2c],2160,height,2);
+  if (!stockEncoderGeometry) {
+    replace(0x6053e7bd,[0x2c],3840,width,2);
+    replace(0x6053e7c3,[0x2c],2160,height,2);
+  }
   if (resizeWorkspace) {
     // Keep the requested size and the size recorded for the worker aligned.
     replace(0x60465a89,[0xfc,0xcd],stockWorkspaceBytes,trialWorkspaceBytes,4);
@@ -573,9 +671,10 @@ function experimentImage(plan, resizeWorkspace, stockVideoLayout) {
 
 function check(plan, {rejected=false,alternateRoute=false,resizeWorkspace=false,
   completeAuxiliary=true,completeMovie=true,enableRecorder=false,initializeOutputPool=false,
-  stockVideoLayout=false}={}) {
+  stockVideoLayout=false,stockEncoderGeometry=false}={}) {
   const {width,height,codec,pitch,planeOffset,stride,count,candidate}=plan;
-  const lab=new HLE({rom:candidate ? experimentImage(plan,resizeWorkspace,stockVideoLayout) : loadImage(),createHash});
+  const lab=new HLE({rom:candidate ? experimentImage(plan,resizeWorkspace,stockVideoLayout,stockEncoderGeometry)
+    : loadImage(),createHash});
   const {sim}=lab;
   lab.install_base_stubs();
   const call=(pc,regs,frame,stop)=>lab.call(pc-base+0x50000000,regs,null,frame,
@@ -863,11 +962,13 @@ function check(plan, {rejected=false,alternateRoute=false,resizeWorkspace=false,
       workerCodec:sim.read(sim.u32(worker+256)+13,1)[0]};
     assert.equal(handoff.workerCodec,codec);
     const videoLayout=stockVideoLayout ? framePlan(3840,2160,codec) : plan;
-    const videoSubmission=checkVideoSubmission(lab,call,videoLayout,slots[0],sim.u32(worker+256));
+    const encoderHeight=stockEncoderGeometry ? 2160 : height;
+    const videoSubmission=checkVideoSubmission(lab,call,plan,videoLayout,slots[0],sim.u32(worker+256),encoderHeight);
     if (stockVideoLayout) {
       assert.ok(videoSubmission.chroma<slots[0]+planeOffset);
       return {codec,width,height,plannedChroma:slots[0]+planeOffset,videoSubmission};
     }
+    if (stockEncoderGeometry) return {codec,width,height,videoSubmission};
     if (width===5184 && codec===0) {
       // Replay the old pitch through the same stock descriptor converter.
       const unaligned=Buffer.from(sim.read(rec+1832,76));
@@ -1080,7 +1181,7 @@ function checkProcessingPool(bytes,count) {
   }
 }
 
-const stock=[],rejected=[],trial=[],backend=[],resizedBackend=[],videoLayoutControls=[];
+const stock=[],rejected=[],trial=[],backend=[],resizedBackend=[],videoLayoutControls=[],encoderGeometryControls=[];
 for (const codec of [0,1]) {
   stock.push(check(framePlan(3840,2160,codec)));
   rejected.push(check(framePlan(3840,2160,codec),{rejected:true}));
@@ -1089,6 +1190,7 @@ for (const codec of [0,1]) {
     trial.push(check(plan));
     videoLayoutControls.push(check(plan,{stockVideoLayout:true}));
   }
+  encoderGeometryControls.push(check(framePlan(3840,2880,codec),{stockEncoderGeometry:true}));
   for (const [width,height] of [[3840,2160],[3840,2880],[5184,3888]])
     backend.push(check(framePlan(width,height,codec),{alternateRoute:true}));
   for (const [width,height] of [[3840,2880],[5184,3888]])
@@ -1117,4 +1219,4 @@ const processing=[
   checkProcessingPool(2*sampleCount,Math.floor((smallPoolStart-processingStart)/(2*sampleCount))),
 ];
 console.log(JSON.stringify({stock,rejected,trial,backend,resizedBackend,unsignaledBackend,unsignaledMovie,recorderTrial,
-  initializedRecorderTrial,videoLayoutControls,processing},null,2));
+  initializedRecorderTrial,videoLayoutControls,encoderGeometryControls,processing},null,2));

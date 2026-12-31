@@ -101,9 +101,11 @@ failure. A separate video submission replay shows that the native
 frame packet still uses UHD offsets when the preceding stages have
 larger 4:3 buffers. Adjusting the packet's pitch and chroma offset in
 the emulator brings it into agreement with the buffers for both sizes
-and codecs. The test reaches the encoder mailbox and stops before the
-receiver runs. Encoded pixel output and full-height capture remain
-unverified.
+and codecs. At 3840×2880, the receiver copies the supplied plane
+addresses and pitch into a native encoder input command for both
+codecs. It queues that command even when the separate encoder setup
+still specifies 3840×2160. The 5184×3888 test stops at the sender.
+Encoded pixel output and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
@@ -116,6 +118,7 @@ unverified.
 [Movie completion handoff](../../research/notes/2026-12-30-open-gate-movie-completion-handoff.md)
 [Recorder output pool](../../research/notes/2026-12-31-open-gate-recorder-output-pool.md)
 [Video submission layout](../../research/notes/2026-12-31-open-gate-video-submission-layout.md)
+[Video mailbox receiver](../../research/notes/2026-12-31-open-gate-video-mailbox-receiver.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 
