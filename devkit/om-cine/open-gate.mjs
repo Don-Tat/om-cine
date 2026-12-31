@@ -10,7 +10,7 @@ if (!dir) throw Error('Expected the pinned om-emu emu directory');
 process.env.OM_EMU_MODEL='E147';
 const root=pathToFileURL(resolve(dir)+'/');
 const {loadImage,ORIGINAL}=await import(new URL('checks/lib/env.mjs',root));
-const {HLE,DATA,CALLER,malloc}=await import(new URL('src/lab/hle.mjs',root));
+const {HLE,DATA,CALLER,ISR_CALLER,ISR_SP,malloc}=await import(new URL('src/lab/hle.mjs',root));
 const lock=JSON.parse(readFileSync(new URL('UPSTREAM.lock.json',import.meta.url)));
 assert.equal(createHash('sha256').update(readFileSync(ORIGINAL)).digest('hex'),lock.firmware.MAIN_SHA);
 
@@ -23,7 +23,7 @@ const allocationFailure=40199;
 const workspacePool=0xa31f95e8, workspaceStart=0xbfb00000;
 const stockWorkspaceBytes=177152, trialWorkspaceBytes=191360;
 const processorBase=0x9c500000, labStub=0x89900000;
-const clockWrite=0x604a1ab6, processorStop=0x6053024a;
+const clockWrite=0x604a1ab6, nextProcessorWrite=0x604a2b97;
 
 function replaceOperand(rom,address,opcode,oldValue,newValue,bytes) {
   const offset=address-base;
@@ -59,7 +59,7 @@ function initializeWorkspacePool(lab,call) {
   return {pageBytes,end};
 }
 
-function checkWorkspaceReuse(call,sim,first,count,bytes,poolEnd) {
+function checkWorkspaceReuse(call,sim,first,count,bytes,poolEnd,firstReleased) {
   const pointer=DATA+270000;
   const allocate=()=>{
     const result=call(0x60465a73,{a0:pointer,d0:1},[0xe0,56]);
@@ -72,6 +72,7 @@ function checkWorkspaceReuse(call,sim,first,count,bytes,poolEnd) {
     assert.equal(result.pc,CALLER+7);
     assert.equal(result.d0&65535,0);
   };
+  if (firstReleased) assert.equal(allocate(),first);
   const held=[first,...Array.from({length:count-1},allocate)];
   const reservedBytes=held[1]-first;
   assert.ok(reservedBytes>=bytes);
@@ -83,12 +84,13 @@ function checkWorkspaceReuse(call,sim,first,count,bytes,poolEnd) {
   return reservedBytes;
 }
 
-function observeProcessor(lab) {
+function observeProcessor(lab, completeAuxiliary, development) {
   const {sim}=lab;
   assert.equal(sim.u32(labStub),0x42555453);
-  const registers=[0x98800344,0x98800364,0x9c500004,0x9c50000c,0x9c500018,0x9c50002c,
-    0x9c500040,0x9c500048,0x9c500074].map(address=>[address,4]);
-  registers.push([processorBase+0x400,4],[processorBase+0x418,852],[processorBase+0x3000,4096]);
+  const registers=[0x98800344,0x98800364,0x98800394,0x988003b4,0x9c500004,0x9c500008,0x9c50000c,
+    0x9c500018,0x9c500020,0x9c50002c,0x9c500040,0x9c500044,0x9c500048,0x9c50004c,
+    0x9c500060,0x9c500070,0x9c500074].map(address=>[address,4]);
+  registers.push([processorBase+0x400,4],[processorBase+0x418,852],[processorBase+0x770,4],[processorBase+0x3000,4096]);
   const entries=Buffer.alloc(registers.length*12);
   for (const [i,[address,size]] of registers.entries()) {
     entries.writeUInt32LE(address,i*12);
@@ -114,7 +116,69 @@ function observeProcessor(lab) {
     sim.run([],true);
   },'observe native processor register transfer');
 
-  return regions=>{
+  const event=290, mask=0x80000000, timeout=1000;
+  const posts=[], waitResults=[], auxiliaryResults=[], nextStages=[];
+  const presetTable=labStub+0x400;
+  if (completeAuxiliary) lab.hook_rt(0x6004cd97,(hle,regs)=>{
+    posts.push([regs.d0,regs.d1>>>0]);
+    hle.finish(regs,{d0:0});
+  },'model native completion event post');
+  lab.hook_rt(0x60038ea5,(hle,regs)=>{
+    assert.equal(regs.mdr,0x604b0192);
+    assert.deepEqual([regs.d0,regs.d1>>>0,regs.a1,sim.u32(regs.sp+44)],[event,mask,1,timeout]);
+    assert.equal(sim.u32(0x98800344),0x20000);
+    assert.equal(sim.u32(0x98800364),8);
+    assert.deepEqual([0x18,0x20,0x2c].map(offset=>sim.u32(processorBase+offset)),[1,0,1]);
+    if (!completeAuxiliary) {
+      sim.run([],true);
+      return;
+    }
+
+    // Give the stock interrupt handler a device done bit with write-one-to-clear
+    // semantics. Run its body on the separate emulator interrupt stack.
+    const preset=Buffer.alloc(16);
+    preset.writeUInt32LE(processorBase+0x20);
+    preset.writeUInt32LE(1,4);
+    preset.writeUInt32LE(3,12);
+    assert.ok(sim.read(presetTable,preset.length).every(byte=>byte===0));
+    sim.write(presetTable,preset);
+    const result=hle.call(0x604ada06-base+0x50000000,{},null,[0xf0,24],50000,null,[ISR_CALLER,ISR_SP]);
+    assert.equal(result.pc,ISR_CALLER+7);
+    assert.deepEqual(posts,[[event,mask]]);
+    assert.deepEqual([0x20,0x2c].map(offset=>sim.u32(processorBase+offset)),[0,0]);
+    sim.write(presetTable,Buffer.alloc(preset.length));
+    const signaled=Buffer.alloc(4);
+    signaled.writeUInt32LE(mask);
+    sim.write(regs.a0,signaled);
+    hle.finish(regs,{d0:0});
+  },'dispatch modeled completion through the native interrupt handler');
+  lab.hook_rt(0x604b0192,({sim},regs)=>{
+    waitResults.push(regs.d0|0);
+    sim.run([],true);
+  },'observe auxiliary wait return');
+  lab.hook_rt(0x604ca1ed,({sim},regs)=>{
+    auxiliaryResults.push(regs.d2&65535);
+    sim.run([],true);
+  },'observe auxiliary callback status');
+  lab.hook_rt(0x604cb3b4,({sim},regs)=>{
+    assert.equal(regs.a0>>>0,development);
+    nextStages.push('callback');
+    sim.run([],true);
+  },'observe third development callback');
+  lab.hook_rt(0x604b5d3e,({sim},regs)=>{
+    assert.equal(regs.mdr,0x604cac36);
+    assert.equal(regs.a0>>>0,development);
+    assert.deepEqual([regs.d0,regs.a1],[1,0]);
+    nextStages.push('request');
+    sim.run([],true);
+  },'observe subsequent imaging request');
+  lab.hook_rt(0x604b5e26,({sim},regs)=>{
+    assert.equal(regs.d0,23);
+    nextStages.push('dispatch');
+    sim.run([],true);
+  },'observe subsequent imaging command');
+
+  return (regions,developed)=>{
     assert.equal(transfers.length,1);
     const [mode,parameters,table]=transfers[0];
     assert.equal(mode.readUInt32LE(0),1);
@@ -126,17 +190,23 @@ function observeProcessor(lab) {
       assert.deepEqual(sim.read(address,expected.length),new Uint8Array(expected));
       for (let i=0;i<expected.length;i+=4) assert.ok(writes.has(address+i));
     }
-    assert.equal(sim.u32(0x98800344),0x20000);
-    assert.equal(sim.u32(0x98800364),8);
     assert.equal(sim.u32(processorBase+0x18),1);
+    assert.deepEqual([0x98800394,0x988003b4,processorBase+8].map(address=>sim.u32(address)),[0x20000,8,1]);
     assert.ok(writes.has(processorBase+0x18));
-    assert.ok(!writes.has(processorBase+0x20));
-    lab.hooks.delete(0x605302d5);
+    assert.ok(writes.has(processorBase+0x20));
+    assert.deepEqual(waitResults,completeAuxiliary ? [0] : [-25]);
+    assert.deepEqual(auxiliaryResults,completeAuxiliary ? [0] : [40648]);
+    assert.deepEqual(nextStages,completeAuxiliary ? ['callback','request','dispatch'] : []);
+    if (!completeAuxiliary) assert.equal(developed.d0&65535,0);
+    for (const address of [0x605302d5,0x6004cd97,0x60038ea5,0x604b0192,0x604ca1ed,0x604cb3b4,
+      0x604b5d3e,0x604b5e26]) lab.hooks.delete(address);
     sim.m.setMmioTrace(null);
     sim.write(allowTable,Buffer.alloc(entries.length));
     const registerHash=createHash('sha256').update(mode).update(parameters).update(table).digest('hex');
+    const completion={modeled:completeAuxiliary,waitStatus:waitResults[0],auxiliaryStatus:auxiliaryResults[0]};
+    const nextImaging=completeAuxiliary ? {command:23,register:0x9c20000c,value:developed.d0>>>0} : null;
     return {configurationWords:(mode.length+parameters.length)/4,tableWords:table.length/4,firstRegion,
-      startRegister:processorBase+0x18,registerHash};
+      startRegister:processorBase+0x18,registerHash,completion,nextImaging};
   };
 }
 
@@ -187,7 +257,7 @@ function experimentImage(plan, resizeWorkspace) {
   return rom;
 }
 
-function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=false}={}) {
+function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=false, completeAuxiliary=true}={}) {
   const {width,height,codec,pitch,planeOffset,stride,count,candidate}=plan;
   const lab=new HLE({rom:candidate ? experimentImage(plan,resizeWorkspace) : loadImage(),createHash});
   const {sim}=lab;
@@ -393,8 +463,11 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
       }
       sim.run([],true);
     },'observe route 2 buffer command');
-    const finishProcessor=alternateRoute && (!candidate || resizeWorkspace) ? observeProcessor(lab) : null;
-    const stop=alternateRoute ? (finishProcessor ? processorStop : clockWrite) : engineReturn;
+    const finishProcessor=alternateRoute && (!candidate || resizeWorkspace)
+      ? observeProcessor(lab,completeAuxiliary,development) : null;
+    let stop=engineReturn;
+    if (alternateRoute) stop=clockWrite;
+    if (finishProcessor) stop=completeAuxiliary ? nextProcessorWrite : CALLER+7;
     const developed=call(0x60481ad6,{a0:envelope},[0x20,12],stop);
     assert.equal(developed.pc,stop);
     lab.hooks.delete(processingCall);
@@ -417,14 +490,14 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
       const sourceRegions=[476,560].map(offset=>[16,18].map(field=>half(copy+800+offset+field)));
       assert.deepEqual(regions,sourceRegions);
       assert.deepEqual(regions,candidate ? [[43,31],[324,244]] : [[43,33],[123,68]]);
-      const processor=finishProcessor?.(regions);
+      const processor=finishProcessor?.(regions,developed);
       const [firstBytes,secondBytes]=regions.map(([columns,rows])=>Math.ceil(columns/64)*64*rows*2);
       assert.deepEqual(workspaceCommands,[
         {command:18,offset:0,bytes:firstBytes},
         {command:19,offset:firstBytes,bytes:secondBytes},
       ]);
       const workspaceEnd=workspaceCommands[1].offset+workspaceCommands[1].bytes;
-      const reservedBytes=checkWorkspaceReuse(call,sim,workspace,count,workspaceBytes,pool.end);
+      const reservedBytes=checkWorkspaceReuse(call,sim,workspace,count,workspaceBytes,pool.end,!completeAuxiliary);
       assert.equal(reservedBytes,Math.ceil(workspaceBytes/pool.pageBytes)*pool.pageBytes);
       assert.equal(workspaceEnd<=workspaceBytes,!candidate || resizeWorkspace);
       assert.equal(workspaceEnd<=reservedBytes,!candidate || resizeWorkspace);
@@ -660,10 +733,14 @@ for (const codec of [0,1]) {
     resizedBackend.push(check(framePlan(width,height,codec),{alternateRoute:true,resizeWorkspace:true}));
 }
 const uhdProcessor=backend.filter(row=>row.height===2160).map(row=>row.processor.registerHash);
+const unsignaledBackend=check(framePlan(3840,2160,0),{alternateRoute:true,completeAuxiliary:false});
 const trialProcessor=resizedBackend.map(row=>row.processor.registerHash);
 assert.equal(new Set(uhdProcessor).size,1);
 assert.equal(new Set(trialProcessor).size,1);
 assert.notEqual(uhdProcessor[0],trialProcessor[0]);
+assert.equal(unsignaledBackend.processor.registerHash,uhdProcessor[0]);
+for (const row of [...backend.filter(row=>row.height===2160),...resizedBackend])
+  assert.equal(row.processor.nextImaging.value,row.height===2160 ? 0x980d1 : 0x982d1);
 // A sample-count estimate for geometry row 0. Final packing is unknown.
 const sampleCount=5360*3912;
 const processing=[
@@ -672,4 +749,4 @@ const processing=[
   checkProcessingPool(sampleCount,Math.floor((smallPoolStart-processingStart)/sampleCount)),
   checkProcessingPool(2*sampleCount,Math.floor((smallPoolStart-processingStart)/(2*sampleCount))),
 ];
-console.log(JSON.stringify({stock,rejected,trial,backend,resizedBackend,processing},null,2));
+console.log(JSON.stringify({stock,rejected,trial,backend,resizedBackend,unsignaledBackend,processing},null,2));

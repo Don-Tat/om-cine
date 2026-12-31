@@ -89,8 +89,11 @@ With that larger request the native pool reserves 283,392 bytes per
 workspace and keeps them clear of the recorder ring. For the resized
 cases, the emulator captures the auxiliary image processor's register
 image and start command. The register image matches across both 4:3
-sizes and codecs. Actual buffer packing, image output and full-height
-capture remain unverified.
+sizes and codecs. A modeled completion bit runs the stock interrupt
+handler, and the worker reaches a pending write to a second imaging
+device. That word differs between UHD and the 4:3 trials and matches
+across codecs within each size. Actual buffer packing, image output
+and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
@@ -98,6 +101,7 @@ capture remain unverified.
 [Alternate development workspace](../../research/notes/2026-12-30-open-gate-route-two-workspace.md)
 [Native workspace pool and resize](../../research/notes/2026-12-30-open-gate-workspace-pool.md)
 [Imaging register transfer](../../research/notes/2026-12-30-open-gate-imaging-register-transfer.md)
+[Auxiliary imaging completion](../../research/notes/2026-12-30-open-gate-auxiliary-imaging-completion.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 
