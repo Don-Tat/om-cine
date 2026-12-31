@@ -90,10 +90,11 @@ workspace and keeps them clear of the recorder ring. For the resized
 cases, the emulator captures the auxiliary image processor's register
 image and start command. The register image matches across both 4:3
 sizes and codecs. A modeled completion bit runs the stock interrupt
-handler, and the worker reaches a pending write to a second imaging
-device. That word differs between UHD and the 4:3 trials and matches
-across codecs within each size. Actual buffer packing, image output
-and full-height capture remain unverified.
+handler, and the worker programs a second imaging device. Its registers
+hold the requested full frame dimensions, the allocated processing and
+recorder addresses, and the expected byte pitch for each codec. The
+emulator captures the start write with a passive register file. Actual
+buffer packing, image output and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
@@ -102,6 +103,7 @@ and full-height capture remain unverified.
 [Native workspace pool and resize](../../research/notes/2026-12-30-open-gate-workspace-pool.md)
 [Imaging register transfer](../../research/notes/2026-12-30-open-gate-imaging-register-transfer.md)
 [Auxiliary imaging completion](../../research/notes/2026-12-30-open-gate-auxiliary-imaging-completion.md)
+[Full-frame movie registers](../../research/notes/2026-12-30-open-gate-full-frame-registers.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 

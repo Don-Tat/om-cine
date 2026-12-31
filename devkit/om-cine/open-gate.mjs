@@ -23,7 +23,7 @@ const allocationFailure=40199;
 const workspacePool=0xa31f95e8, workspaceStart=0xbfb00000;
 const stockWorkspaceBytes=177152, trialWorkspaceBytes=191360;
 const processorBase=0x9c500000, labStub=0x89900000;
-const clockWrite=0x604a1ab6, nextProcessorWrite=0x604a2b97;
+const clockWrite=0x604a1ab6;
 
 function replaceOperand(rom,address,opcode,oldValue,newValue,bytes) {
   const offset=address-base;
@@ -84,8 +84,52 @@ function checkWorkspaceReuse(call,sim,first,count,bytes,poolEnd,firstReleased) {
   return reservedBytes;
 }
 
-function observeProcessor(lab, completeAuxiliary, development) {
+function observeMoviePipeline(lab,frame,onStart) {
   const {sim}=lab;
+  const pipeline=sim.m.devices.imgpipe;
+  const {read,write}=pipeline;
+  const words=new Map();
+  let launch;
+  lab.hook_rt(0x604a2b97,({sim})=>{
+    assert.equal(words.size,0);
+    // Use a passive register file for the movie program. The emulator's
+    // image device can execute particular still-image programs only.
+    pipeline.read=()=>assert.fail('Unexpected read from the movie pipeline');
+    pipeline.write=(offset,value,size,debug)=>{
+      assert.ok(!debug && size===4 && offset%4===0 && offset>=0 && offset<0x70000);
+      words.set(offset,value>>>0);
+      if (offset===0xe8 && value===0x800000) {
+        assert.equal(launch,undefined);
+        assert.equal(words.get(0x1b4),value);
+        const sizeWord=words.get(0xc1a0);
+        assert.equal(sizeWord,frame.height*65536+frame.width);
+        const source=words.get(0xc150)*16;
+        const destinations=[0xc160,0xc174].map(register=>words.get(register)*16);
+        const pitchBytes=words.get(0x90ac)*16;
+        assert.equal(source,frame.source);
+        assert.deepEqual(destinations,[frame.destination,frame.destination+frame.planeOffset]);
+        assert.equal(pitchBytes*frame.height,frame.planeOffset);
+        launch={command:23,register:0x9c20000c,value:words.get(0xc),
+          startRegister:0x9c2000e8,startMask:value,dimensions:[sizeWord&65535,sizeWord>>>16],
+          source,destinations,pitchBytes,programmedWords:words.size};
+        onStart();
+      }
+    };
+    sim.run([],true);
+  },'observe the movie imaging program and start');
+  return ()=>{
+    pipeline.read=read;
+    pipeline.write=write;
+    lab.hooks.delete(0x604a2b97);
+    assert.ok(launch);
+    return launch;
+  };
+}
+
+function observeProcessor(lab, completeAuxiliary, development, frame) {
+  const {sim}=lab;
+  const nextStages=[];
+  const finishMoviePipeline=completeAuxiliary ? observeMoviePipeline(lab,frame,()=>nextStages.push('start')) : null;
   assert.equal(sim.u32(labStub),0x42555453);
   const registers=[0x98800344,0x98800364,0x98800394,0x988003b4,0x9c500004,0x9c500008,0x9c50000c,
     0x9c500018,0x9c500020,0x9c50002c,0x9c500040,0x9c500044,0x9c500048,0x9c50004c,
@@ -117,7 +161,8 @@ function observeProcessor(lab, completeAuxiliary, development) {
   },'observe native processor register transfer');
 
   const event=290, mask=0x80000000, timeout=1000;
-  const posts=[], waitResults=[], auxiliaryResults=[], nextStages=[];
+  const posts=[], waitResults=[], auxiliaryResults=[];
+  const movieWaitResults=[], movieResults=[], movieRequestResults=[];
   const presetTable=labStub+0x400;
   if (completeAuxiliary) lab.hook_rt(0x6004cd97,(hle,regs)=>{
     posts.push([regs.d0,regs.d1>>>0]);
@@ -126,6 +171,11 @@ function observeProcessor(lab, completeAuxiliary, development) {
   lab.hook_rt(0x60038ea5,(hle,regs)=>{
     assert.equal(regs.mdr,0x604b0192);
     assert.deepEqual([regs.d0,regs.d1>>>0,regs.a1,sim.u32(regs.sp+44)],[event,mask,1,timeout]);
+    if (nextStages.length) {
+      assert.deepEqual(nextStages,['callback','request','dispatch','start']);
+      sim.run([],true);
+      return;
+    }
     assert.equal(sim.u32(0x98800344),0x20000);
     assert.equal(sim.u32(0x98800364),8);
     assert.deepEqual([0x18,0x20,0x2c].map(offset=>sim.u32(processorBase+offset)),[1,0,1]);
@@ -153,11 +203,13 @@ function observeProcessor(lab, completeAuxiliary, development) {
     hle.finish(regs,{d0:0});
   },'dispatch modeled completion through the native interrupt handler');
   lab.hook_rt(0x604b0192,({sim},regs)=>{
-    waitResults.push(regs.d0|0);
+    const results=nextStages.length ? movieWaitResults : waitResults;
+    results.push(regs.d0|0);
     sim.run([],true);
   },'observe auxiliary wait return');
   lab.hook_rt(0x604ca1ed,({sim},regs)=>{
     auxiliaryResults.push(regs.d2&65535);
+    assert.deepEqual([0x98800394,0x988003b4,processorBase+8].map(address=>sim.u32(address)),[0x20000,8,1]);
     sim.run([],true);
   },'observe auxiliary callback status');
   lab.hook_rt(0x604cb3b4,({sim},regs)=>{
@@ -177,6 +229,14 @@ function observeProcessor(lab, completeAuxiliary, development) {
     nextStages.push('dispatch');
     sim.run([],true);
   },'observe subsequent imaging command');
+  lab.hook_rt(0x604b01e8,({sim},regs)=>{
+    if (nextStages.length) movieResults.push(regs.d0&65535);
+    sim.run([],true);
+  },'observe movie image pipeline wait status');
+  lab.hook_rt(0x604cac36,({sim},regs)=>{
+    movieRequestResults.push(regs.d0&65535);
+    sim.run([],true);
+  },'observe movie image request return');
 
   return (regions,developed)=>{
     assert.equal(transfers.length,1);
@@ -191,20 +251,23 @@ function observeProcessor(lab, completeAuxiliary, development) {
       for (let i=0;i<expected.length;i+=4) assert.ok(writes.has(address+i));
     }
     assert.equal(sim.u32(processorBase+0x18),1);
-    assert.deepEqual([0x98800394,0x988003b4,processorBase+8].map(address=>sim.u32(address)),[0x20000,8,1]);
     assert.ok(writes.has(processorBase+0x18));
     assert.ok(writes.has(processorBase+0x20));
     assert.deepEqual(waitResults,completeAuxiliary ? [0] : [-25]);
     assert.deepEqual(auxiliaryResults,completeAuxiliary ? [0] : [40648]);
-    assert.deepEqual(nextStages,completeAuxiliary ? ['callback','request','dispatch'] : []);
-    if (!completeAuxiliary) assert.equal(developed.d0&65535,0);
+    assert.deepEqual(nextStages,completeAuxiliary ? ['callback','request','dispatch','start'] : []);
+    assert.deepEqual(movieWaitResults,completeAuxiliary ? [-25] : []);
+    assert.deepEqual(movieResults,completeAuxiliary ? [40648] : []);
+    assert.deepEqual(movieRequestResults,completeAuxiliary ? [0] : []);
+    assert.equal(developed.d0&65535,0);
     for (const address of [0x605302d5,0x6004cd97,0x60038ea5,0x604b0192,0x604ca1ed,0x604cb3b4,
-      0x604b5d3e,0x604b5e26]) lab.hooks.delete(address);
+      0x604b5d3e,0x604b5e26,0x604b01e8,0x604cac36]) lab.hooks.delete(address);
     sim.m.setMmioTrace(null);
     sim.write(allowTable,Buffer.alloc(entries.length));
     const registerHash=createHash('sha256').update(mode).update(parameters).update(table).digest('hex');
     const completion={modeled:completeAuxiliary,waitStatus:waitResults[0],auxiliaryStatus:auxiliaryResults[0]};
-    const nextImaging=completeAuxiliary ? {command:23,register:0x9c20000c,value:developed.d0>>>0} : null;
+    const nextImaging=finishMoviePipeline ? {...finishMoviePipeline(),
+      waitStatus:movieWaitResults[0],imagingStatus:movieResults[0],requestStatus:movieRequestResults[0]} : null;
     return {configurationWords:(mode.length+parameters.length)/4,tableWords:table.length/4,firstRegion,
       startRegister:processorBase+0x18,registerHash,completion,nextImaging};
   };
@@ -464,10 +527,11 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
       sim.run([],true);
     },'observe route 2 buffer command');
     const finishProcessor=alternateRoute && (!candidate || resizeWorkspace)
-      ? observeProcessor(lab,completeAuxiliary,development) : null;
+      ? observeProcessor(lab,completeAuxiliary,development,
+        {width,height,planeOffset,source:processingBuffer,destination:slots[0]}) : null;
     let stop=engineReturn;
     if (alternateRoute) stop=clockWrite;
-    if (finishProcessor) stop=completeAuxiliary ? nextProcessorWrite : CALLER+7;
+    if (finishProcessor) stop=CALLER+7;
     const developed=call(0x60481ad6,{a0:envelope},[0x20,12],stop);
     assert.equal(developed.pc,stop);
     lab.hooks.delete(processingCall);
@@ -497,7 +561,7 @@ function check(plan, {rejected=false, alternateRoute=false, resizeWorkspace=fals
         {command:19,offset:firstBytes,bytes:secondBytes},
       ]);
       const workspaceEnd=workspaceCommands[1].offset+workspaceCommands[1].bytes;
-      const reservedBytes=checkWorkspaceReuse(call,sim,workspace,count,workspaceBytes,pool.end,!completeAuxiliary);
+      const reservedBytes=checkWorkspaceReuse(call,sim,workspace,count,workspaceBytes,pool.end,Boolean(finishProcessor));
       assert.equal(reservedBytes,Math.ceil(workspaceBytes/pool.pageBytes)*pool.pageBytes);
       assert.equal(workspaceEnd<=workspaceBytes,!candidate || resizeWorkspace);
       assert.equal(workspaceEnd<=reservedBytes,!candidate || resizeWorkspace);

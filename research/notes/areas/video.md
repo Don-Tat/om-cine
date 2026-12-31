@@ -21,6 +21,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Auxiliary imaging completion](../2026-12-30-open-gate-auxiliary-imaging-completion.md), emulator. A modeled done bit exercises the stock interrupt handler and releases the worker's wait via its own event. Both codecs and all three test sizes reach the first pending write to a second imaging device. The UHD AVC control without a done bit reports an internal failure and releases its workspace.
 
+- [Full-frame movie registers](../2026-12-30-open-gate-full-frame-registers.md), emulator. The second device receives the full dimensions, allocated processing and recorder buffer addresses and expected byte pitch for UHD and both 4:3 sizes. The firmware writes the start bit and reaches a second wait. The passive register file produces no image samples.
+
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.

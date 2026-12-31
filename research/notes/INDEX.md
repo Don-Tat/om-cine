@@ -7,11 +7,12 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (39), tone-colour (95), tooling (14), video (51)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (40), tone-colour (95), tooling (14), video (52)
 
 - 2026-12-30 emulator video,stock-reuse [The larger development workspace fits in the native pool](2026-12-30-open-gate-workspace-pool.md)
 - 2026-12-30 emulator video,stock-reuse [The alternate development route reaches a device clock write](2026-12-30-open-gate-route-two-workspace.md)
 - 2026-12-30 emulator video,stock-reuse [The alternate development path sends an auxiliary register image](2026-12-30-open-gate-imaging-register-transfer.md)
+- 2026-12-30 emulator video,stock-reuse [The movie pipeline programs both 4:3 frame sizes](2026-12-30-open-gate-full-frame-registers.md)
 - 2026-12-30 emulator video,stock-reuse [The native frame worker receives both trial dimensions](2026-12-30-open-gate-frame-worker-handoff.md)
 - 2026-12-30 emulator video,stock-reuse [The development converter rounds the full-size AVC pitch up](2026-12-30-open-gate-development-context.md)
 - 2026-12-30 emulator video,stock-reuse [The stock completion handler lets the movie worker reach a second imaging device](2026-12-30-open-gate-auxiliary-imaging-completion.md)
