@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-30
+through: 2026-12-31
 ---
 
 # Stock routines and assets we can reuse
@@ -261,6 +261,8 @@ E147 auxiliary imaging completion (isolated emulator). 0x604ae1d8 registers hand
 E147 full-frame movie pipeline (isolated emulator). 0x604a2b97 writes the initial mask for the device at 0x9c200000. 0x604a440e writes addresses at 0x9c20c150, 0x9c20c160 and 0x9c20c174 and frame size at 0x9c20c1a0 using d2 and a1. 0x604a43f6 writes the pitch to 0x9c2090ac using d2 and a3. 0x604a326e and 0x604a32da write d0 to 0x9c2001b4 and 0x9c2000e8. The second wait's status is visible in d0 at 0x604b0192 and 0x604b01e8, and the outer request returns at 0x604cac36. [Register layouts and waits](../2026-12-30-open-gate-full-frame-registers.md).
 
 E147 movie completion handoff (isolated emulator). 0x604ae0f6 registers interrupt 291 handler 0x604ad7c5, whose body is at 0x604ad7ca. It checks 0x9c200128 against 0x9c2001b4 and 0x9c20c07c against 0x9c20c078 before posting the completion event. Sender 0x60481bec takes a0 job and d0 route and sends at 0x60481c78. Receiver 0x604810a8 takes a0 envelope and dispatches through 0x6065a948 to 0x604816b9. Eligibility is visible in d0 at 0x604817d5. Buffer reservation 0x6045d2ec takes a0 request and d0 selector, with the caller result at 0x604814d3. 0x60024018 frees the completion copy in a0. [Call frames, queue and release checks](../2026-12-30-open-gate-movie-completion-handoff.md).
+
+E147 recorder output pool (isolated emulator). Pool map 0x606e26e0 points to control 0xa31f9d74. Fragment 0x60543427 in startup 0x6054336a calls 0x6053fe94 to set up pool 41, pausing at 0x60543446. Recorder requests at 0x604814f4 and 0x6048156c allocate message records, then send at 0x60481604 and 0x6048167a. Task 0x6048b2b0 uses initializer 0x6048b578 and handler 0x6048b2f7, with receiver body 0x6048b2fc. The missing work buffer is visible in d2 at 0x6047469c. 0x60474579 reserves and 0x60474622 releases from the pool. Task 0x604806ca selects a different queue through 0x6004363c for argument 3. [Pool layout and message checks](../2026-12-31-open-gate-recorder-output-pool.md).
 
 E147 full-ring cleanup (isolated emulator). At 0x6046d12f the picker returns d0 address before the record write. The harness can take the error path at 0x6046d3cc with d3 status. The caller fragment starts at 0x604829be, status is visible at 0x604829ce, and 0x6047e519 takes a0 job and returns cleanup status. The ring release call is at 0x60482af6, and stop is 0x60482afd. 0x600213f3 takes a diagnostic byte in d0. [Guard, frames and clobbers](../2026-12-29-open-gate-full-ring-cleanup.md)
 

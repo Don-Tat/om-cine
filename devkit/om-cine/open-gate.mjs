@@ -301,17 +301,97 @@ function observeProcessor(lab, completeAuxiliary, development, frame, completeMo
   };
 }
 
-function checkMovieCompletion(lab,call,envelope,completedCopy,plan,output,workspace,enableRecorder) {
+function initializeRecorderOutputPool(sim,call) {
+  const control=sim.u32(0x606e26e4);
+  assert.equal(sim.u32(0x606e26e0)&65535,41);
+  assert.equal(control,0xa31f9d74);
+  assert.equal(sim.u32(control+8),0);
+  const initialized=call(0x60543427,{},[0,8],0x60543446);
+  assert.equal(initialized.pc,0x60543446);
+  const start=sim.u32(control);
+  const pageBytes=sim.u32(control+8);
+  const pages=sim.u32(control+16)&65535;
+  assert.deepEqual([start,pageBytes,pages],[0x7f912a00,44800,4096]);
+  const end=start+pageBytes*pages;
+  assert.equal(sim.u32(control+4)+pageBytes,end);
+  return {start,end,pageBytes,pages};
+}
+
+function checkRecorderPost(lab,call,messages,addresses) {
+  const {sim}=lab;
+  assert.equal(sim.u32(0x6065a784+5*4),0x6048b2f7);
+  const post=DATA+320000, payload=post+32, receive=post+48;
+  const state=Buffer.alloc(20);
+  state.writeUInt16LE(0x200f);
+  state.writeUInt32LE(payload,8);
+  state.writeUInt32LE(receive,12);
+  state.writeUInt32LE(0xa32e9220,16);
+  const queueItem=Buffer.alloc(8);
+  queueItem.writeUInt32LE(payload,4);
+  sim.write(receive,queueItem);
+
+  const freed=[], releases=[], missingBuffer=[];
+  lab.hook_rt(0x60024018,(hle,regs)=>{
+    assert.equal(regs.mdr,0x6048b534);
+    freed.push(regs.a0>>>0);
+    hle.finish(regs);
+  },'release the isolated image-post messages');
+  lab.hook_rt(0x60474622,({sim},regs)=>{
+    assert.deepEqual([regs.a0,regs.a1],[1,3]);
+    releases.push(regs.d1>>>0);
+    sim.run([],true);
+  },'observe native image-post buffer release');
+  lab.hook_rt(0x6047469c,({sim},regs)=>{
+    missingBuffer.push(regs.d2>>>0);
+    sim.run([],true);
+  },'observe the missing image-post buffer');
+  assert.equal(call(0x6048b578,{},[0,4]).pc,CALLER+7);
+  const statuses=messages.map(message=>{
+    state.writeUInt32LE(message.readUInt32LE(8),4);
+    sim.write(post,state);
+    sim.write(payload,message);
+    const result=call(0x6048b2fc,{a0:post},[0xb0,40]);
+    assert.equal(result.pc,CALLER+7);
+    return result.d0&65535;
+  });
+  assert.deepEqual(statuses,[allocationFailure,0]);
+  assert.deepEqual(missingBuffer,[0]);
+  assert.deepEqual(freed,messages.map(message=>message.readUInt32LE(12)));
+  assert.deepEqual(releases,[addresses[1],addresses[0]]);
+  for (const address of [0x60024018,0x60474622,0x6047469c]) lab.hooks.delete(address);
+
+  // Confirm the stock allocator can reclaim both regions after the post worker's release.
+  const resultPtr=post+96;
+  for (const [index,address] of addresses.entries()) {
+    const allocate=call(0x60474579,{a0:resultPtr,a1:3,d0:index,d1:1},[0xf0,60]);
+    assert.equal(allocate.d0&65535,0);
+    assert.equal(sim.u32(resultPtr),address);
+  }
+  for (const [index,address] of addresses.entries()) {
+    const release=call(0x60474622,{a0:1,a1:3,d0:index,d1:address},[0xf0,60]);
+    assert.equal(release.d0&65535,0);
+  }
+  return {queue:0x200f,commands:[1,2],statuses,bufferAddresses:addresses,releasedAndReused:true};
+}
+
+function checkMovieCompletion(lab,call,envelope,completedCopy,plan,output,workspace,enableRecorder,initializeOutputPool) {
   const {sim}=lab;
   if (enableRecorder) {
     assert.equal(sim.read(completedCopy+370,1)[0],0);
     sim.write(completedCopy+370,Uint8Array.of(2));
   }
+  const pool=initializeOutputPool ? initializeRecorderOutputPool(sim,call) : null;
   const decoder=0x604816b9;
   assert.equal(sim.u32(0x6065a784+9*4),0x604810a3);
   assert.equal(sim.u32(0x6065a948),decoder);
   let received=0, freed=0;
   const readiness=[], outputBufferRequests=[], outputBufferStatus=[], replies=[];
+  const posts=[], allocations=[];
+  const firstPost=DATA+300000, cleanupPost=DATA+317000;
+  if (pool) lab.hook_rt(0x60023fe6,(hle,regs)=>{
+    allocations.push([regs.mdr,regs.d0]);
+    hle.finish(regs,{a0:regs.mdr===0x604814fb ? firstPost : cleanupPost});
+  },'supply distinct image-post allocations');
   lab.hook_rt(decoder,({sim},regs)=>{
     assert.equal(sim.u32(sim.u32(regs.a0+4)+12),completedCopy);
     const record=completedCopy+800;
@@ -337,9 +417,15 @@ function checkMovieCompletion(lab,call,envelope,completedCopy,plan,output,worksp
     sim.run([],true);
   },'observe the recorder output buffer request');
   lab.hook_rt(0x6004d171,(hle,regs)=>{
-    assert.deepEqual([regs.d0,regs.d1,regs.mdr,sim.u32(regs.a0+4)],[0x2002,0,0x6047367c,12]);
     const payload=sim.u32(regs.a0);
-    replies.push([0,4,8].map(offset=>sim.u32(payload+offset)));
+    if (regs.d0===0x200f) {
+      assert.ok(pool);
+      assert.deepEqual([regs.d1>>>0,regs.mdr,sim.u32(regs.a0+4)],[0xffffffff,0x6047367c,16]);
+      posts.push(Buffer.from(sim.read(payload,16)));
+    } else {
+      assert.deepEqual([regs.d0,regs.d1,regs.mdr,sim.u32(regs.a0+4)],[0x2002,0,0x6047367c,12]);
+      replies.push([0,4,8].map(offset=>sim.u32(payload+offset)));
+    }
     hle.finish(regs,{d0:0});
   },'receive the recorder completion reply');
   lab.hook_rt(0x60024018,(hle,regs)=>{
@@ -353,14 +439,28 @@ function checkMovieCompletion(lab,call,envelope,completedCopy,plan,output,worksp
   assert.equal(receiver.d0&65535,0);
   assert.deepEqual([received,freed],[1,1]);
   assert.deepEqual(readiness,enableRecorder ? [0] : [44]);
-  assert.deepEqual(outputBufferRequests,enableRecorder ? [{bytes:739264,pool:41}] : []);
-  assert.deepEqual(outputBufferStatus,enableRecorder ? [allocationFailure] : []);
+  const expectedRequests=enableRecorder ? [{bytes:739264,pool:41}] : [];
+  if (pool) expectedRequests.push({bytes:2580480,pool:41});
+  assert.deepEqual(outputBufferRequests,expectedRequests);
+  assert.deepEqual(outputBufferStatus,enableRecorder ? [pool ? 0 : allocationFailure] : []);
   assert.deepEqual(replies,[[workspace,49,0]]);
   assert.equal(sim.read(flags,1)[0],0);
-  for (const address of [decoder,0x604817d5,0x604814d3,0x6045d2ec,0x6004d171,0x60024018]) lab.hooks.delete(address);
+  for (const address of [decoder,0x604817d5,0x604814d3,0x6045d2ec,0x6004d171,0x60024018,0x60023fe6]) lab.hooks.delete(address);
+  let imagePost;
+  if (pool) {
+    assert.deepEqual(allocations,[[0x604814fb,16448],[0x60481573,28]]);
+    assert.deepEqual(posts.map(message=>[0,4,8,12].map(offset=>message.readUInt32LE(offset))),
+      [[0x2002,0,1,firstPost],[0x2017,0,2,cleanupPost]]);
+    const addresses=[sim.u32(firstPost+12),sim.u32(firstPost+16)];
+    assert.deepEqual([sim.u32(cleanupPost+8),sim.u32(cleanupPost+4)],addresses);
+    const reserved=expectedRequests.map(request=>Math.ceil(request.bytes/pool.pageBytes)*pool.pageBytes);
+    assert.ok(addresses[1]>=pool.start && addresses[1]+reserved[1]<=addresses[0]);
+    assert.ok(addresses[0]+reserved[0]<=pool.end);
+    imagePost=checkRecorderPost(lab,call,posts,addresses);
+  }
   return {queue:0x2018,decoder,dimensions:[plan.width,plan.height],eligibilityResult:readiness[0],
     outputBufferRequest:outputBufferRequests[0]??null,outputBufferStatus:outputBufferStatus[0]??null,
-    replyQueue:0x2002,replyCommand:49};
+    replyQueue:0x2002,replyCommand:49,outputPool:pool,imagePost};
 }
 
 function framePlan(width,height,codec) {
@@ -411,7 +511,7 @@ function experimentImage(plan, resizeWorkspace) {
 }
 
 function check(plan, {rejected=false,alternateRoute=false,resizeWorkspace=false,
-  completeAuxiliary=true,completeMovie=true,enableRecorder=false}={}) {
+  completeAuxiliary=true,completeMovie=true,enableRecorder=false,initializeOutputPool=false}={}) {
   const {width,height,codec,pitch,planeOffset,stride,count,candidate}=plan;
   const lab=new HLE({rom:candidate ? experimentImage(plan,resizeWorkspace) : loadImage(),createHash});
   const {sim}=lab;
@@ -683,7 +783,8 @@ function check(plan, {rejected=false,alternateRoute=false,resizeWorkspace=false,
         delivery.writeUInt16LE(0x2018);
         delivery.writeUInt32LE(completedMessage.readUInt32LE(8),4);
         sim.write(envelope,delivery);
-        recorder=checkMovieCompletion(lab,call,envelope,completedCopy,plan,slots[0],workspace,enableRecorder);
+        recorder=checkMovieCompletion(lab,call,envelope,completedCopy,plan,slots[0],workspace,enableRecorder,
+          initializeOutputPool);
       }
       lab.hooks.delete(0x600213f3);
       const reservedBytes=checkWorkspaceReuse(call,sim,workspace,count,workspaceBytes,pool.end,Boolean(finishProcessor));
@@ -925,6 +1026,8 @@ const uhdProcessor=backend.filter(row=>row.height===2160).map(row=>row.processor
 const unsignaledBackend=check(framePlan(3840,2160,0),{alternateRoute:true,completeAuxiliary:false});
 const unsignaledMovie=check(framePlan(5184,3888,1),{alternateRoute:true,resizeWorkspace:true,completeMovie:false});
 const recorderTrial=check(framePlan(5184,3888,1),{alternateRoute:true,resizeWorkspace:true,enableRecorder:true});
+const initializedRecorderTrial=check(framePlan(5184,3888,1),{alternateRoute:true,resizeWorkspace:true,
+  enableRecorder:true,initializeOutputPool:true});
 const trialProcessor=resizedBackend.map(row=>row.processor.registerHash);
 assert.equal(new Set(uhdProcessor).size,1);
 assert.equal(new Set(trialProcessor).size,1);
@@ -942,4 +1045,4 @@ const processing=[
   checkProcessingPool(2*sampleCount,Math.floor((smallPoolStart-processingStart)/(2*sampleCount))),
 ];
 console.log(JSON.stringify({stock,rejected,trial,backend,resizedBackend,unsignaledBackend,unsignaledMovie,recorderTrial,
-  processing},null,2));
+  initializedRecorderTrial,processing},null,2));

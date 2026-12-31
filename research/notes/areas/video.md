@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-30
+through: 2026-12-31
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -24,6 +24,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - [Full-frame movie registers](../2026-12-30-open-gate-full-frame-registers.md), emulator. The second device receives the full dimensions, allocated processing and recorder buffer addresses and expected byte pitch for UHD and both 4:3 sizes. The firmware writes the start bit and reaches a second wait. The passive register file produces no image samples.
 
 - [Movie completion handoff](../2026-12-30-open-gate-movie-completion-handoff.md), emulator. A modeled completion runs the stock interrupt and the recorder consumes the resulting descriptor for all six cases. The isolated recording branch for full-size HEVC requests 739,264 bytes from pool 41 and receives an allocation failure.
+
+- [Recorder output pool](../2026-12-31-open-gate-recorder-output-pool.md), emulator. The startup fragment for pool 41 lets the same full-size HEVC replay reserve both output buffers. The image-post task handles the messages and returns both buffers to the native allocator after a separate working-buffer failure.
 
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
