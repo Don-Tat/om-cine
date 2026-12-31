@@ -27,6 +27,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Recorder output pool](../2026-12-31-open-gate-recorder-output-pool.md), emulator. The startup fragment for pool 41 lets the same full-size HEVC replay reserve both output buffers. The image-post task handles the messages and returns both buffers to the native allocator after a separate working-buffer failure.
 
+- [Video submission layout](../2026-12-31-open-gate-video-submission-layout.md), emulator. For both codecs the stock video packet still uses UHD plane offsets with taller 4:3 buffers. Changing the submissions' pitch and offsets in a private emulator image matches both candidate buffer layouts at the mailbox boundary.
+
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.
@@ -47,7 +49,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Movie luminance replay](../2026-12-28-movie-native-luminance.md), emulator. The stock Natural and Muted luminance tables differ. The replay retains each table over 1,440 requests and applies it to private silent previews.
 
-- [Movie encoder size](../2026-12-28-movie-encoder-size.md), emulator. The stock setup maps movie selector 8 to 3840×2160 encode parameters on both codecs. The handoff from the enlarged processing job remains unverified.
+- [Movie encoder size](../2026-12-28-movie-encoder-size.md), emulator. The stock setup maps movie selector 8 to 3840×2160 encode parameters on both codecs. Encoder-side acceptance of enlarged frames remains unverified.
 
 - [Movie output buffer](../2026-12-28-movie-output-buffer.md), emulator. ID 1 returns 40197 in downstream size selection on both codecs. The four-slot movie pool refuses a fifth request and reuses a released slot.
 

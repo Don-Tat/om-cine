@@ -475,7 +475,59 @@ function framePlan(width,height,codec) {
   return {width,height,codec,pitch,planeOffset,stride,count,candidate};
 }
 
-function experimentImage(plan, resizeWorkspace) {
+function checkVideoSubmission(lab,call,layout,address,codecDescriptor) {
+  const {sim}=lab;
+  const input=DATA+275000, controls=input+336, frame=controls+64;
+  const request=frame+64, envelope=request+32;
+  const seed=Buffer.alloc(336);
+  seed.writeUInt32LE(address,12);
+  seed.writeUInt32LE(codecDescriptor,320);
+  sim.write(input,seed);
+  const settings=Buffer.alloc(64);
+  settings[0]=8;
+  settings.writeUInt16LE(24,6);
+  settings.writeUInt16LE(24,8);
+  sim.write(controls,settings);
+  sim.write(frame,Buffer.alloc(64));
+  sim.write(request,Buffer.alloc(48));
+
+  const prepared=call(0x6046f323,{a0:input,a1:controls,d0:frame},[0xf0,48]);
+  assert.equal(prepared.pc,CALLER+7);
+  assert.equal(prepared.d0,0);
+  assert.equal(sim.u32(frame),address);
+  assert.deepEqual([...sim.read(frame+18,5)],[8,0,0,0,layout.codec]);
+
+  const allocations=[];
+  lab.hook_rt(0x60024068,(hle,regs)=>{
+    allocations.push([regs.mdr,regs.d0]);
+    assert.ok(allocations.length<=2);
+    hle.finish(regs,{a0:allocations.length===1 ? request : envelope});
+  },'supply isolated video frame request and envelope');
+  let channel;
+  lab.hook_rt(0x60033c7b,(hle,regs)=>{
+    assert.equal(channel,undefined);
+    assert.deepEqual([regs.d0&65535,regs.d1,regs.a0],[0xa01b,16,envelope]);
+    channel=regs.d0&65535;
+    hle.finish(regs,{d0:0});
+  },'accept native video mailbox copy');
+  const signal=call(0x6046f60c,{a0:frame,d0:0,d1:0},[0xf0,84],0x60035ee7);
+  lab.hooks.delete(0x60024068);
+  lab.hooks.delete(0x60033c7b);
+  assert.equal(signal.pc,0x60035ee7);
+  assert.deepEqual([signal.d0&65535,signal.d1],[0xa016,1]);
+  assert.deepEqual(allocations,[[0x60475df9,32],[0x6047583a,16]]);
+  assert.deepEqual([0,4,8,12].map(offset=>sim.u32(envelope+offset)),[0x2004,24,0x1005,request]);
+  assert.equal(sim.u32(request+4),request+20);
+  const luma=sim.u32(request+20),chroma=sim.u32(request+24),pitchBytes=sim.u32(request+28);
+  assert.deepEqual([luma,chroma,pitchBytes],[address,address+layout.planeOffset,
+    layout.pitch*(layout.codec ? 4/3 : 1)]);
+  assert.equal(sim.read(flags,1)[0],6);
+  call(0x604707e2,{d0:address,d1:2},[0xe0,28]);
+  assert.equal(sim.read(flags,1)[0],4);
+  return {channel,signal:signal.d0&65535,packet:0x1005,pitchBytes,luma,chroma};
+}
+
+function experimentImage(plan, resizeWorkspace, stockVideoLayout) {
   const {width,height,codec,pitch,planeOffset,stride,count}=plan;
   const rom=Buffer.from(loadImage());
   const replace=(...args)=>replaceOperand(rom,...args);
@@ -498,6 +550,15 @@ function experimentImage(plan, resizeWorkspace) {
     replace(0x6046d235,[0xfc,0xc3],11335680,planeOffset,4);
     replace(0x6046d24d,[0x2c],3936,pitch,2);
   }
+  // The outgoing frame packet has a separate byte pitch and plane offset.
+  if (!stockVideoLayout && codec===0) {
+    replace(0x60475e48,[0x2c],3968,pitch,2);
+    replace(0x60475e4b,[0xfc,0xc1],8570880,planeOffset,4);
+  }
+  if (!stockVideoLayout && codec===1) {
+    replace(0x60475e57,[0x2c],5248,pitch*4/3,2);
+    replace(0x60475e5a,[0xfc,0xc1],11335680,planeOffset,4);
+  }
   replace(0x60470673,[0xfc,0xcf],17003520,stride,4);
   replace(0x604706ad,[0x80],9,count,1);
   replace(0x6053e7bd,[0x2c],3840,width,2);
@@ -511,9 +572,10 @@ function experimentImage(plan, resizeWorkspace) {
 }
 
 function check(plan, {rejected=false,alternateRoute=false,resizeWorkspace=false,
-  completeAuxiliary=true,completeMovie=true,enableRecorder=false,initializeOutputPool=false}={}) {
+  completeAuxiliary=true,completeMovie=true,enableRecorder=false,initializeOutputPool=false,
+  stockVideoLayout=false}={}) {
   const {width,height,codec,pitch,planeOffset,stride,count,candidate}=plan;
-  const lab=new HLE({rom:candidate ? experimentImage(plan,resizeWorkspace) : loadImage(),createHash});
+  const lab=new HLE({rom:candidate ? experimentImage(plan,resizeWorkspace,stockVideoLayout) : loadImage(),createHash});
   const {sim}=lab;
   lab.install_base_stubs();
   const call=(pc,regs,frame,stop)=>lab.call(pc-base+0x50000000,regs,null,frame,
@@ -800,6 +862,12 @@ function check(plan, {rejected=false,alternateRoute=false,resizeWorkspace=false,
       processingCall,engineReturn,engineStatus,regionConversions,backendRoute,
       workerCodec:sim.read(sim.u32(worker+256)+13,1)[0]};
     assert.equal(handoff.workerCodec,codec);
+    const videoLayout=stockVideoLayout ? framePlan(3840,2160,codec) : plan;
+    const videoSubmission=checkVideoSubmission(lab,call,videoLayout,slots[0],sim.u32(worker+256));
+    if (stockVideoLayout) {
+      assert.ok(videoSubmission.chroma<slots[0]+planeOffset);
+      return {codec,width,height,plannedChroma:slots[0]+planeOffset,videoSubmission};
+    }
     if (width===5184 && codec===0) {
       // Replay the old pitch through the same stock descriptor converter.
       const unaligned=Buffer.from(sim.read(rec+1832,76));
@@ -921,7 +989,7 @@ function check(plan, {rejected=false,alternateRoute=false,resizeWorkspace=false,
     }
     for (const address of slots) release(address);
     assert.ok(sim.read(flags,count).every(value=>value===0));
-    return {codec,sizing,pitch,planeOffset,stride,count,frames,handoff,ringExtent:stride*count,
+    return {codec,sizing,pitch,planeOffset,stride,count,frames,handoff,videoSubmission,ringExtent:stride*count,
       fullRingReissuesHeldBuffer:true,guarded,fullRingStatus:builderStatus,
       cleanupAddress,processingHandlesReleased:handles.length,
       processingBufferBytes:sim.u32(0xa32de744),
@@ -1012,11 +1080,15 @@ function checkProcessingPool(bytes,count) {
   }
 }
 
-const stock=[],rejected=[],trial=[],backend=[],resizedBackend=[];
+const stock=[],rejected=[],trial=[],backend=[],resizedBackend=[],videoLayoutControls=[];
 for (const codec of [0,1]) {
   stock.push(check(framePlan(3840,2160,codec)));
   rejected.push(check(framePlan(3840,2160,codec),{rejected:true}));
-  for (const [width,height] of [[3840,2880],[5184,3888]]) trial.push(check(framePlan(width,height,codec)));
+  for (const [width,height] of [[3840,2880],[5184,3888]]) {
+    const plan=framePlan(width,height,codec);
+    trial.push(check(plan));
+    videoLayoutControls.push(check(plan,{stockVideoLayout:true}));
+  }
   for (const [width,height] of [[3840,2160],[3840,2880],[5184,3888]])
     backend.push(check(framePlan(width,height,codec),{alternateRoute:true}));
   for (const [width,height] of [[3840,2880],[5184,3888]])
@@ -1045,4 +1117,4 @@ const processing=[
   checkProcessingPool(2*sampleCount,Math.floor((smallPoolStart-processingStart)/(2*sampleCount))),
 ];
 console.log(JSON.stringify({stock,rejected,trial,backend,resizedBackend,unsignaledBackend,unsignaledMovie,recorderTrial,
-  initializedRecorderTrial,processing},null,2));
+  initializedRecorderTrial,videoLayoutControls,processing},null,2));

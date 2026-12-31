@@ -97,8 +97,13 @@ modeled completion then carries the same frame descriptor to the stock
 recorder consumer. With the stock output pool initialized, the full-size
 HEVC trial reserves both buffers and reaches the image-post task.
 Its cleanup releases both buffers after a separate working-buffer
-failure. Actual pixel output, video encoder submission and full-height
-capture remain unverified.
+failure. A separate video submission replay shows that the native
+frame packet still uses UHD offsets when the preceding stages have
+larger 4:3 buffers. Adjusting the packet's pitch and chroma offset in
+the emulator brings it into agreement with the buffers for both sizes
+and codecs. The test reaches the encoder mailbox and stops before the
+receiver runs. Encoded pixel output and full-height capture remain
+unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
@@ -110,6 +115,7 @@ capture remain unverified.
 [Full-frame movie registers](../../research/notes/2026-12-30-open-gate-full-frame-registers.md)
 [Movie completion handoff](../../research/notes/2026-12-30-open-gate-movie-completion-handoff.md)
 [Recorder output pool](../../research/notes/2026-12-31-open-gate-recorder-output-pool.md)
+[Video submission layout](../../research/notes/2026-12-31-open-gate-video-submission-layout.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 
