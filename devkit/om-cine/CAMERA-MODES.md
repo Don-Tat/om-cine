@@ -92,9 +92,11 @@ image and start command. The register image matches across both 4:3
 sizes and codecs. A modeled completion bit runs the stock interrupt
 handler, and the worker programs a second imaging device. Its registers
 hold the requested full frame dimensions, the allocated processing and
-recorder addresses, and the expected byte pitch for each codec. The
-emulator captures the start write with a passive register file. Actual
-buffer packing, image output and full-height capture remain unverified.
+recorder addresses, and the expected byte pitch for each codec. A
+modeled completion then carries the same frame descriptor to the stock
+recorder consumer. In the full-size HEVC recording trial, the isolated
+recorder refused the output-buffer request. Actual buffer packing, image
+output and full-height capture remain unverified.
 
 [Sizing, bounds and allocator results](../../research/notes/2026-12-29-open-gate-recorder-sizing.md)
 [Frame-worker handoff](../../research/notes/2026-12-30-open-gate-frame-worker-handoff.md)
@@ -104,6 +106,7 @@ buffer packing, image output and full-height capture remain unverified.
 [Imaging register transfer](../../research/notes/2026-12-30-open-gate-imaging-register-transfer.md)
 [Auxiliary imaging completion](../../research/notes/2026-12-30-open-gate-auxiliary-imaging-completion.md)
 [Full-frame movie registers](../../research/notes/2026-12-30-open-gate-full-frame-registers.md)
+[Movie completion handoff](../../research/notes/2026-12-30-open-gate-movie-completion-handoff.md)
 [Full-ring cleanup](../../research/notes/2026-12-29-open-gate-full-ring-cleanup.md)
 [Processing pool layouts](../../research/notes/2026-12-29-open-gate-processing-pool-bounds.md)
 
