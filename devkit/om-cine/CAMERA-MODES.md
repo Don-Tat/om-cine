@@ -136,8 +136,17 @@ handoff. The requested mode and nominal rate are in a 64-byte companion
 record. The primary 92-byte configuration can change which device
 profile is selected. Mode 17 at rate 30 selects profile 106 when the
 primary flag at +44 is 1. Its row contains 3912 in a timing term. The
-active readout height and the mode selected in normal REC remain unverified.
+two stock device builders copy 120 and 208 bytes per profile. Profiles
+104 and 106 differ at six and five template words respectively. The
+120-byte builder also writes the differing primary flag to +44. Local
+`--dump-configs` output includes both templates and completed copies for
+103, 104, 106, 108 and 111. The booted AVC and HEVC recorder controls
+reached UHD selector 8. Their sensor configuration probes saw zero hits.
+The active readout height and the profile selected by normal UHD REC
+remain unverified.
+
 [Sensor mode trace](../../research/notes/2026-12-31-trace-movie-sensor-mode-profiles.md)
+[Device configuration comparison](../../research/notes/2026-12-31-dump-movie-sensor-device-configurations.md)
 
 ## Geometry consumers and candidate spans
 

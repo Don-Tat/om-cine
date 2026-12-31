@@ -18,7 +18,7 @@
 | Noise Filter during REC | Emulator setting verified | [Off and High reached a signed field on AVC and HEVC](DETAIL.md). Pixel impact unproven. |
 | 8-bit softness | Camera originals and emulator controls | Six OM-Log400 takes show narrower 8-bit edges and generally lower normalized texture. Sharp Off and +2 produced identical start payloads within each codec. [Measurements](DETAIL.md) |
 | Open gate | Emulator input submission | Both codecs queued [3840×2880 input](CAMERA-MODES.md) for the encoder. 5184×3888 reached the sender. Full-ring rejection, cleanup and reuse passed with an emulator guard. Sensor readout, native buffer capacity and encoded output remain open. |
-| Sensor mode selection | Emulator profile lookup | [Kind 1 selects a sensor profile](CAMERA-MODES.md#sensor-mode-request). Profile 106 contains a timing term of 3912. Active height in normal REC remains open. |
+| Sensor mode selection | Emulator profile and device configuration replay | [Both stock builders](CAMERA-MODES.md#sensor-mode-request) copied and overlaid five profiles. Booted UHD controls reached the recorder start. The sensor request, its selected profile and active height remain unverified in normal UHD REC. |
 
 See also [OM-3 originals, native mode trials and 16-bit rendering](MOVIE-RESULTS.md).
 

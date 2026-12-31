@@ -33,6 +33,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Movie sensor mode profiles](../2026-12-31-trace-movie-sensor-mode-profiles.md), emulator. Kind 1 carries the requested mode and rate in a separate 64-byte record. The primary configuration's +44 flag changes mode 17 at rate 30 from profile 104 to 106. Profile 106's timing row contains 3912. Actual active height and stock REC mode selection remain unverified.
 
+- [Movie sensor device configurations](../2026-12-31-dump-movie-sensor-device-configurations.md), emulator and static analysis. Both device builders copied and overlaid stock templates for profiles 103, 104, 106, 108 and 111. Their word at +0 encodes the mode and profile in these cases. The primary EXP writer can use an optional overlay to set +44 for mode 17. The AVC and HEVC UHD controls sent recorder start command 16 without reaching the observed sensor builders. Neither the normal UHD profile nor an active-height field has been identified.
+
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.

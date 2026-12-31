@@ -7,12 +7,13 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (45), tone-colour (95), tooling (14), video (57)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (46), tone-colour (95), tooling (14), video (58)
 
 - 2026-12-31 emulator video,stock-reuse [Movie sequence keeps its sensor mode in a companion record](2026-12-31-trace-movie-sensor-mode-profiles.md)
 - 2026-12-31 emulator video,stock-reuse [The video submission packet uses its own plane layout](2026-12-31-open-gate-video-submission-layout.md)
 - 2026-12-31 emulator video,stock-reuse [The video receiver queues 4:3 input independently of encoder dimensions](2026-12-31-open-gate-video-mailbox-receiver.md)
 - 2026-12-31 emulator video,stock-reuse [Stock startup makes pool 41 available to the image-post path](2026-12-31-open-gate-recorder-output-pool.md)
+- 2026-12-31 emulator video,stock-reuse [Both movie sensor builders select and overlay profile templates](2026-12-31-dump-movie-sensor-device-configurations.md)
 - 2026-12-30 emulator video,stock-reuse [The larger development workspace fits in the native pool](2026-12-30-open-gate-workspace-pool.md)
 - 2026-12-30 emulator video,stock-reuse [The alternate development route reaches a device clock write](2026-12-30-open-gate-route-two-workspace.md)
 - 2026-12-30 emulator video,stock-reuse [The recorder receives the completed 4:3 frame descriptor](2026-12-30-open-gate-movie-completion-handoff.md)

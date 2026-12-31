@@ -157,6 +157,9 @@ try {
         [0x604c6ff8,'geometryFixedA'],[0x604c81c6,'geometryFixedB'],
         [0x6053c36d,'rateRequest'],[0x6053c378,'rateLookup'],
         [0x6053e6d8,'encoderPair'],[0x603126d2,'sensorSelector'],
+        [0x6056e4a5,'sensorCaptureConfig'],[0x605647ad,'sensorCaptureTransfer'],
+        [0x6057b477,'sensorExpInput'],[0x6057f8c9,'sensorPrimaryFlag'],
+        [0x60182184,'sensorSequenceRequest'],[0x601ba26e,'sensorProfileSelect'],
         ...(probe ? [[0x60f4d952,'filmSwitch'],[0x619a968f,'profileLoad'],[0x60f6df64,'curveLoad'],
           // Native development sequence documented in livetone.s and editor.s (tone).
           [0x603c8044,'noiseStore'],[0x603c8050,'noiseRange'],
@@ -233,6 +236,13 @@ try {
           sample.requestFormat=Buffer.from(lab.sim.read(request+36,2)).readUInt16LE();
         }
         if (site==='sensorSelector') sample.selector=r.d2&255;
+        if (site==='sensorExpInput') {
+          const controls=Buffer.from(lab.sim.read(r.a0,16));
+          sample.mode=controls.readUInt32LE();
+          sample.rates=[controls.readUInt16LE(12),controls.readUInt16LE(14)];
+        }
+        if (site==='sensorPrimaryFlag') sample.value=r.d0&255;
+        if (site==='sensorSequenceRequest') sample.kind=r.d0&255;
         if (site==='encoderPair') sample.bps=lab.sim.u32(r.a3);
         if (site==='rateRequest') sample.fields=Array.from(lab.sim.read(r.a0,16));
         if (site==='rateLookup') sample.value=r.d0&65535;
@@ -309,6 +319,7 @@ try {
       const rangeGroup=sweep ? [read(37729,0)&255,read(7489,0)&255] : undefined;
       movieFields={bank,rangeGroup,rangeRecords,selector:read(0xf031,bank)&255,format:read(0xf041,bank)&255,
         mode:read(0xf061,bank)&65535};
+      if (cfg.movieQueueProbe) movieFields.captureOverride=[0,1,6].map(index=>read(62490,index)&65535);
       // Isolated call beside REC with a guarded output. Use the actual
       // recorder request when available and zeroed input for older probes.
       packetScratch??=lab.alloc(new Uint8Array(240),4);
