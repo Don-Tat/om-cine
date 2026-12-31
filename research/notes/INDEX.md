@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (44), tone-colour (95), tooling (14), video (56)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (45), tone-colour (95), tooling (14), video (57)
 
+- 2026-12-31 emulator video,stock-reuse [Movie sequence keeps its sensor mode in a companion record](2026-12-31-trace-movie-sensor-mode-profiles.md)
 - 2026-12-31 emulator video,stock-reuse [The video submission packet uses its own plane layout](2026-12-31-open-gate-video-submission-layout.md)
 - 2026-12-31 emulator video,stock-reuse [The video receiver queues 4:3 input independently of encoder dimensions](2026-12-31-open-gate-video-mailbox-receiver.md)
 - 2026-12-31 emulator video,stock-reuse [Stock startup makes pool 41 available to the image-post path](2026-12-31-open-gate-recorder-output-pool.md)

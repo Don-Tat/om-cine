@@ -129,6 +129,16 @@ width differs from both earlier widths in those rows. Do not interpret
 those fields as measured active sensor dimensions. The supplied UHD files
 cannot distinguish row 27 from 31 by output size alone.
 
+## Sensor mode request
+
+`node sensor-mode.mjs "$EMU"` follows the stock kind-1 sequence
+handoff. The requested mode and nominal rate are in a 64-byte companion
+record. The primary 92-byte configuration can change which device
+profile is selected. Mode 17 at rate 30 selects profile 106 when the
+primary flag at +44 is 1. Its row contains 3912 in a timing term. The
+active readout height and the mode selected in normal REC remain unverified.
+[Sensor mode trace](../../research/notes/2026-12-31-trace-movie-sensor-mode-profiles.md)
+
 ## Geometry consumers and candidate spans
 
 On stock E147, native-stages.mjs directly called 0x604ad64b in a separate

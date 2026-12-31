@@ -31,6 +31,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Video mailbox receiver](../2026-12-31-open-gate-video-mailbox-receiver.md), emulator. The native receiver queues the 3840×2880 input on both codecs, including with stock UHD encoder setup. It copies both plane addresses and pitch. The separate setup supplies dimensions and output sizes. The cam_seq_movie.c dispatcher is a static lead for sensor mode selection.
 
+- [Movie sensor mode profiles](../2026-12-31-trace-movie-sensor-mode-profiles.md), emulator. Kind 1 carries the requested mode and rate in a separate 64-byte record. The primary configuration's +44 flag changes mode 17 at rate 30 from profile 104 to 106. Profile 106's timing row contains 3912. Actual active height and stock REC mode selection remain unverified.
+
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.
