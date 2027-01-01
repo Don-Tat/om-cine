@@ -35,13 +35,16 @@ def build(baseline, toolchain, out):
     raw = read_checked(baseline / 'E1479999.BIN', BASE_PACKAGE)
     card = {name: read_checked(baseline / name, digest) for name, digest in CARD_HASHES.items()}
     main = build_dial(baseline / 'main.bin', toolchain)
-    stock_main, *rest = parse(raw)
-    if stock_main['addr'] != 0x50000000 or sha(stock_main['dec']) != BASELINE:
-        raise ValueError('The decoded image does not match the pinned package')
     if struct.unpack_from('<12H', main, RANGE_OFFSET) != RANGE_PAIRS:
         raise ValueError('Unexpected E147 Movie Picture Mode table')
     main[RANGE_OFFSET + 2] = 0
+    write_verified_package(raw, card, main, out)
 
+
+def write_verified_package(raw, card, main, out):
+    stock_main, *rest = parse(raw)
+    if stock_main['addr'] != 0x50000000 or sha(stock_main['dec']) != BASELINE:
+        raise ValueError('The decoded image does not match the pinned package')
     # Rebuild the first component with the regular Caduceus container codec.
     hdr, trl = stock_main['hdr'], bytearray(stock_main['trl'])
     struct.pack_into('<I', trl, 28, 0)

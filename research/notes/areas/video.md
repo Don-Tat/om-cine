@@ -35,6 +35,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 - [Movie sensor device configurations](../2026-12-31-dump-movie-sensor-device-configurations.md), emulator and static analysis. Both device builders copied and overlaid stock templates for profiles 103, 104, 106, 108 and 111. Their word at +0 encodes the mode and profile in these cases. The primary EXP writer can use an optional overlay to set +44 for mode 17. The AVC and HEVC UHD controls sent recorder start command 16 without reaching the observed sensor builders. Neither the normal UHD profile nor an active-height field has been identified.
 
+- [Sensor profile logging probe](../2026-12-31-package-sensor-profile-logging-probe.md), emulator. The separate Package B build preserves the baseline lookup and adds a RAM-only ring. CADLOG exported the 16 newest lookups after a simulated Movie-to-Photo switch and shutter release. Physical still, UHD, C4K and high-frame-rate profiles remain open. Package A independently reproduces the earlier H.265 test hash.
+
 - [Open-gate processing pool bounds](../2026-12-29-open-gate-processing-pool-bounds.md), emulator. The stock processing pool shares its tail with pool 7. One- and two-byte-per-sample estimates leave room for two and one disjoint slots respectively. Actual packing and sensor delivery remain open.
 
 - [Original movie capture cadence](../2026-12-29-original-movie-capture-cadence.md), emulator and originals. Five supplied MOVs carry a nominal 50 fps capture override with 23.976 fps delivery. This lets the OM-Log400 detail comparison hold the nominal capture cadence constant within each group.

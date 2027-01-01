@@ -2,6 +2,8 @@
 
 [Development tracker](TRACKER.md)
 
+[Local camera test packages and checklist](CAMERA-TEST.md)
+
 Read-only checks for OM-3 E147 v1.1. No firmware, card images or clips are distributed. Run from this directory with Python 3.10+ and FFmpeg with ffprobe, trace_headers, libx264 and 10-bit libx265.
 
 ```sh
